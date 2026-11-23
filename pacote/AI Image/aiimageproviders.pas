@@ -33,6 +33,7 @@ type
     Style: string;
     OutputFile: string;
     SourceImage: string;
+    RequireSourceImage: Boolean;
     UseGPU: Boolean;
     Timeout: Integer;
   end;
@@ -485,7 +486,7 @@ end;
 function TAIImageOpenAICompatibleProvider.Generate(const AConfig: TAIImageProviderConfig;
   out AOutputFile: string): Boolean;
 var
-  Url, ModelName: string;
+  Url, EditUrl, ModelName: string;
   ReqObj, ItemObj: TJSONObject;
   Headers: TStringList;
   Raw, DlBytes: RawByteString;
@@ -498,6 +499,19 @@ begin
   AOutputFile := AConfig.OutputFile;
   Url := Trim(AConfig.Endpoint);
   if Url = '' then Url := FDefaultEndpoint;
+  EditUrl := Url;
+  if AConfig.RequireSourceImage and (Pos('/images/edits', LowerCase(EditUrl)) = 0) then
+  begin
+    if Pos('/images/generations', LowerCase(EditUrl)) > 0 then
+      EditUrl := StringReplace(EditUrl, '/images/generations', '/images/edits', [rfIgnoreCase])
+    else
+    begin
+      EditUrl := TrimBaseUrl(EditUrl);
+      if not SameText(Copy(EditUrl, Length(EditUrl) - 2, 3), '/v1') then
+        EditUrl := EditUrl + '/v1';
+      EditUrl := EditUrl + '/images/edits';
+    end;
+  end;
   if Pos('/images/generations', LowerCase(Url)) = 0 then
     Url := TrimBaseUrl(Url) + '/v1/images/generations';
 
@@ -516,7 +530,18 @@ begin
     if AConfig.Token <> '' then
       Headers.Add('Authorization=Bearer ' + AConfig.Token);
 
-    if (Trim(AConfig.SourceImage) <> '') and FileExists(AConfig.SourceImage) and
+    if AConfig.RequireSourceImage then
+    begin
+      if not FileExists(AConfig.SourceImage) then
+      begin
+        SetLastError('Imagem obrigatoria de referencia nao encontrada.');
+        Exit;
+      end;
+      if not HttpPostMultipartImageEdit(EditUrl, AConfig.Token, ModelName,
+        AConfig.Prompt, Format('%dx%d', [AConfig.Width, AConfig.Height]),
+        AConfig.SourceImage, AConfig.Timeout, Raw, Code) then Exit;
+    end
+    else if (Trim(AConfig.SourceImage) <> '') and FileExists(AConfig.SourceImage) and
        (Pos('api.openai.com', LowerCase(Url)) > 0) then
     begin
       if not HttpPostMultipartImageEdit(

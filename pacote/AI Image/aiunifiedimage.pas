@@ -23,6 +23,7 @@ type
     FStyle: string;
     FOutputFile: string;
     FSourceImage: string;
+    FRequireSourceImage: Boolean;
     FUseGPU: Boolean;
     FTimeout: Integer;
     FProvider: IAIImageProvider;
@@ -45,6 +46,7 @@ type
     property Style: string read FStyle write FStyle;
     property OutputFile: string read FOutputFile write FOutputFile;
     property SourceImage: string read FSourceImage write FSourceImage;
+    property RequireSourceImage: Boolean read FRequireSourceImage write FRequireSourceImage default False;
     property UseGPU: Boolean read FUseGPU write FUseGPU default False;
     property Timeout: Integer read FTimeout write FTimeout default 180000;
   end;
@@ -90,6 +92,12 @@ begin
     Exit;
   end;
 
+  if FRequireSourceImage and not (FProviderKind in [imgOpenAI, imgOpenAICompatible]) then
+  begin
+    SetError('O provedor de imagem selecionado nao aceita referencias neste aplicativo.');
+    Exit;
+  end;
+
   FProvider := TAIImageProviderFactory.CreateProvider(FProviderKind);
   if FProvider = nil then
   begin
@@ -111,6 +119,7 @@ begin
   Cfg.Style := FStyle;
   Cfg.OutputFile := OutPath;
   Cfg.SourceImage := FSourceImage;
+  Cfg.RequireSourceImage := FRequireSourceImage;
   Cfg.UseGPU := FUseGPU;
   Cfg.Timeout := FTimeout;
 
