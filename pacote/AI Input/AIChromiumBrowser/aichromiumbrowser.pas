@@ -8,7 +8,8 @@ uses
   Classes, SysUtils, Forms, Controls, ExtCtrls, StdCtrls, Buttons,
   Graphics, LCLIntf, LCLType, LResources,
   fpjson, jsonparser,
-  uCEFChromiumWindow, uCEFChromium, uCEFInterfaces, uCEFTypes;
+  uCEFChromiumWindow, uCEFChromium, uCEFInterfaces, uCEFTypes,
+  uCEFConstants, uCEFApplication;
 
 type
   TAIChromiumLoadURLEvent = procedure(
@@ -45,6 +46,17 @@ type
     AIndex: Integer;
     ACount: Integer;
     const AJSON: string
+  ) of object;
+
+  { Pedido de câmera/microfone/tela por uma página. Roda na thread do CEF:
+    não mexa em controles LCL aqui; só decida Allow. }
+  TAIChromiumMediaAccessEvent = procedure(
+    Sender: TObject;
+    const AOrigin: string;
+    AAudio: Boolean;
+    AVideo: Boolean;
+    AScreen: Boolean;
+    var Allow: Boolean
   ) of object;
 
   TAIDOMQueuedEventData = class
@@ -133,6 +145,17 @@ type
 
     FHistory: TStringList;
     FHistoryIdx: Integer;
+
+    // Câmera / microfone (videoconferência)
+    FAllowMediaDevices: Boolean;
+    FMediaAllowedOrigins: TStrings;
+    FOnMediaAccessRequest: TAIChromiumMediaAccessEvent;
+    FLastMediaRequest: string;
+    procedure SetMediaAllowedOrigins(AValue: TStrings);
+    procedure ChromiumRequestMediaAccessPermission(Sender: TObject;
+      const browser: ICefBrowser; const frame: ICefFrame;
+      const requesting_origin: ustring; requested_permissions: Cardinal;
+      const callback: ICefMediaAccessCallback; var aResult: Boolean);
 
     procedure SetURL(const AValue: string);
     procedure SetShowAddressBar(AValue: Boolean);
@@ -225,6 +248,18 @@ type
 
     // Browser/navigation
     function InitializeBrowser: Boolean;
+
+    { Origem "esquema://host[:porta]" de uma URL, em minúsculas. }
+    class function OriginOf(const AURL: string): string; static;
+
+    { Liga no GlobalCEFApp o necessário para videoconferência (getUserMedia,
+      áudio sem clique). Chame no .lpr ANTES de GlobalCEFApp.StartMainProcess. }
+    class procedure ConfigureMediaSupport; static;
+
+    { Decide se a origem pode usar câmera/microfone/tela (CEF_MEDIA_PERMISSION_*).
+      APageOrigin é a origem da página aberta (usada quando MediaAllowedOrigins
+      está vazia). Chama OnMediaAccessRequest e registra LastMediaRequest. }
+    function DecideMediaAccess(const AOrigin, APageOrigin: string; APermissions: Cardinal): Boolean;
     procedure Navigate(const AURL: string);
     procedure GoBack;
     procedure GoForward;
@@ -348,6 +383,14 @@ type
     property OnOutFocusDOM: TAIChromiumDOMEvent read FOnOutFocusDOM write FOnOutFocusDOM;
     property OnDOMResult: TAIChromiumDOMResultEvent read FOnDOMResult write FOnDOMResult;
 
+    { Videoconferência: libera câmera/microfone/tela pedidos pela página.
+      Só vale para as origens de MediaAllowedOrigins (ex.: https://maurinsoft.com.br);
+      com a lista vazia, só para a origem da página aberta. }
+    property AllowMediaDevices: Boolean read FAllowMediaDevices write FAllowMediaDevices default False;
+    property MediaAllowedOrigins: TStrings read FMediaAllowedOrigins write SetMediaAllowedOrigins;
+    property LastMediaRequest: string read FLastMediaRequest;
+    property OnMediaAccessRequest: TAIChromiumMediaAccessEvent read FOnMediaAccessRequest write FOnMediaAccessRequest;
+
     // Standard panel properties exposed for styling
     property Align;
     property Anchors;
@@ -388,6 +431,8 @@ begin
   FShowAddressBar := True;
   FHistory := TStringList.Create;
   FHistoryIdx := -1;
+  FAllowMediaDevices := False;
+  FMediaAllowedOrigins := TStringList.Create;
   FDefaultTimeoutMs := 30000;
   FLastCaptureVarName := '__ai_last_capture';
 
@@ -477,6 +522,7 @@ destructor TAIChromiumBrowser.Destroy;
 begin
   UnhookChromiumWindow;
   FHistory.Free;
+  FMediaAllowedOrigins.Free;
   inherited Destroy;
 end;
 
@@ -570,6 +616,7 @@ begin
   FChromiumWindow.ChromiumBrowser.OnLoadStart := @ChromiumLoadStart;
   FChromiumWindow.ChromiumBrowser.OnLoadEnd := @ChromiumLoadEnd;
   FChromiumWindow.ChromiumBrowser.OnConsoleMessage := @ChromiumConsoleMessage;
+  FChromiumWindow.ChromiumBrowser.OnRequestMediaAccessPermission := @ChromiumRequestMediaAccessPermission;
 end;
 
 procedure TAIChromiumBrowser.UnhookChromiumEvents;
@@ -588,6 +635,94 @@ begin
 
   if FChromiumWindow.ChromiumBrowser.OnConsoleMessage = @ChromiumConsoleMessage then
     FChromiumWindow.ChromiumBrowser.OnConsoleMessage := nil;
+
+  if FChromiumWindow.ChromiumBrowser.OnRequestMediaAccessPermission = @ChromiumRequestMediaAccessPermission then
+    FChromiumWindow.ChromiumBrowser.OnRequestMediaAccessPermission := nil;
+end;
+
+procedure TAIChromiumBrowser.SetMediaAllowedOrigins(AValue: TStrings);
+begin
+  FMediaAllowedOrigins.Assign(AValue);
+end;
+
+class function TAIChromiumBrowser.OriginOf(const AURL: string): string;
+var
+  P, Q: Integer;
+  S: string;
+begin
+  Result := '';
+  S := Trim(AURL);
+  P := Pos('://', S);
+  if P <= 1 then
+    Exit;
+  Q := P + 3;
+  while (Q <= Length(S)) and not (S[Q] in ['/', '?', '#']) do
+    Inc(Q);
+  Result := LowerCase(Copy(S, 1, Q - 1));
+  // Porta padrão não faz parte da origem
+  if (Copy(Result, 1, 8) = 'https://') and (Copy(Result, Length(Result) - 3, 4) = ':443') then
+    SetLength(Result, Length(Result) - 4)
+  else if (Copy(Result, 1, 7) = 'http://') and (Copy(Result, Length(Result) - 2, 3) = ':80') then
+    SetLength(Result, Length(Result) - 3);
+end;
+
+class procedure TAIChromiumBrowser.ConfigureMediaSupport;
+begin
+  if GlobalCEFApp = nil then
+    Exit;
+  GlobalCEFApp.EnableMediaStream := True;
+  GlobalCEFApp.AddCustomCommandLine('--autoplay-policy', 'no-user-gesture-required');
+end;
+
+function TAIChromiumBrowser.DecideMediaAccess(const AOrigin, APageOrigin: string;
+  APermissions: Cardinal): Boolean;
+var
+  Origin: string;
+  WantAudio, WantVideo, WantScreen: Boolean;
+  I: Integer;
+begin
+  Origin := OriginOf(AOrigin);
+  WantAudio := (APermissions and (CEF_MEDIA_PERMISSION_DEVICE_AUDIO_CAPTURE or CEF_MEDIA_PERMISSION_DESKTOP_AUDIO_CAPTURE)) <> 0;
+  WantVideo := (APermissions and CEF_MEDIA_PERMISSION_DEVICE_VIDEO_CAPTURE) <> 0;
+  WantScreen := (APermissions and CEF_MEDIA_PERMISSION_DESKTOP_VIDEO_CAPTURE) <> 0;
+
+  Result := False;
+  if FAllowMediaDevices and (Origin <> '') then
+  begin
+    if FMediaAllowedOrigins.Count = 0 then
+      Result := (OriginOf(APageOrigin) <> '') and (Origin = OriginOf(APageOrigin))
+    else
+      for I := 0 to FMediaAllowedOrigins.Count - 1 do
+        if Origin = OriginOf(FMediaAllowedOrigins[I]) then
+        begin
+          Result := True;
+          Break;
+        end;
+  end;
+
+  if Assigned(FOnMediaAccessRequest) then
+    FOnMediaAccessRequest(Self, Origin, WantAudio, WantVideo, WantScreen, Result);
+
+  FLastMediaRequest := Origin + ' audio=' + BoolToStr(WantAudio, True) +
+    ' video=' + BoolToStr(WantVideo, True) + ' tela=' + BoolToStr(WantScreen, True) +
+    ' -> ' + BoolToStr(Result, 'liberado', 'negado');
+end;
+
+procedure TAIChromiumBrowser.ChromiumRequestMediaAccessPermission(Sender: TObject;
+  const browser: ICefBrowser; const frame: ICefFrame;
+  const requesting_origin: ustring; requested_permissions: Cardinal;
+  const callback: ICefMediaAccessCallback; var aResult: Boolean);
+var
+  PageURL: string;
+begin
+  aResult := True; // a decisão é nossa (sem o diálogo padrão)
+  PageURL := '';
+  if Assigned(browser) and Assigned(browser.MainFrame) then
+    PageURL := string(browser.MainFrame.Url);
+  if DecideMediaAccess(string(requesting_origin), PageURL, requested_permissions) then
+    callback.cont(TCefMediaAccessPermissionTypes(requested_permissions))
+  else
+    callback.cancel;
 end;
 
 procedure TAIChromiumBrowser.ChromiumAfterCreated(Sender: TObject);
