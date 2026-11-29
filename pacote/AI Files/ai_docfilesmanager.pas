@@ -82,6 +82,7 @@ type
     procedure ClearManifestData;
     function SyncFromPhysicalFolders: Boolean;
     function DeleteDirectorySafe(const ADir: string; const Force: Boolean): Boolean;
+    function FindSubGroupPath(const Grupo, SubGrupo: string): string;
 
   public
     constructor Create(AOwner: TComponent); override;
@@ -190,6 +191,25 @@ begin
 end;
 
 { TAI_DOCFILESMANAGER }
+
+{ Caminho relativo do subgrupo, procurado pelo ID e não pela posição na lista.
+  A posição deixa de bater com o ID quando um subgrupo é apagado, ou quando o
+  índice docfilesmanager.json foi gravado por outra aplicação (ex.: o
+  DocFilesManager em PHP do Sala Reunião). }
+function TAI_DOCFILESMANAGER.FindSubGroupPath(const Grupo, SubGrupo: string): string;
+var
+  I, SID: Integer;
+begin
+  Result := '';
+  SID := GetSubGrupoIdByName(Grupo, SubGrupo);
+  for I := 0 to FSubGroupsData.Count - 1 do
+    if TAIDocSubGroup(FSubGroupsData[I]).ID = SID then
+    begin
+      Result := TAIDocSubGroup(FSubGroupsData[I]).Path;
+      Exit;
+    end;
+  raise Exception.Create('Subgroup not found: ' + SubGrupo);
+end;
 
 constructor TAI_DOCFILESMANAGER.Create(AOwner: TComponent);
 begin
@@ -1117,7 +1137,7 @@ begin
   end;
 
   try
-    DestPath := SafePathCombine([TAIDocSubGroup(FSubGroupsData[GetSubGrupoIdByName(Grupo, SubGrupo)-1]).Path, NewFileName]);
+    DestPath := SafePathCombine([FindSubGroupPath(Grupo, SubGrupo), NewFileName]);
 
     if not IsPathInsideStorage(DestPath) then
     begin
@@ -1187,7 +1207,7 @@ begin
   end;
 
   try
-    SourcePath := SafePathCombine([TAIDocSubGroup(FSubGroupsData[GetSubGrupoIdByName(Grupo, SubGrupo)-1]).Path, FileName]);
+    SourcePath := SafePathCombine([FindSubGroupPath(Grupo, SubGrupo), FileName]);
     if not FileExists(SourcePath) then
     begin
       SetError('File not found in subgroup: ' + FileName);
@@ -1285,7 +1305,7 @@ begin
   end;
 
   try
-    FilePath := SafePathCombine([TAIDocSubGroup(FSubGroupsData[GetSubGrupoIdByName(Grupo, SubGrupo)-1]).Path, FileName]);
+    FilePath := SafePathCombine([FindSubGroupPath(Grupo, SubGrupo), FileName]);
     if not FileExists(FilePath) then
     begin
       SetError('File does not exist: ' + FileName);
@@ -1348,7 +1368,7 @@ begin
   end;
 
   try
-    FilePath := SafePathCombine([TAIDocSubGroup(FSubGroupsData[GetSubGrupoIdByName(Grupo, SubGrupo)-1]).Path, FileName]);
+    FilePath := SafePathCombine([FindSubGroupPath(Grupo, SubGrupo), FileName]);
     if FileExists(FilePath) then
       Result := FileName
     else
@@ -1394,7 +1414,7 @@ begin
   end;
 
   try
-    FilePath := SafePathCombine([TAIDocSubGroup(FSubGroupsData[GetSubGrupoIdByName(Grupo, SubGrupo)-1]).Path, FileName]);
+    FilePath := SafePathCombine([FindSubGroupPath(Grupo, SubGrupo), FileName]);
     if not IsPathInsideStorage(FilePath) then
     begin
       SetError('Security Violation: File path is outside the storage directory.');
