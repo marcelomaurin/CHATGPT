@@ -895,7 +895,7 @@ end;
 function TAIWebMCapture.Start: Boolean;
 var
   Exe: string;
-  A: TStringList;
+  A{$IFDEF WINDOWS}, B{$ENDIF}: TStringList;
 begin
   Result := False;
   Stop;
@@ -906,6 +906,27 @@ begin
     FLastError := 'ffmpeg não encontrado (coloque o ffmpeg ao lado do programa ou no PATH)';
     Exit;
   end;
+  {$IFDEF WINDOWS}
+  // dshow não tem dispositivo "padrão": sem nome escolhido, usa o primeiro da lista
+  if (FInputArgs = '') and (((FVideoDevice = '') and not FScreen) or ((FAudioDevice = '') and not FNoAudio)) then
+  begin
+    A := TStringList.Create;
+    B := TStringList.Create;
+    try
+      ListDevices(Exe, A, B);
+      if (FVideoDevice = '') and (A.Count > 0) then FVideoDevice := A[0];
+      if (FAudioDevice = '') and (B.Count > 0) then FAudioDevice := B[0];
+    finally
+      A.Free;
+      B.Free;
+    end;
+    if (FVideoDevice = '') and not FScreen then
+    begin
+      FLastError := 'nenhuma câmera encontrada';
+      Exit;
+    end;
+  end;
+  {$ENDIF}
   A := TStringList.Create;
   try
     BuildArgs(A);
