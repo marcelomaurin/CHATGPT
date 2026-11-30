@@ -9,11 +9,11 @@
       <Version Value="11"/>
       <PathDelim Value="\"/>
       <SearchPaths>
-        <OtherUnitFiles Value="..\AI Communication\AIWebRTC"/>
+        <OtherUnitFiles Value="..\AI Communication\AIWebRTC;..\AI Communication\AIBroadcast"/>
         <UnitOutputDirectory Value="lib\$(TargetCPU)-$(TargetOS)"/>
       </SearchPaths>
     </CompilerOptions>
-    <Description Value="Lazarus AI Suite: native WebRTC PeerConnection and DataChannel integration using libdatachannel."/>
+    <Description Value="Lazarus AI Suite: native WebRTC PeerConnection and DataChannel integration using libdatachannel; TAIBroadcastClient for the Sala Reuniao bcastd protocol."/>
     <License Value="OPEN SOURCE GPL3"/>
     <Files>
       <Item>
@@ -24,6 +24,11 @@
         <Filename Value="..\AI Communication\AIWebRTC\aiwebrtc_client.pas"/>
         <HasRegisterProc Value="True"/>
         <UnitName Value="aiwebrtc_client"/>
+      </Item>
+      <Item>
+        <Filename Value="..\AI Communication\AIBroadcast\aibroadcast_client.pas"/>
+        <HasRegisterProc Value="True"/>
+        <UnitName Value="aibroadcast_client"/>
       </Item>
       <Item>
         <Filename Value="openai_webrtc_paletteicons.pas"/>

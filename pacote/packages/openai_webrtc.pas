@@ -8,7 +8,7 @@ unit openai_webrtc;
 interface
 
 uses
-  aiwebrtc_libdatachannel, aiwebrtc_client, openai_webrtc_paletteicons,
+  aiwebrtc_libdatachannel, aiwebrtc_client, aibroadcast_client, openai_webrtc_paletteicons,
   LazarusPackageIntf;
 
 implementation
@@ -16,6 +16,7 @@ implementation
 procedure Register;
 begin
   RegisterUnit('aiwebrtc_client', @aiwebrtc_client.Register);
+  RegisterUnit('aibroadcast_client', @aibroadcast_client.Register);
 end;
 
 initialization
