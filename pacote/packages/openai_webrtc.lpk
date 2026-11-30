@@ -31,6 +31,11 @@
         <UnitName Value="aibroadcast_client"/>
       </Item>
       <Item>
+        <Filename Value="..\AI Communication\AIBroadcast\aiwebm_media.pas"/>
+        <HasRegisterProc Value="True"/>
+        <UnitName Value="aiwebm_media"/>
+      </Item>
+      <Item>
         <Filename Value="openai_webrtc_paletteicons.pas"/>
         <UnitName Value="openai_webrtc_paletteicons"/>
       </Item>

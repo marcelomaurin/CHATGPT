@@ -52,3 +52,26 @@ chame `CheckSynchronize` no laço e ponha `DefaultSystemCodePage := CP_UTF8`
 - No Linux, `SIGPIPE` é ignorado: servidor que fechou vira erro de escrita.
 
 Teste ponta a ponta: `pacote/samples/AI Communication/broadcast_client_test`.
+
+## Vídeo e áudio: `aiwebm_media.pas`
+
+Três componentes que usam o **ffmpeg como processo** (o caminho mais portável:
+Windows, Linux, Raspberry Pi e macOS; só os argumentos de captura mudam):
+
+| Componente | Faz |
+| --- | --- |
+| `TAIWebMCapture` | câmera + microfone, ou a tela (`Screen`), em pedaços WebM VP8+Opus ao vivo (`OnChunk`), prontos para `TAIBroadcastClient.SendMediaFrame` |
+| `TAIWebMPlayer` | recebe os pedaços (`Feed`), mostra a imagem mais recente (`OnFrame` + `Draw`) e toca o som; `Reset` a cada fluxo novo |
+| `TAIWebMRecorder` | grava sem recodificar: vídeo e áudio (`.webm`) ou só áudio (`.ogg`); fluxo novo abre uma nova parte (`_parte2`...) |
+
+- Captura: Windows `dshow` (câmera e microfone pelo nome; `ListDevices` lista) e
+  `gdigrab` para a tela; Linux `v4l2` (`/dev/video0`), `pulse`/`alsa` e `x11grab`;
+  macOS `avfoundation`. `InputArgs` substitui a entrada (testes, fontes especiais).
+- Som de saída: `waveOut` no Windows; `aplay` ou `paplay` no Linux.
+- O ffmpeg é procurado em `FFmpegPath`, ao lado do programa e no `PATH`; precisa
+  de libvpx e libopus.
+- Só a imagem mais recente é desenhada (o atraso não acumula se a tela atrasar).
+- No Linux as pontas dos pipes ficam com `FD_CLOEXEC`: sem isso um ffmpeg herdaria
+  a entrada de outro e o gravador nunca fecharia o arquivo.
+
+Teste: `pacote/samples/AI Communication/webm_media_test`.
