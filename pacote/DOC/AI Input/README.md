@@ -15,10 +15,12 @@ This package (`openai_input.lpk`) provides input and capture components for the 
 | `TAIEmailClient` | `aiemail.pas` | SMTP/POP3 email client |
 | `TAIMessenger` | `aimessenger.pas` | WhatsApp and SMS gateway |
 | `TAIChromiumBrowser` | `aichromiumbrowser.pas` | Embedded Chromium browser |
+| [`TAIChromeCDP`](TAIChromeCDP.md) | `aichromecdp.pas` | External Google Chrome control via Chrome DevTools Protocol (CDP) |
 
-## Sample
+## Samples
 
-`samples/AI Input/capture_source_demo/` — demonstrates all `TAICaptureSource` modes.
+- `samples/AI Input/capture_source_demo/` — demonstrates all `TAICaptureSource` modes.
+- `samples/AI Input/chrome_cdp_sync_demo/` — bidirectional sync between external Google Chrome (`TAIChromeCDP`) and embedded `TChromiumWindow`.
 
 ## TAIChromiumBrowser
 

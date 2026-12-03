@@ -104,3 +104,11 @@ Este índice lista os componentes documentados individualmente.
 | `TAITripo3DClient` | [`TAITripo3DClient`](TAITripo3DClient/) | `aitripo3dclient.pas` | `openai_graphic` | Experimental |
 | `TAIAvatar3D` | [`TAIAvatar3D`](TAIAvatar3D/) | `aiavatar3d.pas` | `openai_graphic` | Experimental |
 | `TAIScene3D` | [`TAIScene3D`](TAIScene3D/) | `aiscene3d.pas` | `openai_graphic` | Experimental |
+
+---
+
+## Input
+
+| Componente | Documentação | Unit | Pacote | Status |
+|---|---|---|---|---|
+| `TAIChromeCDP` | [`TAIChromeCDP`](../../pacote/DOC/AI%20Input/TAIChromeCDP.md) | `aichromecdp.pas` | `openai_input` | Beta |
