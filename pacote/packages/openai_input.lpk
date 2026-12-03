@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="UTF-8"?>
+<?xml version="1.0" encoding="UTF-8"?>
 <CONFIG>
   <Package Version="5">
     <PathDelim Value="\"/>
@@ -9,7 +9,7 @@
       <Version Value="11"/>
       <PathDelim Value="\"/>
       <SearchPaths>
-        <OtherUnitFiles Value="..\AI Input;..\AI Input\AIAudio;..\AI Input\AICaptureSource;..\AI Input\AIChromiumBrowser;..\AI Input\AIEmail;..\AI Input\AIInput;..\AI Input\AIMessenger;..\AI Input\AIJoystick;..\AI Input\AISerial;..\AI Input\AISockets;..\AI Input\AIWebServer;..\AI Input\AIUSB;..\AI Input\AIKinect;..\AI Vision"/>
+        <OtherUnitFiles Value="..\AI Input;..\AI Input\AIAudio;..\AI Input\AICaptureSource;..\AI Input\AIChromeCDP;..\AI Input\AIChromiumBrowser;..\AI Input\AIEmail;..\AI Input\AIInput;..\AI Input\AIMessenger;..\AI Input\AIJoystick;..\AI Input\AISerial;..\AI Input\AISockets;..\AI Input\AIWebServer;..\AI Input\AIUSB;..\AI Input\AIKinect;..\AI Vision"/>
         <UnitOutputDirectory Value="lib\$(TargetCPU)-$(TargetOS)"/>
       </SearchPaths>
     </CompilerOptions>
@@ -157,6 +157,11 @@
         <Filename Value="..\AI Input\AIAudio\aispeakersignature.pas"/>
         <HasRegisterProc Value="True"/>
         <UnitName Value="aispeakersignature"/>
+      </Item>
+      <Item>
+        <Filename Value="..\AI Input\AIChromeCDP\aichromecdp.pas"/>
+        <HasRegisterProc Value="True"/>
+        <UnitName Value="aichromecdp"/>
       </Item>
     </Files>
     <RequiredPkgs>

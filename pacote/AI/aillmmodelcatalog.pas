@@ -57,7 +57,7 @@ end;
 
 function AILLMModelCount: Integer;
 begin
-  Result := 92;
+  Result := 96;
 end;
 
 function GetAILLMModelInfo(AIndex: Integer;
@@ -188,11 +188,15 @@ begin
     89: SetInfo(AInfo, 'RunPod', 'custom-model', 'RunPod Serverless / vLLM', RunPodEndpoint, 8192, 0.7, True, False, False, True, False);
     90: SetInfo(AInfo, 'OpenAI', 'gpt-4.1', 'GPT-4.1 (compatibility)', OpenAIEndpoint, 4096, 0.7, True, True, True, True, True);
     91: SetInfo(AInfo, 'OpenAI', 'gpt-4.1-mini', 'GPT-4.1 Mini (compatibility)', OpenAIEndpoint, 4096, 0.7, True, True, True, True, True);
+    92: SetInfo(AInfo, 'OpenAI', 'gpt-4', 'GPT-4 (compatibility)', OpenAIEndpoint, 4096, 0.7, True, False, True, True, True);
+    93: SetInfo(AInfo, 'OpenAI', 'o1-preview', 'o1 Preview (compatibility)', OpenAIEndpoint, 4096, 1.0, True, False, False, True, False);
+    94: SetInfo(AInfo, 'Local', 'deepseek_r1:1_5b', 'DeepSeek R1 1.5B (legacy local tag)', OllamaEndpoint, 4096, 0.6, False, False, False, True, False);
+    95: SetInfo(AInfo, 'Local', 'deepseek_r1:7b', 'DeepSeek R1 7B (legacy local tag)', OllamaEndpoint, 4096, 0.6, False, False, False, True, False);
   else
     Result := False;
   end;
   // Historical entries remain addressable but are hidden from suggested lists.
-  AInfo.IsLegacy := AIndex in [3..25, 35..50];
+  AInfo.IsLegacy := AIndex in [3..25, 35..50, 92..95];
 end;
 
 function FindAILLMModel(const AProvider, AModel: string;
