@@ -54,7 +54,7 @@ end;
 
 function AIImageModelCount: Integer;
 begin
-  Result := 29;
+  Result := 30;
 end;
 
 function GetAIImageModelInfo(AIndex: Integer; out AInfo: TAIImageModelInfo): Boolean;
@@ -84,6 +84,7 @@ begin
     28: SetImgInfo(AInfo, 'OpenAI', 'dall-e-2', 'DALL-E 2 (OpenAI)', OpenAIImgEp, 1024, 1024, True, False, False, False, True);
 
     // Google Gemini / Imagen
+    29: SetImgInfo(AInfo, 'Gemini', 'gemini-3.1-flash-image', 'Nano Banana 2', GeminiImgEp, 1024, 1024, True, False, False, False, False);
     3: SetImgInfo(AInfo, 'Gemini', 'imagen-3.0-generate-002', 'Imagen 3.0 (Google)', GeminiImgEp, 1024, 1024, True, False, False, True, False);
     4: SetImgInfo(AInfo, 'Gemini', 'gemini-2.0-flash-exp-image-generation', 'Gemini 2.0 Flash Image', GeminiImgEp, 1024, 1024, True, False, False, False, True);
 
