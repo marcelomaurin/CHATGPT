@@ -54,12 +54,13 @@ end;
 
 function AIImageModelCount: Integer;
 begin
-  Result := 30;
+  Result := 33;
 end;
 
 function GetAIImageModelInfo(AIndex: Integer; out AInfo: TAIImageModelInfo): Boolean;
 const
   OpenAIImgEp = 'https://api.openai.com/v1/images/generations';
+  GeminiInteractionsEp = 'https://generativelanguage.googleapis.com/v1beta/interactions';
   GeminiImgEp = 'https://generativelanguage.googleapis.com/v1beta/models/';
   StabilityEp = 'https://api.stability.ai/v2beta/stable-image/generate/sd3';
   BflEp       = 'https://api.bfl.ml/v1/flux-pro-1.1';
@@ -82,6 +83,10 @@ begin
     26: SetImgInfo(AInfo, 'OpenAI', 'gpt-image-1', 'GPT Image 1 (OpenAI)', OpenAIImgEp, 1024, 1024, True, False, False, False, True);
     27: SetImgInfo(AInfo, 'OpenAI', 'dall-e-3', 'DALL-E 3 (OpenAI)', OpenAIImgEp, 1024, 1024, True, False, False, False, False);
     28: SetImgInfo(AInfo, 'OpenAI', 'dall-e-2', 'DALL-E 2 (OpenAI)', OpenAIImgEp, 1024, 1024, True, False, False, False, True);
+
+    30: SetImgInfo(AInfo, 'Gemini', 'gemini-nano-banana-2.1', 'Nano Banana 2.1', GeminiInteractionsEp, 1024, 1024, True, False, False, False, False);
+    31: SetImgInfo(AInfo, 'Gemini', 'gemini-3.1-flash-lite-image', 'Nano Banana 2 Lite', GeminiInteractionsEp, 1024, 1024, True, False, False, False, False);
+    32: SetImgInfo(AInfo, 'Gemini', 'gemini-3-pro-image', 'Nano Banana Pro', GeminiInteractionsEp, 1024, 1024, True, False, False, False, False);
 
     // Google Gemini / Imagen
     29: SetImgInfo(AInfo, 'Gemini', 'gemini-3.1-flash-image', 'Nano Banana 2', GeminiImgEp, 1024, 1024, True, False, False, False, False);
@@ -118,6 +123,7 @@ begin
   else
     Result := False;
   end;
+  if Result then AInfo.IsLegacy := AIndex in [0..4, 26..28];
 end;
 
 function FindAIImageModel(const AProvider, AModel: string;
@@ -164,6 +170,8 @@ var
   I: Integer;
   Info: TAIImageModelInfo;
 begin
+  if SameText(AProvider, 'OpenAI') then Exit('gpt-image-2.6-flare');
+  if SameText(AProvider, 'Gemini') then Exit('gemini-nano-banana-2.1');
   Result := '';
   for I := 0 to AIImageModelCount - 1 do
     if GetAIImageModelInfo(I, Info) and SameText(Info.Provider, AProvider) and

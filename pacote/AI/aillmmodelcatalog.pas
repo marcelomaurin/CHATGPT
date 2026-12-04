@@ -57,7 +57,7 @@ end;
 
 function AILLMModelCount: Integer;
 begin
-  Result := 96;
+  Result := 98;
 end;
 
 function GetAILLMModelInfo(AIndex: Integer;
@@ -191,6 +191,8 @@ begin
     92: SetInfo(AInfo, 'OpenAI', 'gpt-4', 'GPT-4 (compatibility)', OpenAIEndpoint, 4096, 0.7, True, False, True, True, True);
     93: SetInfo(AInfo, 'OpenAI', 'o1-preview', 'o1 Preview (compatibility)', OpenAIEndpoint, 4096, 1.0, True, False, False, True, False);
     94: SetInfo(AInfo, 'Local', 'deepseek_r1:1_5b', 'DeepSeek R1 1.5B (legacy local tag)', OllamaEndpoint, 4096, 0.6, False, False, False, True, False);
+    96: SetInfo(AInfo, 'OpenAI', 'gpt-6.2-sol', 'GPT-6.2 Sol (OpenAI)', OpenAIEndpoint, 8192, 1.0, True, True, True, True, False);
+    97: SetInfo(AInfo, 'OpenAI', 'gpt-6.2-astra', 'GPT-6.2 Astra (OpenAI)', OpenAIEndpoint, 8192, 1.0, True, True, True, True, False);
     95: SetInfo(AInfo, 'Local', 'deepseek_r1:7b', 'DeepSeek R1 7B (legacy local tag)', OllamaEndpoint, 4096, 0.6, False, False, False, True, False);
   else
     Result := False;
