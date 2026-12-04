@@ -392,6 +392,9 @@ begin
   // pois PWideChar para no primeiro #0 — comportamento desejado.
 end;
 
+{$ENDIF}
+
+// Funcao de texto pura: disponivel em todas as plataformas (declarada na interface).
 function ExtractUsbSerialFromInstanceId(const AInstanceId: string): string;
 var
   P1, P2: Integer;
@@ -408,8 +411,6 @@ begin
   if (Seg <> '') and (Pos('&', Seg) = 0) then
     Result := Seg;
 end;
-
-{$ENDIF}
 
 procedure TAIListSerialDevices.QueryWindowsSetupAPI(var ADetected: TDetectedDeviceArray);
 {$IFDEF MSWINDOWS}
