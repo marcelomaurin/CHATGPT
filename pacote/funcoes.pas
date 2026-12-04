@@ -197,7 +197,7 @@ end;
 
 procedure ConvertStringToTimer(const TimeStr: string; Timer: TTimer);
 var
-  TimeValue: TTime;
+  TimeValue: TDateTime; // TTime colide com UnixType.TTime no Linux
   Hours, Minutes, Seconds, MilliSeconds: Word;
   IntervalValue: LongInt;
 begin
@@ -495,8 +495,13 @@ var
 begin
   // Inicializa os formatos de data e hora corretamente
   {$IFDEF FPC}
-  // Em Free Pascal, usa GetLocaleFormatSettings para inicializar
+  {$IFDEF MSWINDOWS}
+  // Em Free Pascal/Windows, usa GetLocaleFormatSettings para inicializar
   GetLocaleFormatSettings(0, FormatSettings);
+  {$ELSE}
+  // GetLocaleFormatSettings so existe no Windows
+  FormatSettings := DefaultFormatSettings;
+  {$ENDIF}
   {$ELSE}
   // Em Delphi, pode usar TFormatSettings.Create ou sem precisar inicializar
   FormatSettings := TFormatSettings.Create;
