@@ -8,9 +8,9 @@ unit openai_hardware;
 interface
 
 uses
-  aihardwarelinux, aicpu, aimemory, aigpu, aidisk, aiso, ai_tasks,
-  ailistprinters, aiwifi, aifirmwareflasher, aideviceidentifier,
-  openai_hardware_paletteicons, LazarusPackageIntf;
+  aihardwarelinux, aicpu, aimemory, aigpu, aidisk, aiso, ai_tasks, 
+  ailistprinters, aiwifi, aifirmwareflasher, openai_hardware_paletteicons, 
+  aideviceidentifier, LazarusPackageIntf;
 
 implementation
 

@@ -90,6 +90,7 @@ function TNumPS.Zeros(Rows, Cols: Integer): TMatrix;
 var
   I, J: Integer;
 begin
+  Result := nil;
   SetLength(Result, Rows, Cols);
   for I := 0 to Rows - 1 do
     for J := 0 to Cols - 1 do
@@ -100,6 +101,7 @@ function TNumPS.Zeros1D(Size: Integer): TArray;
 var
   I: Integer;
 begin
+  Result := nil;
   SetLength(Result, Size);
   for I := 0 to Size - 1 do
     Result[I] := 0.0;
@@ -109,6 +111,7 @@ function TNumPS.Ones(Rows, Cols: Integer): TMatrix;
 var
   I, J: Integer;
 begin
+  Result := nil;
   SetLength(Result, Rows, Cols);
   for I := 0 to Rows - 1 do
     for J := 0 to Cols - 1 do
@@ -119,6 +122,7 @@ function TNumPS.Ones1D(Size: Integer): TArray;
 var
   I: Integer;
 begin
+  Result := nil;
   SetLength(Result, Size);
   for I := 0 to Size - 1 do
     Result[I] := 1.0;
@@ -134,6 +138,7 @@ begin
   Count := Floor((Stop - Start) / Step);
   if Count < 0 then
     Count := 0;
+  Result := nil;
   SetLength(Result, Count);
   Val := Start;
   for I := 0 to Count - 1 do
@@ -150,15 +155,18 @@ var
 begin
   if Num <= 0 then
   begin
+    Result := nil;
     SetLength(Result, 0);
     Exit;
   end;
   if Num = 1 then
   begin
+    Result := nil;
     SetLength(Result, 1);
     Result[0] := Start;
     Exit;
   end;
+  Result := nil;
   SetLength(Result, Num);
   StepValue := (Stop - Start) / (Num - 1);
   for I := 0 to Num - 1 do
@@ -170,6 +178,7 @@ var
   I, J: Integer;
 begin
   Randomize;
+  Result := nil;
   SetLength(Result, Rows, Cols);
   for I := 0 to Rows - 1 do
     for J := 0 to Cols - 1 do
@@ -181,6 +190,7 @@ var
   I: Integer;
 begin
   Randomize;
+  Result := nil;
   SetLength(Result, Size);
   for I := 0 to Size - 1 do
     Result[I] := System.Random;
@@ -191,6 +201,7 @@ function TNumPS.Eye(N: Integer): TMatrix;
 var
   I, J: Integer;
 begin
+  Result := nil;
   SetLength(Result, N, N);
   for I := 0 to N - 1 do
     for J := 0 to N - 1 do
@@ -209,6 +220,7 @@ var
   I, Len: Integer;
 begin
   Len := Math.Min(Length(A), Length(B));
+  Result := nil;
   SetLength(Result, Len);
   for I := 0 to Len - 1 do
     Result[I] := A[I] + B[I];
@@ -219,6 +231,7 @@ var
   I, Len: Integer;
 begin
   Len := Math.Min(Length(A), Length(B));
+  Result := nil;
   SetLength(Result, Len);
   for I := 0 to Len - 1 do
     Result[I] := A[I] - B[I];
@@ -229,6 +242,7 @@ var
   I, Len: Integer;
 begin
   Len := Math.Min(Length(A), Length(B));
+  Result := nil;
   SetLength(Result, Len);
   for I := 0 to Len - 1 do
     Result[I] := A[I] * B[I];
@@ -239,6 +253,7 @@ var
   I, Len: Integer;
 begin
   Len := Math.Min(Length(A), Length(B));
+  Result := nil;
   SetLength(Result, Len);
   for I := 0 to Len - 1 do
   begin
@@ -253,6 +268,7 @@ function TNumPS.Scale(const A: TArray; Factor: Double): TArray;
 var
   I: Integer;
 begin
+  Result := nil;
   SetLength(Result, Length(A));
   for I := 0 to High(A) do
     Result[I] := A[I] * Factor;
@@ -268,6 +284,7 @@ begin
   if Rows = 0 then
     Exit;
   Cols := Math.Min(Length(A[0]), Length(B[0]));
+  Result := nil;
   SetLength(Result, Rows, Cols);
   for I := 0 to Rows - 1 do
     for J := 0 to Cols - 1 do
@@ -282,6 +299,7 @@ begin
   if Rows = 0 then
     Exit;
   Cols := Math.Min(Length(A[0]), Length(B[0]));
+  Result := nil;
   SetLength(Result, Rows, Cols);
   for I := 0 to Rows - 1 do
     for J := 0 to Cols - 1 do
@@ -296,6 +314,7 @@ begin
   if Rows = 0 then
     Exit;
   Cols := Math.Min(Length(A[0]), Length(B[0]));
+  Result := nil;
   SetLength(Result, Rows, Cols);
   for I := 0 to Rows - 1 do
     for J := 0 to Cols - 1 do
@@ -310,6 +329,7 @@ begin
   if Rows = 0 then
     Exit;
   Cols := Math.Min(Length(A[0]), Length(B[0]));
+  Result := nil;
   SetLength(Result, Rows, Cols);
   for I := 0 to Rows - 1 do
     for J := 0 to Cols - 1 do
@@ -329,6 +349,7 @@ begin
   if Rows = 0 then
     Exit;
   Cols := Length(A[0]);
+  Result := nil;
   SetLength(Result, Rows, Cols);
   for I := 0 to Rows - 1 do
     for J := 0 to Cols - 1 do
@@ -353,6 +374,7 @@ var
 begin
   if (Length(A) = 0) or (Length(B) = 0) or (Length(A[0]) <> Length(B)) then
     raise Exception.Create('MatMul dimension mismatch.');
+  Result := nil;
   SetLength(Result, Length(A), Length(B[0]));
   for I := 0 to High(A) do
     for J := 0 to High(B[0]) do
@@ -371,6 +393,7 @@ begin
   if Rows = 0 then
     Exit;
   Cols := Length(A[0]);
+  Result := nil;
   SetLength(Result, Cols, Rows);
   for I := 0 to Rows - 1 do
     for J := 0 to Cols - 1 do
@@ -383,6 +406,7 @@ function TNumPS.Sin(const A: TArray): TArray;
 var
   I: Integer;
 begin
+  Result := nil;
   SetLength(Result, Length(A));
   for I := 0 to High(A) do
     Result[I] := System.Sin(A[I]);
@@ -392,6 +416,7 @@ function TNumPS.Cos(const A: TArray): TArray;
 var
   I: Integer;
 begin
+  Result := nil;
   SetLength(Result, Length(A));
   for I := 0 to High(A) do
     Result[I] := System.Cos(A[I]);
@@ -401,6 +426,7 @@ function TNumPS.Exp(const A: TArray): TArray;
 var
   I: Integer;
 begin
+  Result := nil;
   SetLength(Result, Length(A));
   for I := 0 to High(A) do
     Result[I] := System.Exp(A[I]);
@@ -410,6 +436,7 @@ function TNumPS.Log(const A: TArray): TArray;
 var
   I: Integer;
 begin
+  Result := nil;
   SetLength(Result, Length(A));
   for I := 0 to High(A) do
   begin
@@ -424,6 +451,7 @@ function TNumPS.Sqrt(const A: TArray): TArray;
 var
   I: Integer;
 begin
+  Result := nil;
   SetLength(Result, Length(A));
   for I := 0 to High(A) do
   begin
@@ -438,6 +466,7 @@ function TNumPS.Power(const A: TArray; Exponent: Double): TArray;
 var
   I: Integer;
 begin
+  Result := nil;
   SetLength(Result, Length(A));
   for I := 0 to High(A) do
     Result[I] := Math.Power(A[I], Exponent);

@@ -5,7 +5,7 @@ unit aiwordxml;
 interface
 
 uses
-  Classes, SysUtils, DOM, XMLRead, XMLWrite;
+  Classes, SysUtils, DOM, XMLRead, XMLWrite, LazUTF8;
 
 function LoadXML(const AFileName: string): TXMLDocument;
 procedure SaveXML(ADoc: TXMLDocument; const AFileName: string);
@@ -42,7 +42,7 @@ begin
   Child := AParent.FirstChild;
   while Assigned(Child) do
   begin
-    if Child.NodeName = ATagName then
+    if UTF16ToUTF8(Child.NodeName) = ATagName then
     begin
       Result := Child;
       Exit;
@@ -65,7 +65,7 @@ begin
       
     if Assigned(Doc) then
     begin
-      Result := Doc.CreateElement(ATagName);
+      Result := Doc.CreateElement(UTF8ToUTF16(ATagName));
       AParent.AppendChild(Result);
     end;
   end;
@@ -78,9 +78,9 @@ begin
   Result := ADefault;
   if not Assigned(ANode) or not Assigned(ANode.Attributes) then
     Exit;
-  Attr := ANode.Attributes.GetNamedItem(AName);
+  Attr := ANode.Attributes.GetNamedItem(UTF8ToUTF16(AName));
   if Assigned(Attr) then
-    Result := Attr.NodeValue;
+    Result := UTF16ToUTF8(Attr.NodeValue);
 end;
 
 procedure SetNodeAttribute(ANode: TDOMNode; const AName: string; const AValue: string);
@@ -99,8 +99,8 @@ begin
   if not Assigned(Doc) then
     Exit;
     
-  Attr := Doc.CreateAttribute(AName);
-  Attr.Value := AValue;
+  Attr := Doc.CreateAttribute(UTF8ToUTF16(AName));
+  Attr.Value := UTF8ToUTF16(AValue);
   ANode.Attributes.SetNamedItem(Attr);
 end;
 
@@ -123,7 +123,7 @@ begin
     
   if Assigned(Doc) then
   begin
-    TextNode := Doc.CreateTextNode(AText);
+    TextNode := Doc.CreateTextNode(UTF8ToUTF16(AText));
     ANode.AppendChild(TextNode);
   end;
 end;
@@ -139,7 +139,7 @@ begin
   while Assigned(Child) do
   begin
     if (Child.NodeType = TEXT_NODE) or (Child.NodeType = CDATA_SECTION_NODE) then
-      Result := Result + Child.NodeValue;
+      Result := Result + UTF16ToUTF8(Child.NodeValue);
     Child := Child.NextSibling;
   end;
 end;

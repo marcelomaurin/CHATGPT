@@ -146,6 +146,7 @@ function TNeuralNetwork.MatrixMultiply(const LA, LB: TMatrix): TMatrix;
 var
   I, J, K: Integer;
 begin
+  Result := nil;
   SetLength(Result, Length(LA), Length(LB[0]));
   for I := 0 to High(LA) do
     for J := 0 to High(LB[0]) do
@@ -160,6 +161,7 @@ function TNeuralNetwork.MatrixAdd(const LA, LB: TMatrix): TMatrix;
 var
   I, J: Integer;
 begin
+  Result := nil;
   SetLength(Result, Length(LA), Length(LA[0]));
   for I := 0 to High(LA) do
     for J := 0 to High(LA[I]) do
@@ -170,6 +172,7 @@ function TNeuralNetwork.MatrixSubtract(const LA, LB: TMatrix): TMatrix;
 var
   I, J: Integer;
 begin
+  Result := nil;
   SetLength(Result, Length(LA), Length(LA[0]));
   for I := 0 to High(LA) do
     for J := 0 to High(LA[I]) do
@@ -210,6 +213,7 @@ function TNeuralNetwork.MatrixMap(const LA: TMatrix): TMatrix;
 var
   I, J: Integer;
 begin
+  Result := nil;
   SetLength(Result, Length(LA), Length(LA[0]));
   for I := 0 to High(LA) do
     for J := 0 to High(LA[I]) do
@@ -223,6 +227,7 @@ function TNeuralNetwork.MatrixMapDerivative(const LA: TMatrix): TMatrix;
 var
   I, J: Integer;
 begin
+  Result := nil;
   SetLength(Result, Length(LA), Length(LA[0]));
   for I := 0 to High(LA) do
     for J := 0 to High(LA[I]) do
@@ -236,6 +241,7 @@ function TNeuralNetwork.ArrayToMatrix(const LArr: TArray): TMatrix;
 var
   I: Integer;
 begin
+  Result := nil;
   SetLength(Result, Length(LArr), 1);
   for I := 0 to High(LArr) do
     Result[I, 0] := LArr[I];
@@ -245,6 +251,7 @@ function TNeuralNetwork.MatrixToArray(const LM: TMatrix): TArray;
 var
   I: Integer;
 begin
+  Result := nil;
   SetLength(Result, Length(LM));
   for I := 0 to High(LM) do
     Result[I] := LM[I, 0];
@@ -254,6 +261,7 @@ function TNeuralNetwork.Predict(const LInputs: TArray): TArray;
 var
   InputMatrix, HiddenInputs, HiddenOutputs, FinalInputs, FinalOutputs: TMatrix;
 begin
+  Result := nil;
   SetLength(Result, 0);
   ClearError;
   try

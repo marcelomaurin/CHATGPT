@@ -1,4 +1,4 @@
-unit main;
+unit aiserial_test_main;
 
 {$mode objfpc}{$H+}
 

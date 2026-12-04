@@ -1523,8 +1523,8 @@ begin
   if FOrientation = woLandscape then
   begin
     // Swap width and height
-    PgSz.Attributes.GetNamedItem('w:w').NodeValue := IntToStr(H);
-    PgSz.Attributes.GetNamedItem('w:h').NodeValue := IntToStr(W);
+    PgSz.Attributes.GetNamedItem('w:w').NodeValue := UnicodeString(IntToStr(H));
+    PgSz.Attributes.GetNamedItem('w:h').NodeValue := UnicodeString(IntToStr(W));
     SetNodeAttribute(PgSz, 'w:orient', 'landscape');
   end;
 end;

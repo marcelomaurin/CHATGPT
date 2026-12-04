@@ -3,7 +3,7 @@ program AISerial_Test;
 {$mode objfpc}{$H+}
 
 uses
-  Interfaces, Forms, main;
+  Interfaces, Forms, aiserial_test_main;
 
 // {$R *.res}
 

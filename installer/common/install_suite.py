@@ -99,27 +99,28 @@ def find_lazbuild(explicit: str) -> Optional[Path]:
 
 def find_fpc(lazbuild: Path) -> Optional[Path]:
     found = shutil.which("fpc") or shutil.which("fpc.exe")
-    candidates = []  # type: List[Path]
+    candidates = [
+        lazbuild.parent / "fpc.exe",
+        lazbuild.parent / "fpc" / "bin" / "x86_64-win64" / "fpc.exe",
+        lazbuild.parent / "fpc" / "bin" / "i386-win32" / "fpc.exe",
+    ]  # type: List[Path]
+    fpc_dir = lazbuild.parent / "fpc"
+    if fpc_dir.is_dir():
+        for ver_dir in sorted(fpc_dir.iterdir(), reverse=True):
+            if ver_dir.is_dir():
+                candidates.extend([
+                    ver_dir / "bin" / "x86_64-win64" / "fpc.exe",
+                    ver_dir / "bin" / "i386-win32" / "fpc.exe",
+                    ver_dir / "bin" / "fpc.exe",
+                ])
     if found:
         candidates.append(Path(found))
     candidates.extend(
         [
-            lazbuild.parent / "fpc.exe",
-            lazbuild.parent / "fpc" / "bin" / "i386-win32" / "fpc.exe",
-            lazbuild.parent / "fpc" / "bin" / "x86_64-win64" / "fpc.exe",
             Path("/usr/bin/fpc"),
             Path("/usr/local/bin/fpc"),
         ]
     )
-    fpc_dir = lazbuild.parent / "fpc"
-    if fpc_dir.is_dir():
-        for ver_dir in fpc_dir.iterdir():
-            if ver_dir.is_dir():
-                candidates.extend([
-                    ver_dir / "bin" / "i386-win32" / "fpc.exe",
-                    ver_dir / "bin" / "x86_64-win64" / "fpc.exe",
-                    ver_dir / "bin" / "fpc.exe",
-                ])
     for item in candidates:
         try:
             if item.is_file():
