@@ -83,7 +83,7 @@ begin
   FEngine := vreOpenAIWhisper;
   FOpenAIToken := '';
   FChatGPTToken := '';
-  FOpenAIModel := 'whisper-1';
+  FOpenAIModel := 'gpt-transcribe';
   FOpenAIEndpoint := 'https://api.openai.com/v1/audio/transcriptions';
   FRecognizedText := '';
   FPrompt := 'TAIVoiceRecognizer realiza reconhecimento de voz e transcrição de áudio via Whisper e SAPI.';
@@ -103,9 +103,11 @@ begin
 end;
 
 function TAIVoiceRecognizer.TranscribeOpenAIWhisper(const AFileName: string; out AText: string): Boolean;
+const
+  CRLF = #13#10;
 var
   Client: TFPHTTPClient;
-  Boundary, BodyHeader, BodyFooter: string;
+  Boundary, BodyHeader, BodyFooter, ModelName: string;
   RequestStream: TMemoryStream;
   AudioData: TFileStream;
   ResponseText, Token: string;
@@ -132,6 +134,8 @@ begin
     Exit(False);
   end;
 
+  ModelName := Trim(FOpenAIModel);
+  if ModelName = '' then ModelName := 'gpt-transcribe';
   Boundary := '---------------------------' + FormatDateTime('hhnnsszzz', Now);
   RequestStream := TMemoryStream.Create;
   AudioData := TFileStream.Create(AFileName, fmOpenRead or fmShareDenyNone);
@@ -139,31 +143,31 @@ begin
   try
     try
       // Field: model
-      BodyHeader := '--' + Boundary + sLineBreak +
-        'Content-Disposition: form-data; name="model"' + sLineBreak + sLineBreak +
-        FOpenAIModel + sLineBreak;
+      BodyHeader := '--' + Boundary + CRLF +
+        'Content-Disposition: form-data; name="model"' + CRLF + CRLF +
+        ModelName + CRLF;
 
       // Field: language (opcional)
       if Trim(FLanguage) <> '' then
-        BodyHeader := BodyHeader + '--' + Boundary + sLineBreak +
-          'Content-Disposition: form-data; name="language"' + sLineBreak + sLineBreak +
-          Copy(FLanguage,1,2) + sLineBreak;
+        BodyHeader := BodyHeader + '--' + Boundary + CRLF +
+          'Content-Disposition: form-data; name="language"' + CRLF + CRLF +
+          Copy(FLanguage,1,2) + CRLF;
 
       // Field: prompt (opcional)
       if Trim(FPromptText) <> '' then
-        BodyHeader := BodyHeader + '--' + Boundary + sLineBreak +
-          'Content-Disposition: form-data; name="prompt"' + sLineBreak + sLineBreak +
-          FPromptText + sLineBreak;
+        BodyHeader := BodyHeader + '--' + Boundary + CRLF +
+          'Content-Disposition: form-data; name="prompt"' + CRLF + CRLF +
+          FPromptText + CRLF;
 
       // Field: file
-      BodyHeader := BodyHeader + '--' + Boundary + sLineBreak +
-        'Content-Disposition: form-data; name="file"; filename="' + ExtractFileName(AFileName) + '"' + sLineBreak +
-        'Content-Type: application/octet-stream' + sLineBreak + sLineBreak;
+      BodyHeader := BodyHeader + '--' + Boundary + CRLF +
+        'Content-Disposition: form-data; name="file"; filename="' + ExtractFileName(AFileName) + '"' + CRLF +
+        'Content-Type: application/octet-stream' + CRLF + CRLF;
 
       RequestStream.WriteBuffer(BodyHeader[1], Length(BodyHeader));
       RequestStream.CopyFrom(AudioData, AudioData.Size);
 
-      BodyFooter := sLineBreak + '--' + Boundary + '--' + sLineBreak;
+      BodyFooter := CRLF + '--' + Boundary + '--' + CRLF;
       RequestStream.WriteBuffer(BodyFooter[1], Length(BodyFooter));
       RequestStream.Position := 0;
 

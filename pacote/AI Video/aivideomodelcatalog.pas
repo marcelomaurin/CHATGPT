@@ -106,6 +106,7 @@ begin
   else
     Result := False;
   end;
+  if Result then AInfo.IsLegacy := AIndex in [0..3];
 end;
 
 function FindAIVideoModel(const AProvider, AModel: string;
@@ -129,7 +130,7 @@ begin
   if AList = nil then Exit;
   AList.Clear;
   for I := 0 to AIVideoModelCount - 1 do
-    if GetAIVideoModelInfo(I, Info) and (AList.IndexOf(Info.Provider) < 0) then
+    if GetAIVideoModelInfo(I, Info) and not Info.IsLegacy and (AList.IndexOf(Info.Provider) < 0) then
       AList.Add(Info.Provider);
 end;
 

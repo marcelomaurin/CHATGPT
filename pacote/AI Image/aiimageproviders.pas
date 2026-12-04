@@ -63,7 +63,8 @@ type
     procedure SetLastError(const Msg: string);
     function IsCancelled: Boolean;
     function HttpPostJsonRaw(const AUrl, ABody: string; AHeaders: TStrings;
-      ATimeoutMs: Integer; out ARawBytes: RawByteString; out AHttpCode: Integer): Boolean;
+      ATimeoutMs: Integer; out ARawBytes: RawByteString; out AHttpCode: Integer;
+      AAllowRedirect: Boolean = True): Boolean;
     function HttpPostMultipartImageEdit(const AUrl, AToken, AModel, APrompt, ASize,
       AImageFile: string; ATimeoutMs: Integer; out ARawBytes: RawByteString;
       out AHttpCode: Integer): Boolean;
@@ -110,6 +111,9 @@ type
   end;
 
   TAIImageGeminiProvider = class(TAIImageProviderBase)
+  private
+    function GenerateGeminiImage(const AConfig: TAIImageProviderConfig;
+      const AUrl, AModel: string; out AOutputFile: string): Boolean;
   public
     constructor Create; override;
     function Generate(const AConfig: TAIImageProviderConfig;
@@ -342,7 +346,7 @@ end;
 
 function TAIImageProviderBase.HttpPostJsonRaw(const AUrl, ABody: string;
   AHeaders: TStrings; ATimeoutMs: Integer; out ARawBytes: RawByteString;
-  out AHttpCode: Integer): Boolean;
+  out AHttpCode: Integer; AAllowRedirect: Boolean): Boolean;
 var
   Client: TFPHTTPClient;
   ReqStream, RespStream: TStringStream;
@@ -357,7 +361,7 @@ begin
   ReqStream := TStringStream.Create(ABody, TEncoding.UTF8);
   RespStream := TStringStream.Create('');
   try
-    Client.AllowRedirect := True;
+    Client.AllowRedirect := AAllowRedirect;
     Client.ConnectTimeout := 15000;
     if ATimeoutMs > 0 then
       Client.IOTimeout := ATimeoutMs;
@@ -516,7 +520,9 @@ begin
     Url := TrimBaseUrl(Url) + '/v1/images/generations';
 
   ModelName := Trim(AConfig.Model);
-  if ModelName = '' then ModelName := 'gpt-image-1';
+  if ModelName = '' then
+    if FProviderID = 'openai' then ModelName := 'gpt-image-2.6-flare'
+    else ModelName := 'gpt-image-1';
 
   ReqObj := TJSONObject.Create;
   Headers := TStringList.Create;
@@ -810,6 +816,138 @@ begin
     'https://generativelanguage.googleapis.com/v1beta/models/');
 end;
 
+function TAIImageGeminiProvider.GenerateGeminiImage(
+  const AConfig: TAIImageProviderConfig; const AUrl, AModel: string;
+  out AOutputFile: string): Boolean;
+var
+  Request, Content, PromptPart, GenerationConfig: TJSONObject;
+  Contents, InputParts, Modalities: TJSONArray;
+  Headers: TStringList;
+  Response, Candidates, Candidate, Parts, Part, Image: TJSONData;
+  Raw: RawByteString;
+  Code, CandidateIndex, PartIndex: Integer;
+  Encoded: string;
+  UseInteractions: Boolean;
+begin
+  Result := False;
+  AOutputFile := '';
+  SetLastError('');
+  if Trim(AConfig.Prompt) = '' then
+  begin
+    SetLastError('Informe um prompt para gerar a imagem.');
+    Exit;
+  end;
+  if Trim(AConfig.OutputFile) = '' then
+  begin
+    SetLastError('Informe o arquivo de saida.');
+    Exit;
+  end;
+  if Trim(AConfig.Token) = '' then
+  begin
+    SetLastError('Informe a chave da API Gemini.');
+    Exit;
+  end;
+
+  Request := TJSONObject.Create;
+  Headers := TStringList.Create;
+  try
+    try
+      UseInteractions := Pos('/interactions', LowerCase(AUrl)) > 0;
+      if UseInteractions then
+      begin
+        Request.Add('model', AModel);
+        Request.Add('input', AConfig.Prompt);
+        GenerationConfig := TJSONObject.Create;
+        Request.Add('response_format', GenerationConfig);
+        GenerationConfig.Add('type', 'image');
+        Headers.Add('Api-Revision=2026-05-20');
+      end
+      else
+      begin
+        Contents := TJSONArray.Create;
+        Request.Add('contents', Contents);
+        Content := TJSONObject.Create;
+        Contents.Add(Content);
+        InputParts := TJSONArray.Create;
+        Content.Add('parts', InputParts);
+        PromptPart := TJSONObject.Create;
+        InputParts.Add(PromptPart);
+        PromptPart.Add('text', AConfig.Prompt);
+
+        GenerationConfig := TJSONObject.Create;
+        Request.Add('generationConfig', GenerationConfig);
+        Modalities := TJSONArray.Create;
+        GenerationConfig.Add('responseModalities', Modalities);
+        Modalities.Add('IMAGE');
+      end;
+      Headers.Add('x-goog-api-key=' + Trim(AConfig.Token));
+      if not HttpPostJsonRaw(AUrl, Request.AsJSON, Headers, AConfig.Timeout,
+        Raw, Code, False) then Exit;
+
+      Response := GetJSON(Raw);
+      try
+        if not (Response is TJSONObject) then
+        begin
+          SetLastError('Resposta de imagem Gemini invalida.');
+          Exit;
+        end;
+        if UseInteractions then Candidates := Response.FindPath('steps')
+        else Candidates := Response.FindPath('candidates');
+        if Candidates is TJSONArray then
+          for CandidateIndex := 0 to Candidates.Count - 1 do
+          begin
+            Candidate := Candidates.Items[CandidateIndex];
+            if not (Candidate is TJSONObject) then Continue;
+            if UseInteractions then
+            begin
+              if TJSONObject(Candidate).Get('type', '') <> 'model_output' then Continue;
+              Parts := TJSONObject(Candidate).Find('content');
+            end
+            else
+              Parts := Candidate.FindPath('content.parts');
+            if Parts is TJSONArray then
+              for PartIndex := 0 to Parts.Count - 1 do
+              begin
+                Part := Parts.Items[PartIndex];
+                if not (Part is TJSONObject) then Continue;
+                if UseInteractions then
+                begin
+                  if TJSONObject(Part).Get('type', '') <> 'image' then Continue;
+                  Image := Part;
+                end
+                else
+                begin
+                  if TJSONObject(Part).Get('thought', False) then Continue;
+                  Image := TJSONObject(Part).Find('inlineData');
+                  if not (Image is TJSONObject) then Continue;
+                  if Pos('image/', TJSONObject(Image).Get('mimeType', '')) <> 1 then Continue;
+                end;
+                Encoded := TJSONObject(Image).Get('data', '');
+                if Encoded = '' then Continue;
+                if IsCancelled then
+                begin
+                  SetLastError('Operacao cancelada.');
+                  Exit;
+                end;
+                Result := DecodeBase64ToFile(Encoded, AConfig.OutputFile);
+                if Result then AOutputFile := AConfig.OutputFile
+                else if GetLastError = '' then SetLastError('Gemini retornou uma imagem vazia.');
+                Exit;
+              end;
+          end;
+        SetLastError('Gemini nao retornou uma imagem final.');
+      finally
+        Response.Free;
+      end;
+    except
+      on E: Exception do SetLastError('Resposta de imagem Gemini invalida: ' + E.Message);
+    end;
+  finally
+    Headers.Free;
+    Request.Free;
+  end;
+end;
+
 function TAIImageGeminiProvider.Generate(const AConfig: TAIImageProviderConfig;
   out AOutputFile: string): Boolean;
 var
@@ -827,7 +965,41 @@ begin
   BaseUrl := TrimBaseUrl(AConfig.Endpoint);
   if BaseUrl = '' then BaseUrl := TrimBaseUrl(FDefaultEndpoint);
   ModelName := Trim(AConfig.Model);
-  if ModelName = '' then ModelName := 'imagen-3.0-generate-002';
+  if ModelName = '' then
+    if Pos(':predict', LowerCase(BaseUrl)) > 0 then
+      ModelName := 'imagen-3.0-generate-002'
+    else
+      ModelName := 'gemini-nano-banana-2.1';
+
+  if SameText(ModelName, 'Nano Banana 2.1') then
+    ModelName := 'gemini-nano-banana-2.1'
+  else if SameText(ModelName, 'Nano Banana 2 Lite') then
+    ModelName := 'gemini-3.1-flash-lite-image'
+  else if SameText(ModelName, 'Nano Banana Pro') then
+    ModelName := 'gemini-3-pro-image';
+
+  if SameText(ModelName, 'Nano Banana') or SameText(ModelName, 'Nano Banana 2') or
+     SameText(ModelName, 'nanobanana') then
+    ModelName := 'gemini-3.1-flash-image';
+
+  if Pos(':generatecontent', LowerCase(BaseUrl)) > 0 then
+    Exit(GenerateGeminiImage(AConfig, BaseUrl, ModelName, AOutputFile));
+
+  if Pos('/interactions', LowerCase(BaseUrl)) > 0 then
+    Exit(GenerateGeminiImage(AConfig, BaseUrl, ModelName, AOutputFile));
+
+  if SameText(BaseUrl, TrimBaseUrl(FDefaultEndpoint)) and
+     (SameText(ModelName, 'gemini-nano-banana-2.1') or
+      SameText(ModelName, 'gemini-3.1-flash-lite-image') or
+      SameText(ModelName, 'gemini-3-pro-image')) then
+    Exit(GenerateGeminiImage(AConfig,
+      'https://generativelanguage.googleapis.com/v1beta/interactions',
+      ModelName, AOutputFile));
+
+  if (Pos(':predict', LowerCase(BaseUrl)) = 0) and
+     (Pos('gemini-', LowerCase(ModelName)) = 1) then
+    Exit(GenerateGeminiImage(AConfig, BaseUrl + '/' + ModelName +
+      ':generateContent', ModelName, AOutputFile));
 
   if Pos(':predict', LowerCase(BaseUrl)) > 0 then
     Url := BaseUrl + '?key=' + AConfig.Token

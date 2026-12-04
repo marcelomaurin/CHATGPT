@@ -56,7 +56,7 @@ end;
 
 function AISoundModelCount: Integer;
 begin
-  Result := 30;
+  Result := 32;
 end;
 
 function GetAISoundModelInfo(AIndex: Integer; out AInfo: TAISoundModelInfo): Boolean;
@@ -83,6 +83,8 @@ begin
     2: SetSndInfo(AInfo, 'OpenAI', 'tts-1-hd', 'TTS-1 HD (OpenAI)', OpenAISndEp, 'onyx', 24000, True, False, False, False, False, False);
 
     // ElevenLabs (Voz, Clonagem & SFX)
+    30: SetSndInfo(AInfo, 'ElevenLabs', 'eleven_v4', 'Eleven v4 (ElevenLabs)', ElevenEp, 'EXAVITQu4vr4xnSDxMaL', 44100, True, False, False, False, False, False);
+    31: SetSndInfo(AInfo, 'ElevenLabs', 'eleven_v3', 'Eleven v3 (ElevenLabs)', ElevenEp, 'EXAVITQu4vr4xnSDxMaL', 44100, True, False, False, False, False, False);
     3: SetSndInfo(AInfo, 'ElevenLabs', 'eleven_multilingual_v2', 'Eleven Multilingual v2 (Clone + PT)', ElevenEp, 'EXAVITQu4vr4xnSDxMaL', 44100, True, True, False, False, False, False);
     4: SetSndInfo(AInfo, 'ElevenLabs', 'eleven_turbo_v2_5', 'Eleven Turbo v2.5', ElevenEp, 'EXAVITQu4vr4xnSDxMaL', 44100, True, True, False, False, False, False);
     5: SetSndInfo(AInfo, 'ElevenLabs', 'sound-generation', 'ElevenLabs Sound Effects (SFX)', 'https://api.elevenlabs.io/v1/sound-generation', '', 44100, True, False, True, True, False, False);
