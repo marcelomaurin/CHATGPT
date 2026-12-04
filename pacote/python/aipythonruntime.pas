@@ -60,6 +60,12 @@ uses
   {$ENDIF}
   ;
 
+{$IFNDEF MSWINDOWS}
+// setenv(3) da libc: o FPC nao oferece fpSetEnv em BaseUnix.
+function libc_setenv(AName, AValue: PChar; AOverwrite: LongInt): LongInt; cdecl;
+  external 'c' name 'setenv';
+{$ENDIF}
+
 procedure Register;
 begin
   RegisterComponents('AI Core', [TAIPythonRuntime]);
@@ -173,7 +179,7 @@ begin
     {$IFDEF MSWINDOWS}
     Result := Windows.SetEnvironmentVariable('PATH', PChar(FLibraryPath + PathSeparator + OldPath));
     {$ELSE}
-    Result := fpSetEnv('PATH', FLibraryPath + PathSeparator + OldPath, 1) = 0;
+    Result := libc_setenv('PATH', PChar(FLibraryPath + PathSeparator + OldPath), 1) = 0;
     {$ENDIF}
   end;
 end;
