@@ -105,8 +105,11 @@ const
   VIDIOC_STREAMOFF  = $40045613;
 
 type
-  // POSIX structures packed exactly like the Linux kernel structures
-  v4l2_capability = packed record
+  // Estruturas com o alinhamento natural de C, como no kernel Linux
+  // (v4l2_buffer = 88 bytes e v4l2_format = 208 bytes em 64 bits, conforme
+  // os tamanhos codificados em VIDIOC_QUERYBUF e VIDIOC_S_FMT).
+  {$PACKRECORDS C}
+  v4l2_capability = record
     driver: array[0..15] of Char;
     card: array[0..31] of Char;
     bus_info: array[0..31] of Char;
@@ -116,7 +119,7 @@ type
     reserved: array[0..2] of Cardinal;
   end;
 
-  v4l2_pix_format = packed record
+  v4l2_pix_format = record
     width: Cardinal;
     height: Cardinal;
     pixelformat: Cardinal;
@@ -132,21 +135,22 @@ type
     xfer_func: Cardinal;
   end;
 
-  v4l2_format = packed record
+  v4l2_format = record
     fmt_type: Cardinal; // 1 = V4L2_BUF_TYPE_VIDEO_CAPTURE
     case Integer of
       0: (pix: v4l2_pix_format);
       1: (raw_data: array[0..199] of Byte);
+      2: (align_ptr: Pointer); // a uniao do kernel contem ponteiros
   end;
 
-  v4l2_requestbuffers = packed record
+  v4l2_requestbuffers = record
     count: Cardinal;
     fmt_type: Cardinal; // 1 = V4L2_BUF_TYPE_VIDEO_CAPTURE
     memory: Cardinal;   // 1 = V4L2_MEMORY_MMAP
     reserved: array[0..1] of Cardinal;
   end;
 
-  v4l2_timecode = packed record
+  v4l2_timecode = record
     type_: Cardinal;
     flags: Cardinal;
     frames: Byte;
@@ -156,7 +160,16 @@ type
     userbits: array[0..3] of Byte;
   end;
 
-  v4l2_buffer = packed record
+  // union m de struct v4l2_buffer
+  v4l2_buffer_m = record
+    case Integer of
+      0: (offset: Cardinal);
+      1: (userptr: Pointer);
+      2: (planes: Pointer);
+      3: (fd: Integer);
+  end;
+
+  v4l2_buffer = record
     index: Cardinal;
     fmt_type: Cardinal;
     bytesused: Cardinal;
@@ -167,15 +180,13 @@ type
     timecode: v4l2_timecode;
     sequence: Cardinal;
     memory: Cardinal;
-    case Integer of
-      0: (offset: Cardinal);
-      1: (userptr: Pointer);
-      2: (planes: Pointer);
-      3: (fd: Integer);
+    m: v4l2_buffer_m; // parte variante precisa ser a ultima em Pascal
     length: Cardinal;
     reserved2: Cardinal;
     request_fd: Integer;
   end;
+
+  {$PACKRECORDS DEFAULT}
 
   // BMP File Structure Headers
   TBitmapFileHeader = packed record
@@ -201,11 +212,11 @@ type
   end;
 
 // C POSIX APIs imported directly from libc
-function open(pathname: PChar; flags: Integer): Integer; cdecl; external 'libc' name 'open';
-function close(fd: Integer): Integer; cdecl; external 'libc' name 'close';
-function ioctl(fd: Integer; request: Cardinal; arg: Pointer): Integer; cdecl; external 'libc' name 'ioctl';
-function mmap(addr: Pointer; length: NativeUInt; prot: Integer; flags: Integer; fd: Integer; offset: Int64): Pointer; cdecl; external 'libc' name 'mmap';
-function munmap(addr: Pointer; length: NativeUInt): Integer; cdecl; external 'libc' name 'munmap';
+function open(pathname: PChar; flags: Integer): Integer; cdecl; external 'c' name 'open';
+function close(fd: Integer): Integer; cdecl; external 'c' name 'close';
+function ioctl(fd: Integer; request: PtrUInt; arg: Pointer): Integer; cdecl; external 'c' name 'ioctl';
+function mmap(addr: Pointer; length: NativeUInt; prot: Integer; flags: Integer; fd: Integer; offset: Int64): Pointer; cdecl; external 'c' name 'mmap';
+function munmap(addr: Pointer; length: NativeUInt): Integer; cdecl; external 'c' name 'munmap';
 
 constructor TAICameraV4L2Backend.Create;
 begin
@@ -355,7 +366,7 @@ begin
     end;
 
     FMapBuffers[idx].Length := buf.length;
-    FMapBuffers[idx].Start := mmap(nil, buf.length, PROT_READ or PROT_WRITE, MAP_SHARED, FDeviceFD, buf.offset);
+    FMapBuffers[idx].Start := mmap(nil, buf.length, PROT_READ or PROT_WRITE, MAP_SHARED, FDeviceFD, buf.m.offset);
     if FMapBuffers[idx].Start = Pointer(-1) then
     begin
       LastError := 'Failed to map buffer index ' + IntToStr(idx);
@@ -481,10 +492,15 @@ begin
       LRowSize := FWidth * 3;
       LSourcePtr := PByte(LTargetRGB);
       
-      for LRow := 0 to FHeight - 1 do
-      begin
-        Move(LSourcePtr^, ABmp.RawImage.GetRowStart(LRow)^, LRowSize);
-        Inc(LSourcePtr, LRowSize);
+      ABmp.BeginUpdate;
+      try
+        for LRow := 0 to FHeight - 1 do
+        begin
+          Move(LSourcePtr^, ABmp.ScanLine[LRow]^, LRowSize);
+          Inc(LSourcePtr, LRowSize);
+        end;
+      finally
+        ABmp.EndUpdate;
       end;
       
       Result := True;
