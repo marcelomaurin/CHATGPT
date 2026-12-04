@@ -8,6 +8,7 @@ uses
   Classes, SysUtils, Math
   {$IFDEF MSWINDOWS}, Windows{$ENDIF}
   {$IFDEF UNIX}, BaseUnix, Unix, Process{$ENDIF}
+  {$IFDEF LINUX}, users{$ENDIF} // GetUserName(UID)
   {$IFDEF DARWIN}, MacOSAll{$ENDIF}, LResources;
 
 type
@@ -724,7 +725,7 @@ begin
           Break;
         end;
       if Uid >= 0 then
-        T.User := GetUserName(Uid)
+        T.User := GetUserName(TUID(Uid))
       else
         T.User := '';
       if T.User = '' then T.User := IntToStr(Uid);
