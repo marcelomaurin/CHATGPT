@@ -6,7 +6,7 @@ interface
 
 uses
   Classes, SysUtils, Graphics, Forms, Controls, StdCtrls, ExtCtrls, ComCtrls,
-  Grids, Dialogs, Spin, Process, fpjson, jsonparser, IniFiles;
+  Grids, Dialogs, Spin, Process, fpjson, jsonparser, IniFiles, NeuroGraphPaths;
 
 type
   { TfrmTester - Suite Desktop Lazarus para Aferição e Avaliação de Respostas do NeuroGraph }
@@ -219,7 +219,7 @@ begin
     Exit(ExpandFileName(Base + '..\avaliador_qa.py'));
   if FileExists(ExpandFileName(Base + '..\tests\avaliador_qa.py')) then
     Exit(ExpandFileName(Base + '..\tests\avaliador_qa.py'));
-  Result := 'D:\projetos\maurinsoft\CHATGPT\NeuroGraph\tests\avaliador_qa.py';
+  Result := NGPath('tests/avaliador_qa.py');
 end;
 
 procedure TfrmTester.BuildUI;
@@ -308,7 +308,7 @@ begin
   FChkCalibrarAntes.Parent := PnlTop;
   FChkCalibrarAntes.Left := 205;
   FChkCalibrarAntes.Top := 83;
-  FChkCalibrarAntes.Caption := 'Calibrar/Treinar Rede com esta Base antes de Aferir (Validação de Capacidade)';
+  FChkCalibrarAntes.Caption := 'Calibrar com esta base antes de aferir (mede memorização; o modelo em disco não é alterado)';
   FChkCalibrarAntes.Checked := False;
 
   FBtnRodarAfericao := TButton.Create(Self);
@@ -493,10 +493,10 @@ var
   SR: TSearchRec;
 begin
   FCmbModelos.Items.Clear;
-  Pastas[0] := 'D:\projetos\maurinsoft\CHATGPT\NeuroGraph\treino\modelos';
-  Pastas[1] := 'D:\projetos\maurinsoft\CHATGPT\NeuroGraph\experiments\contextual_v7\results';
-  Pastas[2] := 'D:\projetos\maurinsoft\CHATGPT\NeuroGraph\experiments\contextual_v7\baseline_v6';
-  Pastas[3] := 'D:\projetos\maurinsoft\CHATGPT\NeuroGraph\history\2026-11-12';
+  Pastas[0] := NGPath('treino/modelos');
+  Pastas[1] := NGPath('experiments/contextual_v7/results');
+  Pastas[2] := NGPath('experiments/contextual_v7/baseline_v6');
+  Pastas[3] := NGPath('history/2026-11-12');
 
   for i := 0 to High(Pastas) do
   begin
@@ -524,9 +524,9 @@ var
   SR: TSearchRec;
 begin
   FCmbBenchmarks.Items.Clear;
-  Pastas[0] := 'D:\projetos\maurinsoft\CHATGPT\NeuroGraph\tests\benchmarks';
-  Pastas[1] := 'D:\projetos\maurinsoft\CHATGPT\NeuroGraph\treino\dados\processados';
-  Pastas[2] := 'D:\projetos\maurinsoft\CHATGPT\NeuroGraph\experiments\contextual_v7\data';
+  Pastas[0] := NGPath('tests/benchmarks');
+  Pastas[1] := NGPath('treino/dados/processados');
+  Pastas[2] := NGPath('experiments/contextual_v7/data');
 
   for i := 0 to High(Pastas) do
   begin

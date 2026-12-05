@@ -32,7 +32,7 @@ Módulo experimental do framework CHATGPT para investigar uma arquitetura híbri
 
 Peso candidato: `w' = clamp((1 - lambda)*w + eta*ai*aj*confianca*relevancia, 0, 1)`.
 
-**Estado do núcleo Pascal:** implementação inicial, sem validação de geração em português. O experimento Python v7 abaixo possui pesos e resultados próprios; ainda não foi portado para este núcleo.
+**Estado do núcleo Pascal:** `src/NeuroGraphEngine.pas` e [lazarus_pure](lazarus_pure/README.md) implementam o motor v8 nativo (treino, inferência, aferição e formatos `.ngs`/`.ngm`) sem Python. Em 05/12/2026 o modelo `neurograph_pascal_v8.ngs` acertou 22/54 no holdout v7 pelo `--eval` nativo; não foi testado no Raspberry Pi. Veja [o estado medido](docs/CONTINUIDADE_NEUROGRAPH.md#atualização-de-05122026).
 
 ## Integração
 
@@ -40,7 +40,7 @@ Reutilizar componentes existentes do repositório CHATGPT sempre que forem compa
 
 ## Experimento contextual v7 em Python
 
-Disponível em [experiments/contextual_v7](experiments/contextual_v7/README.md): ajuste de conexões pelo erro de previsão, geração token por token, estado recorrente e contexto persistente. Em um teste pequeno separado do treino, a v7 obteve 51/54 decisões corretas, contra 37/54 da v6 recalibrada com os mesmos dados. Há regressão na abstenção: duas respostas indevidas a perguntas desconhecidas. Nove testes automatizados passaram.
+Disponível em [experiments/contextual_v7](experiments/contextual_v7/README.md): ajuste de conexões pelo erro de previsão, geração token por token, estado recorrente e contexto persistente. Na publicação (13/11), em um teste pequeno separado do treino, a v7 obteve 51/54 decisões corretas, contra 37/54 da v6 recalibrada com os mesmos dados, com regressão na abstenção. Os pesos foram retreinados depois de observar esse teste e hoje dão 54/54; por isso o teste passou a ser de desenvolvimento e não mede mais generalização. Nove testes automatizados passam.
 
 Os [pesos publicados](experiments/contextual_v7/results/neurograph_contextual_v7.ngs) e o [relatório completo](docs/contextual_v7_20261113.md) acompanham o código. Este experimento ainda não foi portado para Free Pascal nem testado no Raspberry Pi; não constitui um modelo geral de português.
 

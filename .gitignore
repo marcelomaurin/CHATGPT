@@ -146,3 +146,6 @@ Thumbs.db
 
 # Local training interruption signal
 NeuroGraph/treino/.stop_training
+
+# Arquivos temporarios de gravacao de modelos do NeuroGraph
+NeuroGraph/**/*.tmp

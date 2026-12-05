@@ -2,6 +2,27 @@
 
 Este documento reúne as decisões e o estado do trabalho discutido em 12 e 13/11/2026. É uma síntese técnica do contexto disponível, não uma transcrição integral dos áudios. Leia este arquivo antes de continuar a implementação.
 
+## Atualização de 05/12/2026
+
+Medições feitas só com leitura dos modelos (nenhum peso alterado):
+
+| Modelo | Holdout v7 (54) | FaQuAD objetivo (100) |
+| --- | ---: | ---: |
+| v7 original (`9260d49e`), com o código de inferência atual | 53/54 | 0/100 |
+| v7 atual (`results/neurograph_contextual_v7.ngs`, retreinado em `05731283`) | 54/54 | 0/100 |
+| `treino/modelos/neurograph_youtube.ngs` | 39/54 | 0/100 |
+| `treino/modelos/neurograph_pascal_v8.ngs` (Python) | 23/54 | 0/100 |
+| `treino/modelos/neurograph_pascal_v8.ngs` (Pascal nativo, `--eval`) | 22/54 | não medido |
+
+- **O teste v7 deixou de ser inédito.** Os pesos publicados da v7 foram retreinados no commit `05731283`, depois de o teste ter sido observado, e `results/evaluation.json` foi regenerado (54/54). Pelo passo 1 abaixo, esse conjunto agora é de desenvolvimento; ainda falta reservar um novo teste final.
+- **O treino contínuo piorou o holdout:** os modelos grandes (`youtube`, `pascal_v8`) acertam menos que a v7 de 1,5 MB. Parte do `dataset_curado.json` foi gerada por um modelo pequeno (Qwen2.5-Coder-7B Q4) e contém erros factuais.
+- **Nenhum modelo responde ao FaQuAD**, o que confirma que não há compreensão de leitura geral.
+- **O treino nativo pela CLI (`--self-test`, `--train`) falha** com erro 217 (`EOutOfMemory` em `TNGDeepEngine.Fit`, `src/NeuroGraphEngine.pas` perto da linha 894) quando o `dataset_curado.json` é somado ao benchmark (2.530 exemplos). O ramo "Wide" aloca `W_Sparse`, `M_Sparse` e `V_Sparse` como matrizes **densas** de atributos × tokens, o que estoura o espaço de um executável 32 bits e inviabiliza o Raspberry Pi de 4 GB. Só com os 156 exemplos do benchmark, compilado com verificação de overflow, `NextRandFloat` também gera `EIntOverflow`. Correção pendente: guardar o ramo Wide em estrutura realmente esparsa.
+- `ask.py "descreva luma e nino"` hoje responde `nino é verde e luma é azul`.
+- Corrigido nesta data: `--self-test` do app nativo não grava mais por cima de `neurograph_pascal_v8.ngs` (usa um arquivo temporário); `avaliador_qa.py --calibrar-antes` não salva mais no arquivo do modelo e marca o relatório com `calibrado_com_base_de_teste`; os apps Lazarus localizam a raiz pela unit `src/NeuroGraphPaths.pas` (ou `NEUROGRAPH_ROOT`) em vez de `D:\projetos\...`.
+
+Os números de 13/11 abaixo continuam como registro histórico.
+
 ## Objetivo e decisões do usuário
 
 Construir uma IA leve em português, com tokens como nós, conexões direcionadas ponderadas, ativação contextual e geração de respostas token por token. Priorizar pesos aprendidos e contexto, sem selecionar respostas completas prontas nem codificar regras gramaticais específicas para simular aprendizado.

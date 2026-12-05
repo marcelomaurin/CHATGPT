@@ -30,6 +30,8 @@ A v7 avalia sete limites de confiança somente na validação e fixa 0,1. Seus p
 
 O ganho é de 14 decisões corretas nesse conjunto, acompanhado de piora na abstenção. A v7 recusa indevidamente `pode explicar a ideia de um animal` e responde `o coração movimenta o sangue` às perguntas sobre plutônio e titânio. Esses erros estão integralmente preservados em `results/evaluation.json`. O protótipo não deve ser tratado como uma fonte factual confiável.
 
+> **Atualização de 05/12/2026:** este relatório descreve os pesos originais (commit `9260d49e`). Eles foram retreinados depois no commit `05731283`; o arquivo atual dá 54/54 no mesmo teste, que por isso deixou de ser um teste inédito. Os hashes abaixo também se referem aos pesos originais.
+
 ## Persistência e reprodução
 
 O arquivo de pesos usa formato próprio `NGCTX007`, esquema 1, cabeçalho, metadados de vocabulário e características, arestas `(uint32, uint32, float32)` em little endian e checksum SHA-256. A gravação é atômica; a leitura valida versão, tamanho, checksum, limites dos índices, duplicatas e pesos finitos. O arquivo não armazena exemplos completos para recuperação. A memória de conversa fica em JSON separado, limitada e vinculada ao hash do modelo; geração não faz autoaprendizado.

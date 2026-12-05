@@ -345,8 +345,12 @@ def executar_afericao(
 
         if exemplos_treino:
             modelo.fit(exemplos_treino, epochs=45, learning_rate=0.05)
-            modelo.save(caminho_modelo)
-            print(f"[OK] {len(exemplos_treino)} exemplos calibrados e salvos em {caminho_modelo.name}.\n")
+            # A calibracao fica so em memoria: gravar no arquivo contaminaria o
+            # modelo com a propria base de teste.
+            print(f"[OK] {len(exemplos_treino)} exemplos calibrados em memoria; "
+                  f"{caminho_modelo.name} nao foi alterado.")
+            print("[AVISO] O modelo treinou com as mesmas perguntas que vai responder: "
+                  "o resultado mede memorizacao, nao generalizacao.\n")
 
     resultados_detalhados = []
     soma_em = 0.0
@@ -415,6 +419,7 @@ def executar_afericao(
         "abstencoes": total_abstencoes,
         "taxa_abstencao_pct": round((total_abstencoes / total) * 100.0, 2) if total else 0.0,
         "latencia_media_ms": round(soma_latencia_ms / total, 2) if total else 0.0,
+        "calibrado_com_base_de_teste": bool(treinar_antes),
         "resultados": resultados_detalhados,
     }
 
@@ -428,6 +433,8 @@ def executar_afericao(
     print(f"  Precisão / Recall de Tokens : {resumo['precision_pct']:.2f}% / {resumo['recall_pct']:.2f}%")
     print(f"  Taxa de Abstenção           : {resumo['taxa_abstencao_pct']:.1f}% ({resumo['abstencoes']} questões)")
     print(f"  Latência Média por Resposta : {resumo['latencia_media_ms']:.2f} ms")
+    if treinar_antes:
+        print("  ATENÇÃO: calibrado com a própria base de teste (mede memorização)")
     print("=" * 75)
 
     # Salva relatório JSON para a interface gráfica Lazarus carregar
@@ -444,7 +451,8 @@ def main() -> None:
     parser.add_argument("--modelo", "-m", type=Path, default=None, help="Caminho do modelo .ngs a ser avaliado.")
     parser.add_argument("--benchmark", "-b", type=Path, default=None, help="Caminho do arquivo JSON de benchmark.")
     parser.add_argument("--max-itens", type=int, default=100, help="Limite máximo de questões a aferir (padrão: 100).")
-    parser.add_argument("--calibrar-antes", action="store_true", help="Treina/adapta a rede com a base antes de aferir.")
+    parser.add_argument("--calibrar-antes", action="store_true", help="Treina a rede em memoria com a propria base antes de aferir "
+                             "(mede memorizacao; nao altera o arquivo do modelo).")
     parser.add_argument("--relacional", action="store_true", help="Executa também o teste de propagação relacional holdout.")
     parser.add_argument("--json", action="store_true", help="Imprime o relatório final em JSON.")
 

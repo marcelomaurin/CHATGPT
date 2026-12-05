@@ -44,3 +44,5 @@ NeuroGraph\lazarus_pure\neurograph_native.exe
 # Auto-teste completo (Treina na CPU, avalia Holdout 54Q, testa XOR e responde pergunta):
 .\NeuroGraph\lazarus_pure\neurograph_native.exe --self-test "--ask=descreva luma e nino" | Out-String
 ```
+
+O `--self-test` treina do zero e grava o resultado em um arquivo temporário (`%TEMP%\neurograph_selftest_v8.ngs`); ele não altera `treino/modelos`. Para treinar e gravar o modelo de produção use `--train`; para só avaliar um modelo existente, `--eval --modelo <arquivo>`. A raiz do NeuroGraph é localizada a partir do executável ou pela variável `NEUROGRAPH_ROOT`.

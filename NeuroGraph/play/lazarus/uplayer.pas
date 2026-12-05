@@ -6,7 +6,7 @@ interface
 
 uses
   Classes, SysUtils, Graphics, Forms, Controls, StdCtrls, ExtCtrls, Dialogs,
-  Process, fpjson, jsonparser, IniFiles;
+  Process, fpjson, jsonparser, IniFiles, NeuroGraphPaths;
 
 type
   { TfrmPlayer - Interface Lazarus Desktop para tocar/executar o modelo NeuroGraph }
@@ -154,14 +154,14 @@ begin
   // 1. Mesmo diretório
   if FileExists(Base + 'play.py') then
     Exit(Base + 'play.py');
-  // 2. Pasta pai (D:\projetos\maurinsoft\CHATGPT\NeuroGraph\play)
+  // 2. Pasta pai (NeuroGraph\play)
   if FileExists(ExtractFilePath(ExcludeTrailingPathDelimiter(Base)) + 'play.py') then
     Exit(ExtractFilePath(ExcludeTrailingPathDelimiter(Base)) + 'play.py');
   // 3. Execução a partir de NeuroGraph\bin\
   if FileExists(ExpandFileName(Base + '..\play\play.py')) then
     Exit(ExpandFileName(Base + '..\play\play.py'));
-  // 4. Caminho absoluto padrão
-  Result := 'D:\projetos\maurinsoft\CHATGPT\NeuroGraph\play\play.py';
+  // 4. Raiz do NeuroGraph localizada a partir do executavel
+  Result := NGPath('play/play.py');
 end;
 
 procedure TfrmPlayer.BuildUI;
@@ -280,10 +280,10 @@ var
 begin
   FCmbModelos.Items.Clear;
 
-  Caminhos[0] := 'D:\projetos\maurinsoft\CHATGPT\NeuroGraph\treino\modelos';
-  Caminhos[1] := 'D:\projetos\maurinsoft\CHATGPT\NeuroGraph\experiments\contextual_v7\results';
-  Caminhos[2] := 'D:\projetos\maurinsoft\CHATGPT\NeuroGraph\experiments\contextual_v7\baseline_v6';
-  Caminhos[3] := 'D:\projetos\maurinsoft\CHATGPT\NeuroGraph\history\2026-11-12';
+  Caminhos[0] := NGPath('treino/modelos');
+  Caminhos[1] := NGPath('experiments/contextual_v7/results');
+  Caminhos[2] := NGPath('experiments/contextual_v7/baseline_v6');
+  Caminhos[3] := NGPath('history/2026-11-12');
 
   for i := 0 to High(Caminhos) do
   begin

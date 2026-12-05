@@ -6,7 +6,7 @@ interface
 
 uses
   Classes, SysUtils, Graphics, Forms, Controls, StdCtrls, ExtCtrls, ComCtrls,
-  Dialogs, Spin, Menus, Process, fpjson, jsonparser, IniFiles, LazUTF8, chatgpt, aillmmodelcatalog;
+  Dialogs, Spin, Menus, Process, fpjson, jsonparser, IniFiles, LazUTF8, chatgpt, aillmmodelcatalog, NeuroGraphPaths;
 
 type
   { TfrmStudio - Interface Desktop Lazarus para Treinamento do NeuroGraph & Provedores ChatGPT }
@@ -2070,7 +2070,7 @@ begin
     Exit(ExpandFileName(BaseDir + '..\app_treino.py'));
   if FileExists(BaseDir + '..\treino\app_treino.py') then
     Exit(ExpandFileName(BaseDir + '..\treino\app_treino.py'));
-  Result := 'D:\projetos\maurinsoft\CHATGPT\NeuroGraph\treino\app_treino.py';
+  Result := NGPath('treino/app_treino.py');
 end;
 
 function TfrmStudio.ObterPythonExe: string;
@@ -2440,11 +2440,11 @@ var
 begin
   FCmbRedeAlvo.Items.Clear;
 
-  Pastas[0] := 'D:\projetos\maurinsoft\CHATGPT\NeuroGraph\treino\modelos';
-  Pastas[1] := 'D:\projetos\maurinsoft\CHATGPT\NeuroGraph';
-  Pastas[2] := 'D:\projetos\maurinsoft\CHATGPT\NeuroGraph\experiments\contextual_v7\results';
-  Pastas[3] := 'D:\projetos\maurinsoft\CHATGPT\NeuroGraph\experiments\contextual_v7\baseline_v6';
-  Pastas[4] := 'D:\projetos\maurinsoft\CHATGPT\NeuroGraph\history\2026-11-12';
+  Pastas[0] := NGPath('treino/modelos');
+  Pastas[1] := ExcludeTrailingPathDelimiter(NeuroGraphRoot);
+  Pastas[2] := NGPath('experiments/contextual_v7/results');
+  Pastas[3] := NGPath('experiments/contextual_v7/baseline_v6');
+  Pastas[4] := NGPath('history/2026-11-12');
 
   for i := 0 to High(Pastas) do
   begin
@@ -2472,7 +2472,7 @@ begin
     end;
   end;
 
-  CaminhoPadrao := 'D:\projetos\maurinsoft\CHATGPT\NeuroGraph\treino\modelos\neurograph_youtube.ngs';
+  CaminhoPadrao := NGPath('treino/modelos/neurograph_youtube.ngs');
   if FCmbRedeAlvo.Items.IndexOf(CaminhoPadrao) < 0 then
     FCmbRedeAlvo.Items.Insert(0, CaminhoPadrao);
 

@@ -8,7 +8,7 @@ interface
 uses
   Classes, SysUtils, Math, Forms, Controls, Graphics, Dialogs, StdCtrls,
   ExtCtrls, ComCtrls, Grids, Spin, Menus, IniFiles, fpjson, jsonparser,
-  LazUTF8, chatgpt, aillmmodelcatalog, NeuroGraphEngine;
+  LazUTF8, chatgpt, aillmmodelcatalog, NeuroGraphEngine, NeuroGraphPaths;
 
 type
   { TfrmNeuroGraphNative — Studio Completo 100% Free Pascal Puro (Todas as Opções da Versão Python + Deep MLP SiLU) }
@@ -289,7 +289,11 @@ begin
   else if DirectoryExists(ExeDir + '..\..\experiments\contextual_v7') then
     Result := ExpandFileName(ExeDir + '..\..\')
   else
-    Result := 'D:\projetos\maurinsoft\CHATGPT\NeuroGraph\';
+  begin
+    Result := NeuroGraphRoot;
+    if Result = '' then
+      Result := ExpandFileName(ExeDir + '..\');
+  end;
   Result := IncludeTrailingPathDelimiter(Result);
 end;
 
@@ -3304,7 +3308,7 @@ function RunCLIMode: Boolean;
 var
   I: Integer;
   Arg, Root, BenchPath, CuradoPath, OutModelPath, AskQuery: string;
-  DoSelfTest, DoTrain, DoEval, DoRegerarNGM: Boolean;
+  DoSelfTest, DoTrain, DoEval, DoRegerarNGM, ExplicitModel: Boolean;
   Engine, EngLin: TNGDeepEngine;
   TrainEx, ValEx, TestEx, CuradoEx: TNGExampleArray;
   Reports: TNGEpochReportArray;
@@ -3370,22 +3374,36 @@ begin
     end;
     Inc(I);
   end;
+  ExplicitModel := OutModelPath <> '';
 
   if (not DoSelfTest) and (not DoTrain) and (not DoEval) and (AskQuery = '') then
     Exit(False);
 
   Result := True;
-  Root := IncludeTrailingPathDelimiter(ExpandFileName(ExtractFilePath(ParamStr(0)) + '..'));
-  if not DirectoryExists(Root + 'experiments') then
-    Root := 'D:\projetos\maurinsoft\CHATGPT\NeuroGraph\';
+  Root := NeuroGraphRoot;
+  if Root = '' then
+  begin
+    CLIOut('Pasta do NeuroGraph nao encontrada. Defina NEUROGRAPH_ROOT ' +
+      'ou execute a partir de NeuroGraph\bin.');
+    Exit;
+  end;
 
   BenchPath := Root + 'experiments' + DirectorySeparator + 'contextual_v7' +
     DirectorySeparator + 'data' + DirectorySeparator + 'benchmark.json';
   CuradoPath := Root + 'treino' + DirectorySeparator + 'dados' +
     DirectorySeparator + 'processados' + DirectorySeparator + 'dataset_curado.json';
   if OutModelPath = '' then
-    OutModelPath := Root + 'treino' + DirectorySeparator + 'modelos' +
-      DirectorySeparator + 'neurograph_pascal_v8.ngs';
+  begin
+    if DoSelfTest and not DoTrain then
+      // O auto-teste treina do zero: nunca grava por cima do modelo de producao.
+      OutModelPath := IncludeTrailingPathDelimiter(GetTempDir(False)) +
+        'neurograph_selftest_v8.ngs'
+    else
+      OutModelPath := Root + 'treino' + DirectorySeparator + 'modelos' +
+        DirectorySeparator + 'neurograph_pascal_v8.ngs';
+  end;
+  if DoSelfTest and (not DoTrain) and (not ExplicitModel) then
+    CLIOut('Auto-teste: modelo temporario em ' + OutModelPath);
 
   Engine := TNGDeepEngine.Create(True, 96, 48, 0.65, 0.10);
   try

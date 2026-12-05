@@ -20,6 +20,8 @@ Protótipo Python de uma rede associativa autoregressiva. Os pesos das conexões
 
 Os nove testes automatizados passaram, incluindo atualização de pesos, geração condicionada, contexto, aprendizado incremental com repetição dos exemplos anteriores, persistência e rejeição de arquivos corrompidos. O arquivo de pesos publicado tem 1.520.134 bytes, 139 tokens de saída, 4.932 nós de características e 111.816 conexões armazenadas em float32. O consumo máximo do processo de experimento foi 89.056 KiB neste Linux x86_64; esse número inclui treinamento e comparação.
 
+> **Atualização de 05/12/2026:** os pesos deste diretório foram retreinados em 13/11 (commit `05731283`), depois de o teste acima ter sido observado, e hoje acertam 54/54 nele. Esse teste passou a ser de desenvolvimento; os números da tabela descrevem os pesos originais do commit `9260d49e`. Detalhes em [CONTINUIDADE_NEUROGRAPH.md](../../docs/CONTINUIDADE_NEUROGRAPH.md#atualização-de-05122026).
+
 ## Perguntar sem instalar bibliotecas
 
 Python 3.10 ou superior. A inferência usa somente a biblioteca padrão e os pesos publicados; não precisa dos dados de treino, NumPy, SciPy ou internet.
