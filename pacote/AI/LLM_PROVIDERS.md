@@ -44,10 +44,39 @@ em formulários.
 | DeepSeek | `TAILLMDeepSeekProvider` | SSE | sim |
 | Gemini | `TAILLMGeminiProvider` | não neste transporte | sim |
 | Claude | `TAILLMClaudeProvider` | não neste transporte | sim |
+| Google Antigravity | `TAILLMAntigravityProvider` | não | não |
 
 `Temperature` é limitada por `TCHATGPT` à faixa 0..2, usa 0,7 como padrão e é
 incluída nos payloads compatíveis. `CustomModel`, quando preenchido, prevalece
 sobre os enums antigos. Os enums continuam disponíveis para projetos legados.
+
+## Google Antigravity (agente)
+
+O Antigravity não tem API HTTP pública. `TAILLMAntigravityProvider`
+(`aiantigravitybridge.pas`) executa o CLI oficial `agy` em modo não interativo
+(`agy -p ... --output-format json`) e lê o campo `response` do JSON. Assim a
+pergunta passa pela camada de agente do Antigravity (contexto do workspace,
+ferramentas, planejamento), e não só pelo modelo.
+
+Requisitos: CLI `agy` instalado e logado (`%USERPROFILE%\.geminiingy.exe`
+ou no PATH). Os modelos do catálogo vêm de `agy models` (2026-12-05);
+`ListAntigravityModels` consulta a lista atual da conta.
+
+```pascal
+Chat.Provider := AIP_ANTIGRAVITY;
+Chat.CustomModel := 'claude-sonnet-5-5-medium'; // vazio = primeiro do catálogo
+Chat.AntigravityWorkDir := 'D:\meu\projeto';   // workspace do agente
+Chat.AntigravityMode := '';                    // accept-edits, auto ou plan
+Chat.Timeout := 600000;                        // agentes podem demorar
+Chat.SendQuestion('Explique o que a unit principal faz.');
+```
+
+`URL` pode apontar para outro `agy.exe`. Prompts acima de 24 000 caracteres
+são gravados em `.antigravity_bridge` dentro da pasta de trabalho e o agente é
+instruído a lê-los. `AntigravitySkipPermissions` passa
+`--dangerously-skip-permissions`: o agente executa ferramentas sem pedir
+aprovação, então use só em pastas descartáveis. Sem ele, ações que exigem
+aprovação podem falhar no modo não interativo.
 
 ## Uso com TCHATGPT
 

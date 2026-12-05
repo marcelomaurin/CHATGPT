@@ -37,6 +37,10 @@
         <UnitName Value="aillmproviders"/>
       </Item>
       <Item>
+        <Filename Value="..\AI\aiantigravitybridge.pas"/>
+        <UnitName Value="aiantigravitybridge"/>
+      </Item>
+      <Item>
         <Filename Value="..\AI\aillmmodelcatalog.pas"/>
         <UnitName Value="aillmmodelcatalog"/>
       </Item>

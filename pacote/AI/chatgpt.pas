@@ -7,7 +7,7 @@ interface
 uses
   Classes, SysUtils, LazUTF8, IniFiles, fpjson, jsonparser,
   fphttpclient, opensslsockets, LResources, aibase, aillmproviders,
-  aillmmodelcatalog, aitracebridge;
+  aillmmodelcatalog, aitracebridge, aiantigravitybridge;
 
 const
   CHATGPT_LIB_VERSION = '1.8';
@@ -96,7 +96,8 @@ type
     AIP_GROQ,       // 11
     AIP_MISTRAL,    // 12
     AIP_XAI,        // 13
-    AIP_QWEN        // 14 - Alibaba Cloud Model Studio
+    AIP_QWEN,       // 14 - Alibaba Cloud Model Studio
+    AIP_ANTIGRAVITY // 15 - agente do Google Antigravity IDE (ponte via CLI)
   );
 
   TAILLMRequestState = (
@@ -155,6 +156,9 @@ type
     FTrace           : TComponent;
     FActiveTraceSpanID: string;
     FLastTraceID     : string;
+    FAntigravityWorkDir: WideString;
+    FAntigravityMode: WideString;
+    FAntigravitySkipPermissions: Boolean;
 
     procedure SetToken(const AValue: WideString);
     procedure SetTipoChat(const AValue: TVersionChat);
@@ -215,6 +219,14 @@ type
 
     // Opcionais para OpenRouter
     property OpenRouterTitle: WideString read FOpenRouterTitle write FOpenRouterTitle;
+    { Antigravity (Provider = AIP_ANTIGRAVITY): URL = caminho do agy.exe
+      (vazio = detectar); CustomModel = id do modelo (ex.: gemini-4-neon-medium).
+      AntigravityWorkDir = pasta de trabalho do agente (vazio = pasta atual).
+      AntigravityMode = accept-edits, auto ou plan (vazio = padrao do agy).
+      AntigravitySkipPermissions aprova ferramentas sem perguntar: use com cuidado. }
+    property AntigravityWorkDir: WideString read FAntigravityWorkDir write FAntigravityWorkDir;
+    property AntigravityMode: WideString read FAntigravityMode write FAntigravityMode;
+    property AntigravitySkipPermissions: Boolean read FAntigravitySkipPermissions write FAntigravitySkipPermissions default False;
     property OpenRouterSite: WideString read FOpenRouterSite write FOpenRouterSite;
 
     property LastJSON: WideString read FLastJSON;
@@ -374,6 +386,7 @@ begin
     AIP_MISTRAL:    Result := 'Mistral';
     AIP_XAI:        Result := 'xAI';
     AIP_QWEN:       Result := 'Qwen';
+    AIP_ANTIGRAVITY: Result := 'Google Antigravity';
   else
     Result := 'OpenAI';
   end;
@@ -386,6 +399,7 @@ begin
     AIP_GEMINI: Result := 'Gemini';
     AIP_CLAUDE: Result := 'Claude';
     AIP_DEEPSEEK: Result := 'DeepSeek';
+    AIP_ANTIGRAVITY: Result := 'Antigravity';
   else
     Result := GetAIProviderName(AProvider);
   end;
@@ -401,6 +415,7 @@ begin
   if SameText(Name, 'Ollama') then Name := 'Local';
   if SameText(Name, 'Anthropic') then Name := 'Claude';
   if SameText(Name, 'Alibaba') or SameText(Name, 'DashScope') then Name := 'Qwen';
+  if SameText(Name, 'Antigravity IDE') then Name := 'Antigravity';
   for P := Low(TAIProvider) to High(TAIProvider) do
     if SameText(Name, GetAIProviderName(P)) or
        SameText(Name, GetAIProviderCatalogName(P)) then
@@ -430,6 +445,8 @@ begin
     AIP_MISTRAL: Result := 'https://api.mistral.ai/v1/chat/completions';
     AIP_XAI: Result := 'https://api.x.ai/v1/chat/completions';
     AIP_QWEN: Result := 'https://WORKSPACE_ID.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1/chat/completions';
+    // Nao e HTTP: caminho do CLI agy do Antigravity ('' se nao estiver instalado).
+    AIP_ANTIGRAVITY: Result := FindAntigravityCLI;
   else
     Result := 'https://api.openai.com/v1/chat/completions';
   end;
@@ -502,9 +519,12 @@ begin
   FTrace := nil;
   FActiveTraceSpanID := '';
   FLastTraceID := '';
+  FAntigravityWorkDir := '';
+  FAntigravityMode := '';
+  FAntigravitySkipPermissions := False;
 
   FParams := TStringList.Create;
-  FPrompt := 'TCHATGPT comunica com OpenAI, Gemini, Claude, DeepSeek, Groq, Mistral, xAI, Qwen, OpenRouter, Cerebras, RunPod e servidores locais compativeis.';
+  FPrompt := 'TCHATGPT comunica com OpenAI, Gemini, Claude, DeepSeek, Groq, Mistral, xAI, Qwen, OpenRouter, Cerebras, RunPod, o agente do Google Antigravity e servidores locais compativeis.';
   ClearError;
 end;
 
@@ -626,6 +646,7 @@ begin
     AIP_MISTRAL: Result := llmMistral;
     AIP_XAI: Result := llmXAI;
     AIP_QWEN: Result := llmQwen;
+    AIP_ANTIGRAVITY: Result := llmAntigravity;
   else
     Result := llmOpenAI;
   end;
@@ -648,6 +669,9 @@ begin
   AConfig.MaxTokens := FMaxTokens;
   AConfig.Temperature := FTemperature;
   AConfig.Stream := FStreaming;
+  AConfig.WorkingDir := UTF8Encode(FAntigravityWorkDir);
+  AConfig.AgentMode := UTF8Encode(FAntigravityMode);
+  AConfig.SkipPermissions := FAntigravitySkipPermissions;
 end;
 
 procedure TCHATGPT.SetActiveProvider(const AProvider: IAILLMProvider);
@@ -900,6 +924,9 @@ begin
       Exit('gpt-4.1-mini');
     Exit(M);
   end;
+
+  if FProvider = AIP_ANTIGRAVITY then
+    Exit(GetAILLMDefaultModel('Antigravity'));
 
   case FTipoChat of
     VCT_GPT61_SOL: Exit('gpt-6.1-sol');
@@ -1224,6 +1251,9 @@ begin
     FMaxTokens := Ini.ReadInteger('LLM', 'MaxTokens', FMaxTokens);
     FTimeout := Ini.ReadInteger('LLM', 'Timeout', FTimeout);
     FStreaming := Ini.ReadBool('LLM', 'Streaming', FStreaming);
+    FAntigravityWorkDir := UTF8ToUTF16(Ini.ReadString('Antigravity', 'WorkDir', UTF16ToUTF8(FAntigravityWorkDir)));
+    FAntigravityMode := UTF8ToUTF16(Ini.ReadString('Antigravity', 'Mode', UTF16ToUTF8(FAntigravityMode)));
+    FAntigravitySkipPermissions := Ini.ReadBool('Antigravity', 'SkipPermissions', FAntigravitySkipPermissions);
     Result := True;
   finally
     Ini.Free;
@@ -1254,6 +1284,9 @@ begin
     Ini.WriteInteger('LLM', 'MaxTokens', FMaxTokens);
     Ini.WriteInteger('LLM', 'Timeout', FTimeout);
     Ini.WriteBool('LLM', 'Streaming', FStreaming);
+    Ini.WriteString('Antigravity', 'WorkDir', UTF16ToUTF8(FAntigravityWorkDir));
+    Ini.WriteString('Antigravity', 'Mode', UTF16ToUTF8(FAntigravityMode));
+    Ini.WriteBool('Antigravity', 'SkipPermissions', FAntigravitySkipPermissions);
     Result := True;
   finally
     Ini.Free;

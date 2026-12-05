@@ -57,7 +57,7 @@ end;
 
 function AILLMModelCount: Integer;
 begin
-  Result := 98;
+  Result := 118;
 end;
 
 function GetAILLMModelInfo(AIndex: Integer;
@@ -74,6 +74,7 @@ const
   QwenEndpoint = 'https://WORKSPACE_ID.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1/chat/completions';
   RunPodEndpoint = 'https://api.runpod.ai/v2/ENDPOINT_ID/openai/v1/chat/completions';
   OllamaEndpoint = 'http://localhost:11434/v1/chat/completions';
+  AntigravityEndpoint = ''; // CLI local agy, nao HTTP
 begin
   Result := True;
   case AIndex of
@@ -193,6 +194,27 @@ begin
     94: SetInfo(AInfo, 'Local', 'deepseek_r1:1_5b', 'DeepSeek R1 1.5B (legacy local tag)', OllamaEndpoint, 4096, 0.6, False, False, False, True, False);
     96: SetInfo(AInfo, 'OpenAI', 'gpt-6.2-sol', 'GPT-6.2 Sol (OpenAI)', OpenAIEndpoint, 8192, 1.0, True, True, True, True, False);
     97: SetInfo(AInfo, 'OpenAI', 'gpt-6.2-astra', 'GPT-6.2 Astra (OpenAI)', OpenAIEndpoint, 8192, 1.0, True, True, True, True, False);
+    // Google Antigravity (CLI agy): lista de "agy models" em 2026-12-05.
+    98: SetInfo(AInfo, 'Antigravity', 'gemini-4-neon-medium', 'Gemini 4 Neon (Medium) - Antigravity', AntigravityEndpoint, 8192, 0.7, False, True, True, False, False);
+    99: SetInfo(AInfo, 'Antigravity', 'gemini-4-neon-low', 'Gemini 4 Neon (Low) - Antigravity', AntigravityEndpoint, 8192, 0.7, False, True, True, False, False);
+    100: SetInfo(AInfo, 'Antigravity', 'gemini-4-neon-high', 'Gemini 4 Neon (High) - Antigravity', AntigravityEndpoint, 8192, 0.7, False, True, True, False, False);
+    101: SetInfo(AInfo, 'Antigravity', 'gemini-4-neon-xhigh', 'Gemini 4 Neon (XHigh) - Antigravity', AntigravityEndpoint, 8192, 0.7, False, True, True, False, False);
+    102: SetInfo(AInfo, 'Antigravity', 'gemini-4-carbon-low', 'Gemini 4 Carbon (Low) - Antigravity', AntigravityEndpoint, 8192, 0.7, False, True, True, False, False);
+    103: SetInfo(AInfo, 'Antigravity', 'gemini-4-carbon-medium', 'Gemini 4 Carbon (Medium) - Antigravity', AntigravityEndpoint, 8192, 0.7, False, True, True, False, False);
+    104: SetInfo(AInfo, 'Antigravity', 'gemini-4-carbon-high', 'Gemini 4 Carbon (High) - Antigravity', AntigravityEndpoint, 8192, 0.7, False, True, True, False, False);
+    105: SetInfo(AInfo, 'Antigravity', 'gemini-4-hydrogen-low', 'Gemini 4 Hydrogen (Low) - Antigravity', AntigravityEndpoint, 8192, 0.7, False, True, True, False, False);
+    106: SetInfo(AInfo, 'Antigravity', 'gemini-4-hydrogen-medium', 'Gemini 4 Hydrogen (Medium) - Antigravity', AntigravityEndpoint, 8192, 0.7, False, True, True, False, False);
+    107: SetInfo(AInfo, 'Antigravity', 'gemini-4-hydrogen-high', 'Gemini 4 Hydrogen (High) - Antigravity', AntigravityEndpoint, 8192, 0.7, False, True, True, False, False);
+    108: SetInfo(AInfo, 'Antigravity', 'gemini-4-hydrogen-xhigh', 'Gemini 4 Hydrogen (XHigh) - Antigravity', AntigravityEndpoint, 8192, 0.7, False, True, True, False, False);
+    109: SetInfo(AInfo, 'Antigravity', 'gemini-pro-orchestrator-neon', 'Orchestrator (Neon) - Antigravity', AntigravityEndpoint, 8192, 0.7, False, True, True, False, False);
+    110: SetInfo(AInfo, 'Antigravity', 'gemini-pro-orchestrator', 'Orchestrator (Carbon) - Antigravity', AntigravityEndpoint, 8192, 0.7, False, True, True, False, False);
+    111: SetInfo(AInfo, 'Antigravity', 'gemini-pro-orchestrator-argon', 'Orchestrator (Argon) - Antigravity', AntigravityEndpoint, 8192, 0.7, False, True, True, False, False);
+    112: SetInfo(AInfo, 'Antigravity', 'claude-opus-5-5-low', 'Claude Opus 5.5 (Low) - Antigravity', AntigravityEndpoint, 8192, 0.7, False, True, True, False, False);
+    113: SetInfo(AInfo, 'Antigravity', 'claude-opus-5-5-medium', 'Claude Opus 5.5 (Medium) - Antigravity', AntigravityEndpoint, 8192, 0.7, False, True, True, False, False);
+    114: SetInfo(AInfo, 'Antigravity', 'claude-opus-5-5-high', 'Claude Opus 5.5 (High) - Antigravity', AntigravityEndpoint, 8192, 0.7, False, True, True, False, False);
+    115: SetInfo(AInfo, 'Antigravity', 'claude-sonnet-5-5-low', 'Claude Sonnet 5.5 (Low) - Antigravity', AntigravityEndpoint, 8192, 0.7, False, True, True, False, False);
+    116: SetInfo(AInfo, 'Antigravity', 'claude-sonnet-5-5-medium', 'Claude Sonnet 5.5 (Medium) - Antigravity', AntigravityEndpoint, 8192, 0.7, False, True, True, False, False);
+    117: SetInfo(AInfo, 'Antigravity', 'claude-sonnet-5-5-high', 'Claude Sonnet 5.5 (High) - Antigravity', AntigravityEndpoint, 8192, 0.7, False, True, True, False, False);
     95: SetInfo(AInfo, 'Local', 'deepseek_r1:7b', 'DeepSeek R1 7B (legacy local tag)', OllamaEndpoint, 4096, 0.6, False, False, False, True, False);
   else
     Result := False;

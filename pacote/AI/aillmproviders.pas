@@ -23,7 +23,8 @@ type
     llmGroq,
     llmMistral,
     llmXAI,
-    llmQwen
+    llmQwen,
+    llmAntigravity
   );
 
   TAILLMProviderConfig = record
@@ -38,6 +39,10 @@ type
     MaxTokens: Integer;
     Temperature: Double;
     Stream: Boolean;
+    // Usados pelo provider Antigravity, que executa o CLI local agy.
+    WorkingDir: string;
+    AgentMode: string;
+    SkipPermissions: Boolean;
   end;
 
   TAILLMStreamDataEvent = procedure(Sender: TObject; const AData: string) of object;
@@ -80,6 +85,7 @@ type
     function ParseOpenAIStreamDelta(const AData: string): string;
     function EnsureEndpoint(const AEndpoint, ARoute: string): string;
     procedure SetLastError(const AMessage: string);
+    procedure SetLastRawResponse(const ARaw: string);
   public
     constructor Create; virtual;
     destructor Destroy; override;
@@ -180,7 +186,7 @@ function AILLMProviderKindName(AKind: TAILLMProviderKind): string;
 implementation
 
 uses
-  fpjson, jsonparser, opensslsockets;
+  fpjson, jsonparser, opensslsockets, aiantigravitybridge;
 
 type
   TAILLMStreamingResponseStream = class(TMemoryStream)
@@ -226,6 +232,7 @@ begin
     llmMistral: Result := 'Mistral';
     llmXAI: Result := 'xAI';
     llmQwen: Result := 'Qwen';
+    llmAntigravity: Result := 'Google Antigravity';
   end;
 end;
 
@@ -384,6 +391,11 @@ end;
 procedure TAILLMProviderBase.SetLastError(const AMessage: string);
 begin
   FLastError := AMessage;
+end;
+
+procedure TAILLMProviderBase.SetLastRawResponse(const ARaw: string);
+begin
+  FLastRawResponse := ARaw;
 end;
 
 function TAILLMProviderBase.SupportsStreaming: Boolean;
@@ -923,6 +935,7 @@ begin
       'https://api.x.ai/v1/chat/completions');
     llmQwen: Result := TAILLMHostedCompatibleProvider.CreateHosted('qwen', 'Qwen',
       'https://WORKSPACE_ID.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1/chat/completions');
+    llmAntigravity: Result := TAILLMAntigravityProvider.Create;
   else
     Result := TAILLMOpenAIProvider.Create;
   end;
@@ -957,6 +970,7 @@ begin
   else if LName = 'mistral' then Result := llmMistral
   else if (LName = 'xai') or (LName = 'grok') then Result := llmXAI
   else if (LName = 'qwen') or (LName = 'alibaba') or (LName = 'dashscope') then Result := llmQwen
+  else if (LName = 'antigravity') or (LName = 'google antigravity') then Result := llmAntigravity
   else
     Result := llmOpenAI;
 end;
