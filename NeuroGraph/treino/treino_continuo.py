@@ -202,6 +202,51 @@ def gerar_pares_para_topico(
     return resultados
 
 
+def _substituir_arquivo_com_retry(origem: Path, destino: Path, tentativas: int = 4, espera_inicial: float = 0.25) -> bool:
+    """Substitui destino por origem tolerando bloqueios temporários no Windows.
+
+    No Windows, os.replace falha com WinError 5/32 quando o destino está aberto
+    (NeuroGraph Studio carregando a matriz, antivírus ou indexador). Tenta de novo
+    com espera crescente e, se o bloqueio persistir, sobrescreve o conteúdo do
+    destino diretamente (funciona quando o leitor abriu o arquivo compartilhado).
+    Retorna False se nada funcionar, mantendo o .tmp para a próxima execução.
+    """
+    import shutil
+
+    espera = espera_inicial
+    for tentativa in range(1, tentativas + 1):
+        try:
+            os.replace(origem, destino)
+            return True
+        except PermissionError:
+            if tentativa == tentativas:
+                break
+            time.sleep(espera)
+            espera = min(espera * 2, 2.0)
+
+    try:
+        shutil.copyfile(origem, destino)
+    except OSError:
+        print(f"[AVISO] Falha ao gravar {destino.name} diretamente; o arquivo pode estar inconsistente.")
+        return False
+
+    try:
+        tamanho_ok = destino.stat().st_size == origem.stat().st_size
+    except OSError:
+        tamanho_ok = False
+    if not tamanho_ok:
+        print(f"[AVISO] {destino.name} ficou com tamanho diferente do esperado; {origem.name} foi mantido.")
+        return False
+
+    try:
+        origem.unlink()
+    except OSError:
+        pass
+    print(f"[INFO] {destino.name} estava bloqueado para substituição; conteúdo gravado diretamente.")
+    return True
+
+
+
 def exportar_matriz_ngm_de_modelo(
     modelo: Any,
     caminho_ngm: Path,
@@ -291,12 +336,18 @@ def exportar_matriz_ngm_de_modelo(
             except Exception:
                 pass
 
-    os.replace(tmp_path, caminho_ngm)
+    atualizado = _substituir_arquivo_com_retry(tmp_path, caminho_ngm)
     tamanho = caminho_ngm.stat().st_size if caminho_ngm.exists() else 0
-    print(
-        f"[MATRIZ NGM ATUALIZADA] {caminho_ngm.name} -> {n_tokens} tokens, "
-        f"{n_edges} conexões sinápticas ativas ({tamanho} bytes)"
-    )
+    if atualizado:
+        print(
+            f"[MATRIZ NGM ATUALIZADA] {caminho_ngm.name} -> {n_tokens} tokens, "
+            f"{n_edges} conexões sinápticas ativas ({tamanho} bytes)"
+        )
+    else:
+        print(
+            f"[AVISO] Não foi possível atualizar {caminho_ngm.name} (arquivo em uso por outro processo). "
+            f"A nova matriz ficou em {tmp_path.name}; o .ngm atual foi mantido e será regravado no próximo ciclo."
+        )
     return {
         "tokens": n_tokens,
         "edges": n_edges,

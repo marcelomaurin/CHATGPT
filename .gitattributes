@@ -1,3 +1,5 @@
 runtime/**/*.dll filter=lfs diff=lfs merge=lfs -text
 runtime/**/*.so filter=lfs diff=lfs merge=lfs -text
 runtime/**/*.task filter=lfs diff=lfs merge=lfs -text
+NeuroGraph/**/*.ngm filter=lfs diff=lfs merge=lfs -text
+NeuroGraph/**/*.ngs filter=lfs diff=lfs merge=lfs -text
