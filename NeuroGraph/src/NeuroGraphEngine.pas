@@ -128,7 +128,6 @@ type
     FFeatureIsStem: array of Boolean;
 
     // Ramo Wide (Pesos Esparsos FeatureID -> Array de (TargetID, Weight))
-    FSparseWeights: array of array of Single; // [FeatureID][TokenID] durante ou após treino
     FSparseEdges: array of array of record
       TargetID: Integer;
       Weight: Single;
@@ -443,7 +442,6 @@ begin
   FFeatures.Clear;
   FFeatureHash.Clear;
   SetLength(FFeatureIsStem, 0);
-  SetLength(FSparseWeights, 0);
   SetLength(FSparseEdges, 0);
   SetLength(FW1, 0);
   SetLength(FB1, 0);
@@ -792,8 +790,15 @@ var
   MemCount: Integer;
   SourceFeats, StepFeats: TNGFeatureVec;
 
-  // Matrizes de Treinamento e Momentos AdamW (Ramo Wide)
-  W_Sparse, M_Sparse, V_Sparse: array of Single;
+  // Ramo Wide em CSR: so os pares (feature -> token) observados no treino
+  // ou herdados de um modelo anterior. RowStart[FID]..RowStart[FID+1]-1
+  // indexa EdgeTok/W_Sp/M_Sp/V_Sp/G_Sp.
+  RowStart, EdgeTok: array of Integer;
+  W_Sp, M_Sp, V_Sp, G_Sp: array of Single;
+  PairKeys: array of Int64;
+  PairCount, NNZ, EIdx, ELo, EHi, EMid, FirstSample, TokPos: Integer;
+  ExTokIDs: array of Integer;
+  ExTokCount: Integer;
   // Momentos AdamW (Ramo Deep - Camadas Ocultas)
   M_W1, V_W1, M_B1, V_B1: array of Single;
   M_W2, V_W2, M_B2, V_B2: array of Single;
@@ -804,7 +809,6 @@ var
   H1Pre, H1Act, H2Pre, H2Act: array of Single;
   GradH2, GradH2Pre, GradH1, GradH1Pre: array of Single;
   GradW1, GradB1, GradW2, GradB2, GradWOut, GradBOut: array of Single;
-  GradSparse: array of Single;
   ActiveFeatMask: array of Boolean;
   ActiveFeatList: array of Integer;
   ActiveFeatCount: Integer;
@@ -817,10 +821,61 @@ var
   EpochStartTime: QWord;
   AbortFlag: Boolean;
 
+  {$PUSH}{$Q-}{$R-}
   function NextRandFloat: Single;
   begin
+    // Gerador congruente linear: o estouro de 32 bits e intencional.
     RandState := RandState * 1664525 + 1013904223;
     Result := ((RandState shr 8) / 16777216.0) * 2.0 - 1.0;
+  end;
+  {$POP}
+
+  procedure AddPair(const AFeat, ATok: Integer);
+  var
+    AKey: Int64;
+  begin
+    // Chave (feature << 24) or token: ordena por feature e depois por token.
+    AKey := (Int64(AFeat) shl 24) or Int64(ATok);
+    if PairCount >= Length(PairKeys) then
+      SetLength(PairKeys, Max(1024, Length(PairKeys) * 2));
+    PairKeys[PairCount] := AKey;
+    Inc(PairCount);
+  end;
+
+  procedure SortPairs(L, R: Integer);
+  var
+    A, B: Integer;
+    Pivot, Tmp: Int64;
+  begin
+    while L < R do
+    begin
+      A := L;
+      B := R;
+      Pivot := PairKeys[L + (R - L) div 2];
+      repeat
+        while PairKeys[A] < Pivot do Inc(A);
+        while PairKeys[B] > Pivot do Dec(B);
+        if A <= B then
+        begin
+          Tmp := PairKeys[A];
+          PairKeys[A] := PairKeys[B];
+          PairKeys[B] := Tmp;
+          Inc(A);
+          Dec(B);
+        end;
+      until A > B;
+      // Recursao no lado menor para limitar a pilha.
+      if (B - L) < (R - A) then
+      begin
+        if L < B then SortPairs(L, B);
+        L := A;
+      end
+      else
+      begin
+        if A < R then SortPairs(A, R);
+        R := B;
+      end;
+    end;
   end;
 
 begin
@@ -830,6 +885,9 @@ begin
   SampleCount := 0;
   CapSamples := 256;
   SetLength(Samples, CapSamples);
+  PairCount := 0;
+  SetLength(PairKeys, 1024);
+  SetLength(ExTokIDs, 64);
 
   { 1. Constrói amostras de transição token a token (Teacher Forcing) }
   for ExIdx := 0 to High(Examples) do
@@ -860,6 +918,7 @@ begin
     Prefix := nil;
     MemKeys := nil;
     MemCount := 0;
+    FirstSample := SampleCount;
 
     for TokIdx := 0 to High(AnsTokens) do
     begin
@@ -879,6 +938,27 @@ begin
       Prefix[High(Prefix)] := AnsTokens[TokIdx];
       AdvanceMemory(MemKeys, MemVals, MemCount, AnsTokens[TokIdx]);
     end;
+
+    { Candidatos do Ramo Wide: cada feature de cada passo liga-se a todos os
+      tokens da resposta deste exemplo. Assim o treino aprende tanto o peso
+      positivo do token certo quanto o inibitorio dos tokens da mesma resposta
+      em posicoes erradas (evita repetir "luma" depois de "luma e azul e"). }
+    ExTokCount := 0;
+    for TokIdx := 0 to High(AnsTokens) do
+    begin
+      TID := EnsureToken(AnsTokens[TokIdx]);
+      TokPos := 0;
+      while (TokPos < ExTokCount) and (ExTokIDs[TokPos] <> TID) do Inc(TokPos);
+      if TokPos = ExTokCount then
+      begin
+        ExTokIDs[ExTokCount] := TID;
+        Inc(ExTokCount);
+      end;
+    end;
+    for SIdx := FirstSample to SampleCount - 1 do
+      for I := 0 to High(Samples[SIdx].Feats) do
+        for TokPos := 0 to ExTokCount - 1 do
+          AddPair(Samples[SIdx].Feats[I].FeatureID, ExTokIDs[TokPos]);
   end;
 
   SetLength(Samples, SampleCount);
@@ -889,24 +969,66 @@ begin
   H1 := FHiddenDim1;
   H2 := FHiddenDim2;
 
-  { 2. Inicializa Pesos Esparsos (Wide) preservando conhecimento anterior }
-  SetLength(W_Sparse, NumFeats * NumToks);
-  SetLength(M_Sparse, NumFeats * NumToks);
-  SetLength(V_Sparse, NumFeats * NumToks);
-  for I := 0 to High(W_Sparse) do
+  { 2. Monta o Ramo Wide esparso (CSR) preservando conhecimento anterior.
+    Uma matriz densa features x tokens nao cabe na memoria com o corpus
+    curado (centenas de milhares de features x milhares de tokens). So os
+    pares observados no treino e as arestas ja existentes recebem peso. }
+  for FID := 0 to Min(High(FSparseEdges), NumFeats - 1) do
+    for K := 0 to High(FSparseEdges[FID]) do
+    begin
+      TID := FSparseEdges[FID][K].TargetID;
+      if (TID >= 0) and (TID < NumToks) then
+        AddPair(FID, TID);
+    end;
+  if PairCount > 1 then
+    SortPairs(0, PairCount - 1);
+
+  SetLength(RowStart, NumFeats + 1);
+  for I := 0 to NumFeats do RowStart[I] := 0;
+  SetLength(EdgeTok, PairCount);
+  NNZ := 0;
+  for I := 0 to PairCount - 1 do
+    if (I = 0) or (PairKeys[I] <> PairKeys[I - 1]) then
+    begin
+      FID := Integer(PairKeys[I] shr 24);
+      EdgeTok[NNZ] := Integer(PairKeys[I] and $FFFFFF);
+      Inc(RowStart[FID + 1]);
+      Inc(NNZ);
+    end;
+  SetLength(PairKeys, 0);
+  SetLength(EdgeTok, NNZ);
+  for I := 1 to NumFeats do
+    RowStart[I] := RowStart[I] + RowStart[I - 1];
+
+  SetLength(W_Sp, NNZ);
+  SetLength(M_Sp, NNZ);
+  SetLength(V_Sp, NNZ);
+  SetLength(G_Sp, NNZ);
+  for I := 0 to NNZ - 1 do
   begin
-    W_Sparse[I] := 0.0;
-    M_Sparse[I] := 0.0;
-    V_Sparse[I] := 0.0;
+    W_Sp[I] := 0.0;
+    M_Sp[I] := 0.0;
+    V_Sp[I] := 0.0;
+    G_Sp[I] := 0.0;
   end;
-  for FID := 0 to High(FSparseEdges) do
-    if FID < NumFeats then
-      for K := 0 to High(FSparseEdges[FID]) do
+  for FID := 0 to Min(High(FSparseEdges), NumFeats - 1) do
+    for K := 0 to High(FSparseEdges[FID]) do
+    begin
+      TID := FSparseEdges[FID][K].TargetID;
+      ELo := RowStart[FID];
+      EHi := RowStart[FID + 1] - 1;
+      while ELo <= EHi do
       begin
-        TID := FSparseEdges[FID][K].TargetID;
-        if (TID >= 0) and (TID < NumToks) then
-          W_Sparse[FID * NumToks + TID] := FSparseEdges[FID][K].Weight;
+        EMid := (ELo + EHi) div 2;
+        if EdgeTok[EMid] < TID then ELo := EMid + 1
+        else if EdgeTok[EMid] > TID then EHi := EMid - 1
+        else
+        begin
+          W_Sp[EMid] := FSparseEdges[FID][K].Weight;
+          Break;
+        end;
       end;
+    end;
 
   { 3. Inicializa Camadas Ocultas Não-Lineares (Deep MLP: W1, B1, W2, B2, WOut, BOut) }
   RandState := 42;
@@ -950,7 +1072,6 @@ begin
 
   SetLength(Logits, NumToks);
   SetLength(Probs, NumToks);
-  SetLength(GradSparse, NumFeats * NumToks);
   SetLength(ActiveFeatMask, NumFeats);
   SetLength(ActiveFeatList, NumFeats);
   SetLength(Perm, SampleCount);
@@ -999,13 +1120,13 @@ begin
           ActiveFeatMask[FID] := True;
           ActiveFeatList[ActiveFeatCount] := FID;
           Inc(ActiveFeatCount);
-          FillChar(GradSparse[FID * NumToks], NumToks * SizeOf(Single), 0);
+          for EIdx := RowStart[FID] to RowStart[FID + 1] - 1 do
+            G_Sp[EIdx] := 0.0;
           if FUseHiddenLayers then
             FillChar(GradW1[FID * H1], H1 * SizeOf(Single), 0);
         end;
-        RowOff := FID * NumToks;
-        for J := 0 to NumToks - 1 do
-          Logits[J] := Logits[J] + Val * W_Sparse[RowOff + J];
+        for EIdx := RowStart[FID] to RowStart[FID + 1] - 1 do
+          Logits[EdgeTok[EIdx]] := Logits[EdgeTok[EIdx]] + Val * W_Sp[EIdx];
       end;
 
       { B. Forward Pass: Ramo Deep (Camadas Ocultas Não-Lineares SiLU sobre features base) }
@@ -1074,14 +1195,13 @@ begin
       { D. Gradiente de Saída: dL/dLogits = (Probs - Y) / N }
       Probs[TID] := Probs[TID] - 1.0;
 
-      { Acumula Gradiente do Ramo Wide }
+      { Acumula Gradiente do Ramo Wide (so nas arestas existentes) }
       for I := 0 to High(StepFeats) do
       begin
         FID := StepFeats[I].FeatureID;
         Val := StepFeats[I].Value;
-        RowOff := FID * NumToks;
-        for J := 0 to NumToks - 1 do
-          GradSparse[RowOff + J] := GradSparse[RowOff + J] + Val * Probs[J];
+        for EIdx := RowStart[FID] to RowStart[FID + 1] - 1 do
+          G_Sp[EIdx] := G_Sp[EIdx] + Val * Probs[EdgeTok[EIdx]];
       end;
 
       { E. Backpropagation pelas Camadas Ocultas (Ramo Deep Residual para conflitos não-lineares) }
@@ -1138,14 +1258,12 @@ begin
     for K := 0 to ActiveFeatCount - 1 do
     begin
       FID := ActiveFeatList[K];
-      RowOff := FID * NumToks;
-      for J := 0 to NumToks - 1 do
+      for EIdx := RowStart[FID] to RowStart[FID + 1] - 1 do
       begin
-        GVal := GradSparse[RowOff + J] * Val + Regularization * W_Sparse[RowOff + J];
-        M_Sparse[RowOff + J] := 0.9 * M_Sparse[RowOff + J] + 0.1 * GVal;
-        V_Sparse[RowOff + J] := 0.999 * V_Sparse[RowOff + J] + 0.001 * (GVal * GVal);
-        W_Sparse[RowOff + J] := W_Sparse[RowOff + J] -
-          StepScale * M_Sparse[RowOff + J] / (Sqrt(V_Sparse[RowOff + J]) + 1e-8);
+        GVal := G_Sp[EIdx] * Val + Regularization * W_Sp[EIdx];
+        M_Sp[EIdx] := 0.9 * M_Sp[EIdx] + 0.1 * GVal;
+        V_Sp[EIdx] := 0.999 * V_Sp[EIdx] + 0.001 * (GVal * GVal);
+        W_Sp[EIdx] := W_Sp[EIdx] - StepScale * M_Sp[EIdx] / (Sqrt(V_Sp[EIdx]) + 1e-8);
       end;
 
       if FUseHiddenLayers and (Epoch > (Epochs div 2)) and (Pos('with_prev'#9, FFeatures[FID]) <> 1) then
@@ -1218,18 +1336,17 @@ begin
   for FID := 0 to NumFeats - 1 do
   begin
     EdgeCnt := 0;
-    RowOff := FID * NumToks;
-    for TID := 0 to NumToks - 1 do
-      if Abs(W_Sparse[RowOff + TID]) >= PruneThreshold then
+    for EIdx := RowStart[FID] to RowStart[FID + 1] - 1 do
+      if Abs(W_Sp[EIdx]) >= PruneThreshold then
         Inc(EdgeCnt);
     SetLength(FSparseEdges[FID], EdgeCnt);
     EdgeCnt := 0;
-    for TID := 0 to NumToks - 1 do
+    for EIdx := RowStart[FID] to RowStart[FID + 1] - 1 do
     begin
-      Val := W_Sparse[RowOff + TID];
+      Val := W_Sp[EIdx];
       if Abs(Val) >= PruneThreshold then
       begin
-        FSparseEdges[FID][EdgeCnt].TargetID := TID;
+        FSparseEdges[FID][EdgeCnt].TargetID := EdgeTok[EIdx];
         FSparseEdges[FID][EdgeCnt].Weight := Val;
         Inc(EdgeCnt);
       end;

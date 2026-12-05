@@ -885,12 +885,18 @@ patches.append(('packages/aisip_register.pas', 'openai_sip_paletteicons.lrs'))
 icons_config.update({'packages/openai_sip_voice_paletteicons.lrs': [
     ('TAISIPVoiceAgent', C_VOICE, ''), ('TAISIPVoiceHTTPBackend', C_VOICE, '')]})
 patches.append(('packages/aisipvoice_register.pas', 'openai_sip_voice_paletteicons.lrs'))
-icons_config.update({'packages/openai_webrtc_paletteicons.lrs': [('TAIWebRTCClient', [60, 200, 220], 'RT')],
+icons_config.update({'packages/openai_webrtc_paletteicons.lrs': [('TAIWebRTCClient', [60, 200, 220], 'RT'),
+                                            ('TAIBroadcastClient', [60, 200, 220], 'BC'),
+                                            ('TAIWebMCapture', [60, 200, 220], 'WC'),
+                                            ('TAIWebMPlayer', [60, 200, 220], 'WP'),
+                                            ('TAIWebMRecorder', [60, 200, 220], 'WR')],
  'packages/openai_drone_paletteicons.lrs': [('TAIDroneFQ777', [255, 140, 0], 'DR')],
  'packages/openai_hardware_paletteicons.lrs': [('TAIWifi', [240, 80, 80], 'WF')],
  'packages/openai_input_paletteicons.lrs': [('TAISpeakerIdentifier', [255, 100, 160], 'SI'),
-                                            ('TAIJoystick', [60, 200, 220], 'JS')],
- 'packages/openai_video_paletteicons.lrs': [('TAIH264Decoder', [80, 220, 160], 'HV')]})
+                                            ('TAIJoystick', [60, 200, 220], 'JS'),
+                                            ('TAIChromeCDP', [60, 200, 220], 'CD')],
+ 'packages/openai_video_paletteicons.lrs': [('TAIH264Decoder', [80, 220, 160], 'HV'),
+                                            ('TAIUnifiedVideo', [80, 220, 160], 'UV')]})
 patches.extend([('packages/openai_webrtc_paletteicons.pas', 'openai_webrtc_paletteicons.lrs'),
  ('packages/openai_drone_paletteicons.pas', 'openai_drone_paletteicons.lrs'),
  ('packages/openai_hardware_paletteicons.pas', 'openai_hardware_paletteicons.lrs'),
@@ -910,7 +916,21 @@ icons_config.update({'AI Agent/aiagent_sourceactions_rollback_icon.lrs': [('TAIS
                                  ('TAIVectorRetriever', [80, 160, 240], ''),
                                  ('TAIGraphMapRetriever', [80, 160, 240], ''),
                                  ('TAIBM25Retriever', [80, 160, 240], ''),
-                                 ('TAILLMReranker', [80, 160, 240], '')]})
+                                 ('TAILLMReranker', [80, 160, 240], '')],
+ 'AI Graphic/aitripo3dclient_icon.lrs': [('TAITripo3DClient', [240, 200, 60], ''),
+                                          ('TAITripo3DV3Client', [240, 200, 60], '')],
+ 'AI Image/aiunifiedimage_icon.lrs': [('TAIUnifiedImage', [80, 220, 160], '')],
+ 'AI Voice/aiunifiedsound_icon.lrs': [('TAIUnifiedSound', [255, 100, 160], ''),
+                                      ('TAIHttpVoiceCloneEngine', [255, 100, 160], '')],
+ 'AI Drone/aidroneardrone_icon.lrs': [('TAIDroneARDrone', [255, 140, 0], '')],
+ 'AI Drone/aidronecdp_icon.lrs': [('TAIDroneCDP', [255, 140, 0], '')],
+ 'AI Drone/aidronecx10w_icon.lrs': [('TAIDroneCX10W', [255, 140, 0], '')],
+ 'AI Drone/aidroneespdrone_icon.lrs': [('TAIDroneESPDrone', [255, 140, 0], '')],
+ 'AI Drone/aidronemavlink_icon.lrs': [('TAIDroneMAVLink', [255, 140, 0], '')],
+ 'AI Drone/aidronetello_icon.lrs': [('TAIDroneTello', [255, 140, 0], '')],
+ 'AI Hardware/aideviceidentifier_icon.lrs': [('TAIDeviceIdentifier', [240, 80, 80], '')]})
+patches.extend([('AI Image/aiunifiedimage.pas', 'aiunifiedimage_icon.lrs'),
+                ('AI Voice/aiunifiedsound.pas', 'aiunifiedsound_icon.lrs')])
 
 def patch_pas_file(file_path, lrs_filename, check_only=False):
     if not os.path.exists(file_path):

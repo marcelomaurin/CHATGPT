@@ -19,5 +19,12 @@
     "inteligência artificial e redes neurais",
     "fisiologia humana e sistema circulatório",
     "astronomia e sistema solar"
-  ]
+  ],
+  "web": {
+    "wikipedia": true,
+    "searxng_url": "",
+    "brave_api_key_env": "BRAVE_API_KEY",
+    "timeout_segundos": 15,
+    "max_caracteres_por_pagina": 20000
+  }
 }

@@ -44,6 +44,16 @@ Disponível em [experiments/contextual_v7](experiments/contextual_v7/README.md):
 
 Os [pesos publicados](experiments/contextual_v7/results/neurograph_contextual_v7.ngs) e o [relatório completo](docs/contextual_v7_20261113.md) acompanham o código. Este experimento ainda não foi portado para Free Pascal nem testado no Raspberry Pi; não constitui um modelo geral de português.
 
+## Treino contínuo
+
+`treino/app_treino.py --continuo` (ou a aba *Treino Contínuo* do Studio) repete, por assunto: busca no YouTube, busca na internet, geração de pares pela IA configurada, treino do `.ngs` e exportação do `.ngm`. Todas as fontes são filtradas para português.
+
+- `--videos-ciclo N`: vídeos do YouTube por ciclo (0 desliga).
+- `--paginas-ciclo N`: páginas da internet por ciclo (0 desliga). A busca usa a Wikipédia em português (API pública, sem chave). Para buscar na web aberta, configure uma instância SearXNG em `treino/config.json` (`web.searxng_url`) ou na variável `NEUROGRAPH_SEARXNG_URL`, ou uma chave da Brave Search API em `BRAVE_API_KEY`. Páginas comuns só são baixadas se o `robots.txt` permitir; o texto bruto fica em `treino/dados/raw/web_<id>.json` e os pares recebem a categoria `web_curated`.
+- Teste rápido da captura, sem treinar: `python treino/capturador_web.py "fotossíntese"`.
+
+Os pares são extraídos pela IA do `neurograph_studio.ini`; revise o `dataset_curado.json`, porque um modelo local pequeno pode gerar erros factuais.
+
 ## Histórico e continuidade
 
 Comece por [CONTINUIDADE_NEUROGRAPH.md](docs/CONTINUIDADE_NEUROGRAPH.md): decisões, resultados, limitações e próximos passos. O pacote original de 12/11 está preservado em [history/2026-11-12](history/2026-11-12/NEUROGRAPH_CONTINUIDADE_2026-11-12.json); o [teste noturno](docs/relational_holdout_20261113.md) permanece separado do experimento v7.

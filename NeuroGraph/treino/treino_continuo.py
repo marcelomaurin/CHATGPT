@@ -45,6 +45,7 @@ from capturador_youtube import (
     obter_transcricao,
     salvar_transcricao_raw,
 )
+from capturador_web import buscar_paginas_web, salvar_pagina_raw, urls_ja_capturadas
 from curador_chatgpt import (
     ParTreinamento,
     carregar_config_llm_ini,
@@ -373,9 +374,14 @@ def consolidar_arquivos_raw_em_portugues() -> int:
         if not texto or not eh_texto_em_portugues(texto, min_palavras=10):
             continue
 
-        origem_id = dados.get("video_id") or dados.get("arquivo") or arq.stem
+        origem_id = dados.get("video_id") or dados.get("url") or dados.get("arquivo") or arq.stem
         titulo = dados.get("title") or dados.get("query") or ""
-        cat = "youtube_curated" if arq.name.startswith("transcricao_") else "pdf_curated"
+        if arq.name.startswith("transcricao_"):
+            cat = "youtube_curated"
+        elif arq.name.startswith("web_"):
+            cat = "web_curated"
+        else:
+            cat = "pdf_curated"
         extraidos = extrair_pares_heuristicos(texto, max_pares=6, titulo_video=str(titulo))
         for item in extraidos:
             q = normalizar_texto_neurograph(item.get("question", ""))
@@ -564,13 +570,14 @@ def executar_treino_continuo(
     assuntos_iniciais: list[str] | None = None,
     videos_por_ciclo: int = 2,
     pares_por_ciclo: int = 12,
+    paginas_por_ciclo: int = 2,
     intervalo_segundos: int = 3,
     max_ciclos: int = 0,
     api_key: str | None = None,
     caminho_modelo: Path | None = None,
 ) -> None:
     """Executa o loop de Treino Contínuo:
-    Pesquisa no YouTube (PT-BR) + Curadoria e Síntese com IA configurada no INI (PT-BR)
+    Pesquisa no YouTube e na internet (PT-BR) + Curadoria e Síntese com IA configurada no INI (PT-BR)
     + Validação de integridade + Treinamento (.ngs) + Regeneração da Matriz (.ngm).
     """
     stop_file = DIR_TREINO / ".stop_training"
@@ -600,6 +607,7 @@ def executar_treino_continuo(
     total_ciclos_acumulados = 0
     total_pares_gerados = 0
     total_videos_pt = 0
+    total_paginas_web = 0
 
     if arq_estado.exists():
         try:
@@ -611,12 +619,12 @@ def executar_treino_continuo(
 
     cfg_llm = carregar_config_llm_ini()
     print("\n" + "=" * 72)
-    print("=== MODO DE TREINO CONTÍNUO INICIADO (IA + YOUTUBE — 100% PORTUGUÊS) ===")
+    print("=== MODO DE TREINO CONTÍNUO INICIADO (IA + YOUTUBE + INTERNET — 100% PORTUGUÊS) ===")
     print(f"Rede Alvo (.ngs)       : {alvo_ngs}")
     print(f"Matriz Alvo (.ngm)     : {alvo_ngm_raiz}")
     print(f"Provedor IA Ativo      : {cfg_llm.get('provider')} | Modelo: {cfg_llm.get('model')} ({cfg_llm.get('endpoint')})")
     print(f"Filtro de Idioma       : ESTRITAMENTE PORTUGUÊS (PT-BR / PT)")
-    print(f"Vídeos/Ciclo: {videos_por_ciclo} | Pares IA/Ciclo: {pares_por_ciclo} | Intervalo: {intervalo_segundos}s")
+    print(f"Vídeos/Ciclo: {videos_por_ciclo} | Páginas Web/Ciclo: {paginas_por_ciclo} | Pares IA/Ciclo: {pares_por_ciclo} | Intervalo: {intervalo_segundos}s")
     print("=" * 72, flush=True)
 
     ciclo_sessao = 0
@@ -709,6 +717,44 @@ def executar_treino_continuo(
             if stop_file.exists():
                 break
 
+            # 1b. Busca e Curadoria de textos da internet (Wikipédia PT e, se
+            #     configurados, SearXNG/Brave), apenas em português
+            if paginas_por_ciclo > 0:
+                print(f"  [WEB-PT] Buscando até {paginas_por_ciclo} página(s) sobre '{assunto_atual}'...", flush=True)
+                try:
+                    paginas = buscar_paginas_web(
+                        assunto_atual,
+                        max_paginas=paginas_por_ciclo,
+                        urls_ignoradas=urls_ja_capturadas(pasta_raw),
+                    )
+                except Exception as exc:  # rede fora do ar não pode parar o loop
+                    logging.warning("Busca web falhou: %s", exc)
+                    paginas = []
+                if not paginas:
+                    print("  [WEB-PT] Nenhuma página inédita em português encontrada.", flush=True)
+                for pg in paginas:
+                    if stop_file.exists():
+                        break
+                    salvar_pagina_raw(pg, pasta_raw)
+                    total_paginas_web += 1
+                    print(f"  [WEB-PT] Texto validado ({pg.fonte}): '{pg.title}' ({pg.num_palavras} palavras) {pg.url}", flush=True)
+                    extraidos_web = curar_transcricao_com_chatgpt(
+                        texto_transcricao=pg.raw_text,
+                        titulo_video=pg.title,
+                        video_id=pg.url,
+                        max_pares=max(4, pares_por_ciclo // 2),
+                        api_key=api_key,
+                    )
+                    for p in extraidos_web:
+                        p.category = "web_curated"
+                        if p.question not in pares_existentes and eh_par_conceitual_valido(p.question, p.answer):
+                            pares_ciclo.append(p)
+                            pares_existentes.add(p.question)
+                            print(f"    -> [WEB] P: {p.question} | R: {p.answer}", flush=True)
+
+            if stop_file.exists():
+                break
+
             # 2. Geração e Expansão Conceitual via IA em Português
             faltam_pares = max(4, pares_por_ciclo - len(pares_ciclo))
             print(f"  [IA-PT] Gerando {faltam_pares} pares conceituais em português sobre '{assunto_atual}'...", flush=True)
@@ -757,6 +803,7 @@ def executar_treino_continuo(
                             "ultimo_assunto": assunto_atual,
                             "pares_gerados_sessao": total_pares_gerados,
                             "videos_pt_processados": total_videos_pt,
+                            "paginas_web_processadas": total_paginas_web,
                             "total_dataset_acumulado": len(exemplos),
                             "tokens_matriz_ngm": info_ngm["tokens"],
                             "arestas_matriz_ngm": info_ngm["edges"],
@@ -789,7 +836,7 @@ def executar_treino_continuo(
     print("\n" + "=" * 72)
     print(
         f"=== TREINO CONTÍNUO FINALIZADO: {ciclo_sessao} ciclo(s), "
-        f"+{total_pares_gerados} novos pares em português, {total_videos_pt} vídeos PT-BR ==="
+        f"+{total_pares_gerados} novos pares em português, {total_videos_pt} vídeos PT-BR, {total_paginas_web} páginas web ==="
     )
     print("=" * 72, flush=True)
 
@@ -802,6 +849,7 @@ if __name__ == "__main__":
     parser.add_argument("--continuo", action="store_true", help="Inicia o loop de Treino Contínuo (IA + YouTube em PT-BR)")
     parser.add_argument("--assuntos", nargs="*", help="Lista de assuntos base em português para o treino contínuo")
     parser.add_argument("--videos-ciclo", type=int, default=2, help="Vídeos do YouTube em português por ciclo")
+    parser.add_argument("--paginas-ciclo", type=int, default=2, help="Páginas da internet em português por ciclo (0 = desliga)")
     parser.add_argument("--pares-ciclo", type=int, default=12, help="Pares de perguntas/respostas por ciclo")
     parser.add_argument("--intervalo", type=int, default=3, help="Intervalo em segundos entre ciclos")
     parser.add_argument("--max-ciclos", type=int, default=0, help="Máximo de ciclos (0 = contínuo até parar)")
@@ -815,6 +863,7 @@ if __name__ == "__main__":
         executar_treino_continuo(
             assuntos_iniciais=args.assuntos,
             videos_por_ciclo=args.videos_ciclo,
+            paginas_por_ciclo=max(0, args.paginas_ciclo),
             pares_por_ciclo=args.pares_ciclo,
             intervalo_segundos=args.intervalo,
             max_ciclos=args.max_ciclos,

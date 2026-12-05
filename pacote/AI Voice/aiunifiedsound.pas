@@ -6,7 +6,7 @@ interface
 
 uses
   Classes, SysUtils, aibase, aivoiceclonetypes, aisoundproviders,
-  aisoundmodelcatalog, aisoundruntime;
+  aisoundmodelcatalog, aisoundruntime, LResources;
 
 type
   TAIUnifiedSound = class(TAIBaseComponent)
@@ -281,5 +281,8 @@ begin
   if FActiveProvider <> nil then
     FActiveProvider.Cancel;
 end;
+
+initialization
+  {$I aiunifiedsound_icon.lrs}
 
 end.

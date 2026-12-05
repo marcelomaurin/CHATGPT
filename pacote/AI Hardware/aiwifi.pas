@@ -690,6 +690,5 @@ begin
 end;
 
 initialization
-  {$I aiwifi_icon.lrs}
 
 end.

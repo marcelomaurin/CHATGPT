@@ -572,6 +572,5 @@ begin
 end;
 
 initialization
-  {$I aih264decoder_icon.lrs}
 
 end.

@@ -360,9 +360,10 @@ def main():
     parser.add_argument("--topicos-10", action="store_true", help="Dispara o gerador de 10 tópicos com número aleatório de perguntas (nunca < 1000) e treina a rede")
     parser.add_argument("--lista-topicos", nargs="*", help="Lista opcional de 10 tópicos específicos")
     parser.add_argument("--min-pares", type=int, default=1000, help="Quantidade mínima de pares para o gerador de tópicos (padrão: 1000)")
-    parser.add_argument("--continuo", action="store_true", help="Inicia o Treino Contínuo (IA + YouTube filtrado estritamente em português)")
+    parser.add_argument("--continuo", action="store_true", help="Inicia o Treino Contínuo (IA + YouTube + internet, filtrado estritamente em português)")
     parser.add_argument("--assuntos-continuo", nargs="*", help="Lista de assuntos base em português para o Treino Contínuo")
     parser.add_argument("--videos-ciclo", type=int, default=2, help="Quantidade de vídeos em português do YouTube por ciclo no Treino Contínuo")
+    parser.add_argument("--paginas-ciclo", type=int, default=2, help="Quantidade de páginas da internet em português por ciclo no Treino Contínuo (0 = desliga)")
     parser.add_argument("--pares-ciclo", type=int, default=12, help="Quantidade de pares conceituais gerados por ciclo no Treino Contínuo")
     parser.add_argument("--intervalo-ciclo", type=int, default=3, help="Intervalo em segundos entre ciclos do Treino Contínuo")
     parser.add_argument("--max-ciclos", type=int, default=0, help="Limite de ciclos do Treino Contínuo (0 = contínuo até parar)")
@@ -395,6 +396,7 @@ def main():
         executar_treino_continuo(
             assuntos_iniciais=args.assuntos_continuo,
             videos_por_ciclo=max(0, args.videos_ciclo),
+            paginas_por_ciclo=max(0, args.paginas_ciclo),
             pares_por_ciclo=max(2, args.pares_ciclo),
             intervalo_segundos=max(1, args.intervalo_ciclo),
             max_ciclos=max(0, args.max_ciclos),

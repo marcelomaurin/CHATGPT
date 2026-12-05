@@ -370,6 +370,5 @@ begin
 end;
 
 initialization
-  {$I aiwebrtc_client_icon.lrs}
 
 end.

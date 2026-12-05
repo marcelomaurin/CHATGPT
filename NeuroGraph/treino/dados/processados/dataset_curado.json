@@ -18986,5 +18986,53 @@
     "category": "mass_training",
     "video_id": "GOV.BR — aplicações práticas no cotidiano",
     "origem": "Qwen2.5-Coder-7B-Instruct-Q4_K_M.gguf"
+  },
+  {
+    "question": "o que é f-16",
+    "answer": "f-16 é um modelo de caça de curto alcance desenvolvido pela lockheed martin",
+    "context": [],
+    "category": "youtube_curated",
+    "video_id": "SYE7vZZp8xA",
+    "origem": "Qwen2.5-Coder-7B-Instruct-Q4_K_M.gguf"
+  },
+  {
+    "question": "o que é gripen",
+    "answer": "gripen é um modelo de caça de curto alcance desenvolvido pela saab",
+    "context": [],
+    "category": "youtube_curated",
+    "video_id": "SYE7vZZp8xA",
+    "origem": "Qwen2.5-Coder-7B-Instruct-Q4_K_M.gguf"
+  },
+  {
+    "question": "o que é aesa",
+    "answer": "aesa é um tipo de radar eletrônico que opera em banda de larga faixa",
+    "context": [],
+    "category": "youtube_curated",
+    "video_id": "SYE7vZZp8xA",
+    "origem": "Qwen2.5-Coder-7B-Instruct-Q4_K_M.gguf"
+  },
+  {
+    "question": "o que é amraam",
+    "answer": "amraam é um tipo de míssil anti-aéreo de médio alcance",
+    "context": [],
+    "category": "youtube_curated",
+    "video_id": "SYE7vZZp8xA",
+    "origem": "Qwen2.5-Coder-7B-Instruct-Q4_K_M.gguf"
+  },
+  {
+    "question": "o que é mercosul",
+    "answer": "mercosul é um bloco econômico e político composto por brasil, argentina, uruguai e paraguai",
+    "context": [],
+    "category": "youtube_curated",
+    "video_id": "SYE7vZZp8xA",
+    "origem": "Qwen2.5-Coder-7B-Instruct-Q4_K_M.gguf"
+  },
+  {
+    "question": "o que é fab",
+    "answer": "fab é a sigla para força aérea brasileira",
+    "context": [],
+    "category": "youtube_curated",
+    "video_id": "SYE7vZZp8xA",
+    "origem": "Qwen2.5-Coder-7B-Instruct-Q4_K_M.gguf"
   }
 ]

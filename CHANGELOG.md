@@ -2,6 +2,16 @@
 
 Todas as alterações relevantes para a suíte de componentes Lazarus AI Suite serão registradas neste arquivo.
 
+## [1.12.0] - 2026-12-05
+
+### Adicionado
+- **Ícones de paleta faltantes** (`pacote/generate_all_icons.py`): adicionados os recursos `.lrs` para `TAIBroadcastClient`, `TAIWebMCapture`, `TAIWebMPlayer`, `TAIWebMRecorder` (`openai_webrtc_paletteicons.lrs`), `TAIChromeCDP` (`openai_input_paletteicons.lrs`), `TAIUnifiedVideo` (`openai_video_paletteicons.lrs`), `TAITripo3DV3Client` (`aitripo3dclient_icon.lrs`), `TAIUnifiedImage` (`aiunifiedimage_icon.lrs`) e `TAIUnifiedSound`/`TAIHttpVoiceCloneEngine` (`aiunifiedsound_icon.lrs`).
+- **NeuroGraph — Treino Contínuo com Captura Web** (`NeuroGraph/treino/capturador_web.py`, `treino_continuo.py`, `app_treino.py`, `interface_desktop.py`, `ustudio.pas`, `NeuroGraphEngine.pas`, `NeuroGraph/README.md`): suporte a captura de páginas web/Wikipédia em português e pipeline contínuo integrado ao Studio.
+
+### Corrigido
+- **Duplicidade e consistência de recursos `.lrs`** (`tests/ci_validate_icons.py`): removidos 6 arquivos `*_icon.lrs` avulsos duplicados (`aiwebrtc_client_icon.lrs`, `aidronefq777_icon.lrs`, `aiwifi_icon.lrs`, `aispeakersignature_icon.lrs`, `aijoystick_icon.lrs`, `aih264decoder_icon.lrs`) e seus `{$I ..._icon.lrs}` redundantes nas units de runtime, mantendo os recursos centralizados nos `*_paletteicons.lrs` dos pacotes. Validação final: 285/285 componentes com ícones válidos e 0 erros.
+- **Compilação validada**: todos os 33 pacotes `.lpk` em `pacote/packages/`, os 4 projetos `.lpi` do `NeuroGraph`, `tests/ci_guard_fgx.py` (13/13) e `tests/run_pascal_regressions.py` (6/6) validados sem falhas.
+
 ## [1.11.0] - 2026-08-15
 
 ### Adicionado

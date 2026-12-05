@@ -44,6 +44,7 @@ type
     FBtnPadraoAssuntosContinuo: TButton;
     FBtnLimparAssuntosContinuo: TButton;
     FSpinVideosPorCiclo: TSpinEdit;
+    FSpinPaginasWebPorCiclo: TSpinEdit;
     FSpinParesPorCiclo: TSpinEdit;
     FSpinIntervaloCiclo: TSpinEdit;
     FSpinMaxCiclosContinuo: TSpinEdit;
@@ -1064,7 +1065,7 @@ begin
   GrpParams.Top := 212;
   GrpParams.Width := 445;
   GrpParams.Height := 92;
-  GrpParams.Caption := ' Parâmetros do Ciclo Contínuo (IA + YouTube -> Equipamento .NGM) ';
+  GrpParams.Caption := ' Parâmetros do Ciclo Contínuo (IA + YouTube + Internet -> .NGM) ';
 
   Lbl := TLabel.Create(Self);
   Lbl.Parent := GrpParams;
@@ -1077,7 +1078,7 @@ begin
   FSpinVideosPorCiclo.Left := 108;
   FSpinVideosPorCiclo.Top := 6;
   FSpinVideosPorCiclo.Width := 52;
-  FSpinVideosPorCiclo.MinValue := 1;
+  FSpinVideosPorCiclo.MinValue := 0;
   FSpinVideosPorCiclo.MaxValue := 5;
   FSpinVideosPorCiclo.Value := 2;
 
@@ -1113,30 +1114,47 @@ begin
 
   Lbl := TLabel.Create(Self);
   Lbl.Parent := GrpParams;
-  Lbl.Caption := 'Máx. Ciclos (0=Infinito):';
+  Lbl.Caption := 'Máx. Ciclos (0=∞):';
   Lbl.Left := 10;
   Lbl.Top := 42;
 
   FSpinMaxCiclosContinuo := TSpinEdit.Create(Self);
   FSpinMaxCiclosContinuo.Parent := GrpParams;
-  FSpinMaxCiclosContinuo.Left := 152;
+  FSpinMaxCiclosContinuo.Left := 118;
   FSpinMaxCiclosContinuo.Top := 38;
   FSpinMaxCiclosContinuo.Width := 58;
   FSpinMaxCiclosContinuo.MinValue := 0;
   FSpinMaxCiclosContinuo.MaxValue := 10000;
   FSpinMaxCiclosContinuo.Value := 0;
 
+  Lbl := TLabel.Create(Self);
+  Lbl.Parent := GrpParams;
+  Lbl.Caption := 'Páginas Web/Ciclo:';
+  Lbl.Left := 184;
+  Lbl.Top := 42;
+
+  { Textos da internet em português: Wikipédia PT e, se configurados em
+    config.json, SearXNG ou Brave Search. 0 desliga a fonte. }
+  FSpinPaginasWebPorCiclo := TSpinEdit.Create(Self);
+  FSpinPaginasWebPorCiclo.Parent := GrpParams;
+  FSpinPaginasWebPorCiclo.Left := 294;
+  FSpinPaginasWebPorCiclo.Top := 38;
+  FSpinPaginasWebPorCiclo.Width := 48;
+  FSpinPaginasWebPorCiclo.MinValue := 0;
+  FSpinPaginasWebPorCiclo.MaxValue := 10;
+  FSpinPaginasWebPorCiclo.Value := 2;
+
   FChkApenasPortugues := TCheckBox.Create(Self);
   FChkApenasPortugues.Parent := GrpParams;
-  FChkApenasPortugues.Left := 220;
+  FChkApenasPortugues.Left := 352;
   FChkApenasPortugues.Top := 40;
-  FChkApenasPortugues.Caption := 'Somente Português (PT-BR)';
+  FChkApenasPortugues.Caption := 'Só PT-BR';
   FChkApenasPortugues.Checked := True;
   FChkApenasPortugues.Font.Style := [fsBold];
 
   FBtnIniciarContinuo := TButton.Create(Self);
   FBtnIniciarContinuo.Parent := FTabTreinoContinuo;
-  FBtnIniciarContinuo.Caption := '▶️ Iniciar Treino Contínuo (IA + YouTube PT)';
+  FBtnIniciarContinuo.Caption := '▶️ Iniciar Treino Contínuo (IA + YouTube + Web)';
   FBtnIniciarContinuo.Left := 14;
   FBtnIniciarContinuo.Top := 310;
   FBtnIniciarContinuo.Width := 285;
@@ -2335,13 +2353,13 @@ begin
   if Assigned(FMemoMonitorContinuo) then
   begin
     FMemoMonitorContinuo.Clear;
-    FMemoMonitorContinuo.Lines.Add('=== INICIANDO TREINO CONTÍNUO (IA + YOUTUBE PT-BR) ===');
+    FMemoMonitorContinuo.Lines.Add('=== INICIANDO TREINO CONTÍNUO (IA + YOUTUBE + INTERNET PT-BR) ===');
     FMemoMonitorContinuo.Lines.Add('Rede Alvo (.ngs / .ngm): ' + FCmbRedeAlvo.Text);
     FMemoMonitorContinuo.Lines.Add('Filtro de Idioma: SOMENTE PORTUGUÊS (PT-BR / PT)');
     FMemoMonitorContinuo.Lines.Add('------------------------------------------------------------');
   end;
 
-  SetLength(Params, 10 + CountAssuntos);
+  SetLength(Params, 12 + CountAssuntos);
   Params[0] := '--continuo';
   Params[1] := '--videos-ciclo';
   Params[2] := IntToStr(FSpinVideosPorCiclo.Value);
@@ -2351,7 +2369,9 @@ begin
   Params[6] := IntToStr(FSpinIntervaloCiclo.Value);
   Params[7] := '--max-ciclos';
   Params[8] := IntToStr(FSpinMaxCiclosContinuo.Value);
-  Params[9] := '--assuntos-continuo';
+  Params[9] := '--paginas-ciclo';
+  Params[10] := IntToStr(FSpinPaginasWebPorCiclo.Value);
+  Params[11] := '--assuntos-continuo';
 
   CountAssuntos := 0;
   for i := 0 to FMemoAssuntosContinuo.Lines.Count - 1 do
@@ -2359,7 +2379,7 @@ begin
     Linha := Trim(FMemoAssuntosContinuo.Lines[i]);
     if Linha <> '' then
     begin
-      Params[10 + CountAssuntos] := Linha;
+      Params[12 + CountAssuntos] := Linha;
       Inc(CountAssuntos);
     end;
   end;
@@ -2913,6 +2933,8 @@ begin
       Ini.EraseSection('TreinoContinuo');
       if Assigned(FSpinVideosPorCiclo) then
         Ini.WriteInteger('TreinoContinuo', 'VideosPorCiclo', FSpinVideosPorCiclo.Value);
+      if Assigned(FSpinPaginasWebPorCiclo) then
+        Ini.WriteInteger('TreinoContinuo', 'PaginasWebPorCiclo', FSpinPaginasWebPorCiclo.Value);
       if Assigned(FSpinParesPorCiclo) then
         Ini.WriteInteger('TreinoContinuo', 'ParesPorCiclo', FSpinParesPorCiclo.Value);
       if Assigned(FSpinIntervaloCiclo) then
@@ -3100,6 +3122,8 @@ begin
 
       if Assigned(FSpinVideosPorCiclo) and Ini.ValueExists('TreinoContinuo', 'VideosPorCiclo') then
         FSpinVideosPorCiclo.Value := Ini.ReadInteger('TreinoContinuo', 'VideosPorCiclo', 2);
+      if Assigned(FSpinPaginasWebPorCiclo) and Ini.ValueExists('TreinoContinuo', 'PaginasWebPorCiclo') then
+        FSpinPaginasWebPorCiclo.Value := Ini.ReadInteger('TreinoContinuo', 'PaginasWebPorCiclo', 2);
       if Assigned(FSpinParesPorCiclo) and Ini.ValueExists('TreinoContinuo', 'ParesPorCiclo') then
         FSpinParesPorCiclo.Value := Ini.ReadInteger('TreinoContinuo', 'ParesPorCiclo', 12);
       if Assigned(FSpinIntervaloCiclo) and Ini.ValueExists('TreinoContinuo', 'IntervaloCiclo') then

@@ -843,6 +843,5 @@ begin
 end;
 
 initialization
-  {$I aidronefq777_icon.lrs}
 
 end.

@@ -5,7 +5,7 @@ unit aiunifiedimage;
 interface
 
 uses
-  Classes, SysUtils, aibase, aiimageproviders, aiimagemodelcatalog;
+  Classes, SysUtils, aibase, aiimageproviders, aiimagemodelcatalog, LResources;
 
 type
   TAIUnifiedImage = class(TAIBaseComponent)
@@ -144,5 +144,8 @@ begin
   if FProvider <> nil then
     FProvider.Cancel;
 end;
+
+initialization
+  {$I aiunifiedimage_icon.lrs}
 
 end.

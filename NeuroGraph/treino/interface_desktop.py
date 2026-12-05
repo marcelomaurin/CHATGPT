@@ -149,7 +149,7 @@ class NeuroGraphDesktopApp:
 
         ttk.Label(grp_cont, text="Vídeos YT/Ciclo:").grid(row=2, column=0, sticky="w", padx=4, pady=4)
         self.var_videos_ciclo = tk.IntVar(value=2)
-        ttk.Spinbox(grp_cont, from_=1, to=5, textvariable=self.var_videos_ciclo, width=5).grid(
+        ttk.Spinbox(grp_cont, from_=0, to=5, textvariable=self.var_videos_ciclo, width=5).grid(
             row=2, column=1, sticky="w", padx=4, pady=4
         )
 
@@ -165,6 +165,15 @@ class NeuroGraphDesktopApp:
             row=3, column=1, sticky="w", padx=4, pady=4
         )
 
+        ttk.Label(grp_cont, text="Páginas Web/Ciclo:").grid(row=4, column=0, sticky="w", padx=4, pady=4)
+        self.var_paginas_ciclo = tk.IntVar(value=2)
+        ttk.Spinbox(grp_cont, from_=0, to=10, textvariable=self.var_paginas_ciclo, width=5).grid(
+            row=4, column=1, sticky="w", padx=4, pady=4
+        )
+        ttk.Label(grp_cont, text="(Wikipédia PT; SearXNG/Brave se configurados)").grid(
+            row=4, column=2, columnspan=2, sticky="w", padx=4, pady=4
+        )
+
         self.var_apenas_pt = tk.BooleanVar(value=True)
         ttk.Checkbutton(
             grp_cont,
@@ -177,7 +186,7 @@ class NeuroGraphDesktopApp:
 
         ttk.Button(
             btn_bar,
-            text="▶️ Iniciar Treino Contínuo (IA + YouTube PT)",
+            text="▶️ Iniciar Treino Contínuo (IA + YouTube + Web PT)",
             command=self._acao_iniciar_continuo,
         ).pack(side="left", padx=4)
 
@@ -211,17 +220,20 @@ class NeuroGraphDesktopApp:
             self.var_videos_ciclo.get(),
             self.var_pares_ciclo.get(),
             self.var_max_ciclos.get(),
+            self.var_paginas_ciclo.get(),
         )
 
-    def _tarefa_treino_continuo(self, assuntos, videos_ciclo: int, pares_ciclo: int, max_ciclos: int):
-        self.log("[TREINO CONTÍNUO] Iniciando pesquisa contínua com IA + YouTube (Somente Português)...")
+    def _tarefa_treino_continuo(self, assuntos, videos_ciclo: int, pares_ciclo: int, max_ciclos: int,
+                                paginas_ciclo: int = 2):
+        self.log("[TREINO CONTÍNUO] Iniciando pesquisa contínua com IA + YouTube + internet (Somente Português)...")
         caminho_mod = DIR_TREINO / "modelos" / "neurograph_youtube.ngs"
         executar_treino_continuo(
             assuntos_iniciais=assuntos,
             caminho_modelo=caminho_mod,
             api_key=self.var_api_key.get().strip(),
             videos_por_ciclo=videos_ciclo,
-            pares_ia_por_ciclo=pares_ciclo,
+            paginas_por_ciclo=paginas_ciclo,
+            pares_por_ciclo=pares_ciclo,
             intervalo_segundos=3,
             max_ciclos=max_ciclos,
         )

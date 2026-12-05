@@ -191,6 +191,5 @@ begin
 end;
 
 initialization
-  {$I aijoystick_icon.lrs}
 
 end.

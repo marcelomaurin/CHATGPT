@@ -1101,6 +1101,5 @@ begin
 end;
 
 initialization
-  {$I aispeakersignature_icon.lrs}
 
 end.
