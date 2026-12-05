@@ -75,8 +75,12 @@ Chat.SendQuestion('Explique o que a unit principal faz.');
 são gravados em `.antigravity_bridge` dentro da pasta de trabalho e o agente é
 instruído a lê-los. `AntigravitySkipPermissions` passa
 `--dangerously-skip-permissions`: o agente executa ferramentas sem pedir
-aprovação, então use só em pastas descartáveis. Sem ele, ações que exigem
-aprovação podem falhar no modo não interativo.
+aprovação, então use só em pastas descartáveis. Sem ele, criar e editar
+arquivos dentro de `AntigravityWorkDir` funcionou nos testes; outras ações que
+exigem aprovação podem falhar no modo não interativo.
+
+Teste: `tests/antigravity_provider_test` (offline sempre; chamadas reais quando
+o `agy` está instalado, consumindo cota; use `--offline` para pular).
 
 ## Uso com TCHATGPT
 
