@@ -104,7 +104,12 @@
         <HasRegisterProc Value="True"/>
         <UnitName Value="aiavatarprofile"/>
       </Item>
-</Files>
+  <Item>
+        <Filename Value="..\AI Graphic\aimotionrenderer.pas"/>
+        <HasRegisterProc Value="True"/>
+        <UnitName Value="aimotionrenderer"/>
+      </Item>
+    </Files>
     <RequiredPkgs>
       <Item>
         <PackageName Value="openai_core"/>
