@@ -18,8 +18,21 @@ uses
   , LResources, imp_generico, imp_elgini9, imp_qr203, imp_elginl42dt;
 
 type
-  TPrinterInterface = (piSerial, piEthernet);
+  { piUsb: envio RAW direto ao dispositivo de impressão USB (classe USB Printer,
+    driver usbprint.sys no Windows; /dev/usb/lp* no Linux), sem passar pelo
+    spooler. É o caminho das térmicas chinesas 58/80 mm (ESC/POS). }
+  TPrinterInterface = (piSerial, piEthernet, piUsb);
   TPrinterModel = (pmElginI9, pmQR203, pmElginL42DT);
+
+  { Porta de impressão USB encontrada no sistema. }
+  TUsbPrinterPort = record
+    Port: string;        // ex.: 'USB002' (Windows) ou '/dev/usb/lp0' (Linux)
+    Description: string; // descrição informada pelo dispositivo
+    HardwareId: string;  // ex.: 'VID_0416&PID_5011'
+    DevicePath: string;  // caminho aberto para envio RAW
+    Connected: Boolean;  // dispositivo presente agora
+  end;
+  TUsbPrinterPortArray = array of TUsbPrinterPort;
 
   { TAIPOSPrinter }
 
@@ -35,6 +48,8 @@ type
     FSerialBaud: Integer;
     FSerialHandle: TSerialHandle;
     FSocket: TSocket;
+    FUsbHandle: THandle;
+    FUsbTimeoutMs: Cardinal;
     FActive: Boolean;
     FLastError: string;
     FDriver: TIMP_GENERICO;
@@ -46,6 +61,9 @@ type
     procedure SetProtocol(AValue: TPrinterProtocol);
     function ResolveHost(const AHost: string; var AAddr): Boolean;
     procedure InitDriver;
+    function OpenUsb: Boolean;
+    procedure CloseUsb;
+    function WriteUsb(const ABytes: array of Byte): Boolean;
   public
     constructor Create(AOwner: TComponent); override;
     destructor Destroy; override;
@@ -53,6 +71,9 @@ type
     // Lists the printers installed in the OS (used by ppNative / PrinterName)
     class procedure ListInstalledPrinters(AList: TStrings);
     class function DefaultPrinterName: string;
+    // Lists the USB printing ports (used by piUsb / DeviceName)
+    class function EnumUsbPrinterPorts: TUsbPrinterPortArray;
+    class procedure ListUsbPrinterPorts(AList: TStrings);
 
     function OpenConnection: Boolean;
     procedure CloseConnection;
@@ -82,7 +103,10 @@ type
     property InterfaceType: TPrinterInterface read FInterfaceType write FInterfaceType default piSerial;
     property PrinterModel: TPrinterModel read FPrinterModel write SetPrinterModel default pmElginI9;
     property Protocol: TPrinterProtocol read FProtocol write SetProtocol default ppEscPos;
+    // piSerial: 'COM1' / '/dev/ttyUSB0'; piUsb: 'USB002' (porta listada) ou caminho do dispositivo
     property DeviceName: string read FDeviceName write FDeviceName;
+    // piUsb: tempo máximo de espera de cada envio (impressora sem papel / desligada)
+    property UsbTimeoutMs: Cardinal read FUsbTimeoutMs write FUsbTimeoutMs default 5000;
     property Host: string read FHost write FHost;
     property Port: Integer read FPort write FPort default 9100;
     // Used only with Protocol = ppNative ("Windows default"): printer chosen by name
@@ -96,7 +120,37 @@ procedure Register;
 
 implementation
 
-uses Printers;
+uses
+  {$IFDEF MSWINDOWS}
+  Windows, Registry,
+  {$ENDIF}
+  Printers;
+
+{$IFDEF MSWINDOWS}
+const
+  { GUID_DEVINTERFACE_USBPRINT: interface publicada pelo usbprint.sys. }
+  USBPRINT_CLASS_KEY =
+    'SYSTEM\CurrentControlSet\Control\DeviceClasses\{28d78fad-5a12-11d1-ae5b-0000f803a8c2}';
+{$ENDIF}
+
+const
+  USB_INVALID_HANDLE = THandle(-1);
+  USB_CHUNK = 4096;
+
+function ExtrairHardwareId(const AChave: string): string;
+var
+  P: Integer;
+  S: string;
+begin
+  // '##?#USB#VID_0416&PID_5011#Printer#<guid>' -> 'VID_0416&PID_5011'
+  Result := '';
+  P := Pos('USB#', UpperCase(AChave));
+  if P = 0 then Exit;
+  S := Copy(AChave, P + 4, MaxInt);
+  P := Pos('#', S);
+  if P > 0 then
+    Result := Copy(S, 1, P - 1);
+end;
 
 procedure Register;
 begin
@@ -108,7 +162,7 @@ end;
 constructor TAIPOSPrinter.Create(AOwner: TComponent);
 begin
   inherited Create(AOwner);
-  FPrompt := 'Component TAIPOSPrinter handles ESC/POS receipt printers via serial or ethernet sockets.';
+  FPrompt := 'Component TAIPOSPrinter handles ESC/POS receipt printers via serial, ethernet sockets or direct USB.';
   FInterfaceType := piSerial;
   FPrinterModel := pmElginI9;
   FProtocol := ppEscPos;
@@ -120,6 +174,8 @@ begin
   FSerialBaud := 9600;
   FSerialHandle := 0;
   FSocket := TSocket(-1);
+  FUsbHandle := USB_INVALID_HANDLE;
+  FUsbTimeoutMs := 5000;
   FActive := False;
   FLastError := '';
   FDriver := nil;
@@ -244,6 +300,253 @@ begin
   end;
 end;
 
+class function TAIPOSPrinter.EnumUsbPrinterPorts: TUsbPrinterPortArray;
+{$IFDEF MSWINDOWS}
+var
+  Reg: TRegistry;
+  Chaves: TStringList;
+  I, N, NumPorta: Integer;
+  Base, Ref: string;
+  Item: TUsbPrinterPort;
+  Tmp: TUsbPrinterPort;
+  J: Integer;
+begin
+  Result := nil;
+  Reg := TRegistry.Create(KEY_READ);
+  Chaves := TStringList.Create;
+  try
+    Reg.RootKey := HKEY_LOCAL_MACHINE;
+    if not Reg.OpenKeyReadOnly(USBPRINT_CLASS_KEY) then Exit;
+    Reg.GetKeyNames(Chaves);
+    Reg.CloseKey;
+    for I := 0 to Chaves.Count - 1 do
+    begin
+      Ref := USBPRINT_CLASS_KEY + '\' + Chaves[I] + '\#';
+      Item := Default(TUsbPrinterPort);
+      Item.HardwareId := ExtrairHardwareId(Chaves[I]);
+      { '##?#USB#...' é o link simbólico '\\?\USB#...' com '\' trocado por '#'. }
+      if Copy(Chaves[I], 1, 4) = '##?#' then
+        Item.DevicePath := '\\?\' + Copy(Chaves[I], 5, MaxInt);
+      if Reg.OpenKeyReadOnly(Ref) then
+      begin
+        if Reg.ValueExists('SymbolicLink') and (Reg.ReadString('SymbolicLink') <> '') then
+          Item.DevicePath := Reg.ReadString('SymbolicLink');
+        Reg.CloseKey;
+      end;
+      if Item.DevicePath = '' then Continue;
+      if Reg.OpenKeyReadOnly(Ref + '\Device Parameters') then
+      begin
+        Base := 'USB';
+        NumPorta := 0;
+        if Reg.ValueExists('Base Name') then
+          Base := Reg.ReadString('Base Name');
+        if Reg.ValueExists('Port Number') then
+          NumPorta := Reg.ReadInteger('Port Number');
+        if Reg.ValueExists('Port Description') then
+          Item.Description := Reg.ReadString('Port Description');
+        Reg.CloseKey;
+        if NumPorta > 0 then
+          Item.Port := Base + Format('%.3d', [NumPorta]);
+      end;
+      if Item.Port = '' then
+        Item.Port := 'USB:' + Item.HardwareId;
+      { A subchave volátil 'Control' (Linked = 1) só existe com o dispositivo presente. }
+      if Reg.OpenKeyReadOnly(Ref + '\Control') then
+      begin
+        Item.Connected := (not Reg.ValueExists('Linked')) or (Reg.ReadInteger('Linked') <> 0);
+        Reg.CloseKey;
+      end;
+      N := Length(Result);
+      SetLength(Result, N + 1);
+      Result[N] := Item;
+    end;
+    { Conectadas primeiro; depois por nome da porta. }
+    for I := 1 to High(Result) do
+    begin
+      Tmp := Result[I];
+      J := I - 1;
+      while (J >= 0) and ((Ord(Result[J].Connected) < Ord(Tmp.Connected)) or
+        ((Result[J].Connected = Tmp.Connected) and (CompareText(Result[J].Port, Tmp.Port) > 0))) do
+      begin
+        Result[J + 1] := Result[J];
+        Dec(J);
+      end;
+      Result[J + 1] := Tmp;
+    end;
+  finally
+    Chaves.Free;
+    Reg.Free;
+  end;
+end;
+{$ELSE}
+var
+  SR: TSearchRec;
+  N: Integer;
+begin
+  Result := nil;
+  if FindFirst('/dev/usb/lp*', faAnyFile, SR) = 0 then
+  try
+    repeat
+      N := Length(Result);
+      SetLength(Result, N + 1);
+      Result[N].Port := '/dev/usb/' + SR.Name;
+      Result[N].DevicePath := Result[N].Port;
+      Result[N].Description := 'USB printer';
+      Result[N].HardwareId := '';
+      Result[N].Connected := True;
+    until FindNext(SR) <> 0;
+  finally
+    FindClose(SR);
+  end;
+end;
+{$ENDIF}
+
+class procedure TAIPOSPrinter.ListUsbPrinterPorts(AList: TStrings);
+var
+  Portas: TUsbPrinterPortArray;
+  I: Integer;
+  S: string;
+begin
+  if AList = nil then Exit;
+  AList.Clear;
+  Portas := EnumUsbPrinterPorts;
+  for I := 0 to High(Portas) do
+  begin
+    S := Portas[I].Port;
+    if Portas[I].Description <> '' then
+      S := S + ' - ' + Portas[I].Description;
+    if not Portas[I].Connected then
+      S := S + ' (disconnected)';
+    AList.Add(S);
+  end;
+end;
+
+function TAIPOSPrinter.OpenUsb: Boolean;
+var
+  Portas: TUsbPrinterPortArray;
+  Caminho: string;
+  I: Integer;
+begin
+  Result := False;
+  Caminho := '';
+  if (Pos('\', FDeviceName) > 0) or (Pos('/', FDeviceName) > 0) then
+    Caminho := FDeviceName
+  else
+  begin
+    Portas := EnumUsbPrinterPorts;
+    for I := 0 to High(Portas) do
+      if SameText(Portas[I].Port, Trim(FDeviceName)) then
+      begin
+        if not Portas[I].Connected then
+        begin
+          FLastError := 'USB printer on ' + FDeviceName + ' is not connected (check cable and power).';
+          Exit;
+        end;
+        Caminho := Portas[I].DevicePath;
+        Break;
+      end;
+  end;
+  if Caminho = '' then
+  begin
+    FLastError := 'USB printing port not found: ' + FDeviceName;
+    Exit;
+  end;
+  {$IFDEF MSWINDOWS}
+  FUsbHandle := CreateFileW(PWideChar(UnicodeString(Caminho)), GENERIC_WRITE,
+    FILE_SHARE_READ or FILE_SHARE_WRITE, nil, OPEN_EXISTING, FILE_FLAG_OVERLAPPED, 0);
+  if FUsbHandle = INVALID_HANDLE_VALUE then
+  begin
+    FUsbHandle := USB_INVALID_HANDLE;
+    FLastError := 'Failed to open USB printer on ' + FDeviceName + ': ' +
+      SysErrorMessage(GetLastError);
+    Exit;
+  end;
+  {$ELSE}
+  FUsbHandle := THandle(FileOpen(Caminho, fmOpenWrite));
+  if FUsbHandle = USB_INVALID_HANDLE then
+  begin
+    FLastError := 'Failed to open USB printer on ' + Caminho;
+    Exit;
+  end;
+  {$ENDIF}
+  Result := True;
+end;
+
+procedure TAIPOSPrinter.CloseUsb;
+begin
+  if FUsbHandle = USB_INVALID_HANDLE then Exit;
+  {$IFDEF MSWINDOWS}
+  CloseHandle(FUsbHandle);
+  {$ELSE}
+  FileClose(FUsbHandle);
+  {$ENDIF}
+  FUsbHandle := USB_INVALID_HANDLE;
+end;
+
+function TAIPOSPrinter.WriteUsb(const ABytes: array of Byte): Boolean;
+var
+  Offset, Tam: Integer;
+  {$IFDEF MSWINDOWS}
+  Ov: TOverlapped;
+  Escritos: DWORD;
+  Ok: Boolean;
+  {$ENDIF}
+begin
+  Result := False;
+  if FUsbHandle = USB_INVALID_HANDLE then Exit;
+  Offset := 0;
+  while Offset < Length(ABytes) do
+  begin
+    Tam := Length(ABytes) - Offset;
+    if Tam > USB_CHUNK then Tam := USB_CHUNK;
+    {$IFDEF MSWINDOWS}
+    { Escrita sobreposta com limite de tempo: sem papel ou desligada, a
+      impressora USB pode segurar a escrita indefinidamente. }
+    FillChar(Ov, SizeOf(Ov), 0);
+    Ov.hEvent := CreateEvent(nil, True, False, nil);
+    try
+      Escritos := 0;
+      Ok := WriteFile(FUsbHandle, ABytes[Offset], Tam, Escritos, @Ov);
+      if not Ok then
+      begin
+        if GetLastError <> ERROR_IO_PENDING then
+        begin
+          FLastError := 'USB Write Error: ' + SysErrorMessage(GetLastError);
+          Exit;
+        end;
+        if WaitForSingleObject(Ov.hEvent, FUsbTimeoutMs) <> WAIT_OBJECT_0 then
+        begin
+          CancelIo(FUsbHandle);
+          GetOverlappedResult(FUsbHandle, Ov, Escritos, True);
+          FLastError := 'USB Write Error: timeout (printer offline, out of paper or cover open).';
+          Exit;
+        end;
+      end;
+      if not GetOverlappedResult(FUsbHandle, Ov, Escritos, False) then
+      begin
+        FLastError := 'USB Write Error: ' + SysErrorMessage(GetLastError);
+        Exit;
+      end;
+    finally
+      CloseHandle(Ov.hEvent);
+    end;
+    if Integer(Escritos) <> Tam then
+    begin
+      FLastError := 'USB Write Error: did not write all bytes.';
+      Exit;
+    end;
+    {$ELSE}
+    if FileWrite(FUsbHandle, ABytes[Offset], Tam) <> Tam then
+    begin
+      FLastError := 'USB Write Error: did not write all bytes.';
+      Exit;
+    end;
+    {$ENDIF}
+    Inc(Offset, Tam);
+  end;
+  Result := True;
+end;
+
 function TAIPOSPrinter.OpenConnection: Boolean;
 var
   Addr: TInetSockAddr;
@@ -280,7 +583,17 @@ begin
     Exit;
   end;
 
-  if FInterfaceType = piSerial then
+  if FInterfaceType = piUsb then
+  begin
+    if OpenUsb then
+    begin
+      FActive := True;
+      Result := True;
+      if Assigned(FDriver) then
+        SendRawString(FDriver.InitPrint);
+    end;
+  end
+  else if FInterfaceType = piSerial then
   begin
     FSerialHandle := SerOpen(FDeviceName);
     if FSerialHandle <> 0 then
@@ -340,7 +653,9 @@ begin
     Exit;
   end;
   
-  if FInterfaceType = piSerial then
+  if FInterfaceType = piUsb then
+    CloseUsb
+  else if FInterfaceType = piSerial then
   begin
     if FSerialHandle <> 0 then
     begin
@@ -368,7 +683,9 @@ begin
   if not FActive then Exit;
   if Length(ABytes) = 0 then Exit(True);
   
-  if FInterfaceType = piSerial then
+  if FInterfaceType = piUsb then
+    Result := WriteUsb(ABytes)
+  else if FInterfaceType = piSerial then
   begin
     if FSerialHandle <> 0 then
       Result := SerWrite(FSerialHandle, ABytes[0], Length(ABytes)) = Length(ABytes);
