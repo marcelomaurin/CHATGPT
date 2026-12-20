@@ -2,6 +2,13 @@
 
 Todas as alterações relevantes para a suíte de componentes Lazarus AI Suite serão registradas neste arquivo.
 
+## [Não lançado]
+
+### Corrigido
+- **AISockets / TAITCPServer**: passa a compilar e funcionar no Linux e no macOS (sockets BSD,
+  sem bloqueio, com reaproveitamento de endereço); no Windows continua usando Winsock. Antes a
+  unidade dependia de `Winsock2` e impedia, por exemplo, compilar o SimuCNC no Linux.
+
 ## [1.12.0] - 2026-12-05
 
 ### Adicionado
