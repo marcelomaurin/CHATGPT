@@ -9,7 +9,8 @@ interface
 
 uses
   aiarduinomodbuspinmap, aimodbus, aimqtt, aiindustrial, aiarm_robot, 
-  aimodbuscommandmap, aiarm_robotcontrol, LazarusPackageIntf;
+  aimodbuscommandmap, aiarm_robotcontrol, airobot_model, airobot_safety, 
+  airobot_driver, airobot_fakedriver, LazarusPackageIntf;
 
 implementation
 

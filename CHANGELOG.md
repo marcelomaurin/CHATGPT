@@ -4,6 +4,16 @@ Todas as alterações relevantes para a suíte de componentes Lazarus AI Suite s
 
 ## [Não lançado]
 
+### Adicionado
+- **Robótica (AI Industrial)**: núcleo sem interface para braços e outros robôs, base do MultiArm.
+  `TAIRobotModel` (juntas rotativas/prismáticas, limites, TCP, garra, comunicação, capacidades,
+  cinemática direta, perfil JSON `CHATGPT.RobotProfile` v1 e importação do formato do
+  `TAI_Arm_robot`), `TAIRobotDriver` (contrato comum dos controladores com registro por
+  identificador, habilitação explícita, autorização para movimento físico, recebido ≠ concluído),
+  `TAIRobotSafety` (rejeita comandos inválidos antes do envio) e `TAIRobotFakeDriver` (driver de
+  teste). Testes `test_airobot_model` e `test_airobot_driver`. Inventário em
+  `pacote/DOC/AI Industrial/ROBOTICA_INVENTARIO.md`.
+
 ### Corrigido
 - **AISockets / TAITCPServer**: passa a compilar e funcionar no Linux e no macOS (sockets BSD,
   sem bloqueio, com reaproveitamento de endereço); no Windows continua usando Winsock. Antes a

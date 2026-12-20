@@ -51,6 +51,22 @@
         <HasRegisterProc Value="True"/>
         <UnitName Value="aiarm_robotcontrol"/>
       </Item>
+      <Item>
+        <Filename Value="..\AI Industrial\airobot_model.pas"/>
+        <UnitName Value="airobot_model"/>
+      </Item>
+      <Item>
+        <Filename Value="..\AI Industrial\airobot_safety.pas"/>
+        <UnitName Value="airobot_safety"/>
+      </Item>
+      <Item>
+        <Filename Value="..\AI Industrial\airobot_driver.pas"/>
+        <UnitName Value="airobot_driver"/>
+      </Item>
+      <Item>
+        <Filename Value="..\AI Industrial\airobot_fakedriver.pas"/>
+        <UnitName Value="airobot_fakedriver"/>
+      </Item>
     </Files>
     <RequiredPkgs>
       <Item>

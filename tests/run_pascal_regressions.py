@@ -14,6 +14,8 @@ TESTS = (
     'test_agentsafety_matrix',
     'test_chatgpt_config',
     'test_aitopiccontinuity',
+    'test_airobot_model',
+    'test_airobot_driver',
 )
 
 
@@ -49,7 +51,7 @@ def main():
     system = subprocess.check_output([fpc, '-iTO'], text=True).strip()
     target = f'{cpu}-{system}'
     search_paths = [
-        ROOT / 'pacote/AI', ROOT / 'pacote/AI Agent',
+        ROOT / 'pacote/AI', ROOT / 'pacote/AI Agent', ROOT / 'pacote/AI Industrial',
         lazarus / 'lcl/units' / target,
         lazarus / 'components/lazutils/lib' / target,
     ]
