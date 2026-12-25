@@ -1,7 +1,7 @@
 unit aitinytransformer;
 {$mode objfpc}{$H+}
 interface
-uses SysUtils, Math, aicompute, aitokenizer, aitransformerembedding,
+uses Classes, SysUtils, Math, aicompute, aitokenizer, aitransformerembedding,
  aitransformerblock, aitransformeroutput;
 type
  TAITinyTransformer=class
@@ -15,6 +15,8 @@ type
   constructor Create(ACompute: TAICompute; Width,Heads,Hidden: Integer; Seed: Cardinal);
   function Logits(const Tokens: array of Integer): TAIFloatVector;
   function Predict(const Tokens: array of Integer): Integer;
+  procedure SaveWeights(Stream: TStream);
+  procedure LoadWeights(Stream: TStream);
   function TrainNextToken(const Tokens: array of Integer; Target: Integer; Rate: Single=0.01): Double;
  end;
 implementation
@@ -72,5 +74,41 @@ begin
    G:=P[J]-Ord(J=Target);
    OutWeights[D*TokenVocabulary+J]:=OutWeights[D*TokenVocabulary+J]-Rate*G*H[Offset+D];
   end;
+end;
+procedure TAITinyTransformer.SaveWeights(Stream: TStream);
+var Header: array[0..4] of LongInt;
+ procedure WriteVector(const W: TAIFloatVector);
+ begin
+  if Length(W)>0 then Stream.WriteBuffer(W[0],Length(W)*SizeOf(Single));
+ end;
+begin
+ if Stream=nil then raise EArgumentException.Create('Stream required');
+ Header[0]:=$31545441; Header[1]:=FWidth; Header[2]:=FHeads;
+ Header[3]:=FHidden; Header[4]:=TokenVocabulary;
+ Stream.WriteBuffer(Header,SizeOf(Header));
+ WriteVector(E); WriteVector(Q); WriteVector(K); WriteVector(V); WriteVector(O);
+ WriteVector(W1); WriteVector(W2); WriteVector(OutWeights);
+end;
+procedure TAITinyTransformer.LoadWeights(Stream: TStream);
+var Header: array[0..4] of LongInt;
+ NE,NQ,NK,NV,NO,N1,N2,NOut: TAIFloatVector;
+ procedure ReadVector(var W: TAIFloatVector; Count: Integer);
+ var I: Integer;
+ begin
+  SetLength(W,Count);
+  if Count>0 then Stream.ReadBuffer(W[0],Count*SizeOf(Single));
+  for I:=0 to High(W) do
+   if IsNan(W[I]) or IsInfinite(W[I]) then raise EReadError.Create('Invalid neural weight');
+ end;
+begin
+ if Stream=nil then raise EArgumentException.Create('Stream required');
+ Stream.ReadBuffer(Header,SizeOf(Header));
+ if (Header[0]<>$31545441) or (Header[1]<>FWidth) or
+    (Header[2]<>FHeads) or (Header[3]<>FHidden) or
+    (Header[4]<>TokenVocabulary) then raise EReadError.Create('Incompatible transformer weights');
+ ReadVector(NE,Length(E)); ReadVector(NQ,Length(Q)); ReadVector(NK,Length(K));
+ ReadVector(NV,Length(V)); ReadVector(NO,Length(O)); ReadVector(N1,Length(W1));
+ ReadVector(N2,Length(W2)); ReadVector(NOut,Length(OutWeights));
+ E:=NE; Q:=NQ; K:=NK; V:=NV; O:=NO; W1:=N1; W2:=N2; OutWeights:=NOut;
 end;
 end.
