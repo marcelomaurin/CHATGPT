@@ -1,7 +1,7 @@
 unit aiopenglcompute;
 {$mode objfpc}{$H+}
 interface
-uses SysUtils, Math;
+uses SysUtils, Math, aicompute;
 type
   TGLResolve = function(const Name: PChar): Pointer of object;
   TGLGetIntegerv = procedure(PName: Cardinal; Data: PInteger); {$ifdef windows}stdcall{$else}cdecl{$endif};
@@ -10,10 +10,13 @@ type
     FAvailable: Boolean;
     FMajor,FMinor: Integer;
     FResolve: TGLResolve;
+    FMatrixProgram: Cardinal;
   public
     function Initialize(const Resolve: TGLResolve): Boolean;
     function CompileProgram(const Source: AnsiString): Cardinal;
     procedure DeleteProgram(ProgramID: Cardinal);
+    property MatrixProgram: Cardinal read FMatrixProgram write FMatrixProgram;
+    function MatMul(const A,B: array of Single; Rows, InnerSize, Cols: Integer; out C: TAIFloatVector): Boolean;
     property Available: Boolean read FAvailable;
     property Major: Integer read FMajor;
     property Minor: Integer read FMinor;
@@ -106,6 +109,62 @@ begin
   if not Assigned(FResolve) then Exit;
   Pointer(DeleteProc):=FResolve('glDeleteProgram');
   if Assigned(DeleteProc) then DeleteProc(ProgramID);
+end;
+
+
+type
+  TBuffers = procedure(N: Integer; IDs: PCardinal); {$ifdef windows}stdcall{$else}cdecl{$endif};
+  TBind = procedure(Target, ID: Cardinal); {$ifdef windows}stdcall{$else}cdecl{$endif};
+  TData = procedure(Target: Cardinal; Size: PtrInt; Data: Pointer; Usage: Cardinal); {$ifdef windows}stdcall{$else}cdecl{$endif};
+  TBase = procedure(Target, Index, ID: Cardinal); {$ifdef windows}stdcall{$else}cdecl{$endif};
+  TLocation = function(ProgramID: Cardinal; Name: PChar): Integer; {$ifdef windows}stdcall{$else}cdecl{$endif};
+  TUniform = procedure(Location: Integer; Value: Cardinal); {$ifdef windows}stdcall{$else}cdecl{$endif};
+  TDispatch = procedure(X,Y,Z: Cardinal); {$ifdef windows}stdcall{$else}cdecl{$endif};
+  TRead = procedure(Target: Cardinal; Offset,Size: PtrInt; Data: Pointer); {$ifdef windows}stdcall{$else}cdecl{$endif};
+  TError = function: Cardinal; {$ifdef windows}stdcall{$else}cdecl{$endif};
+
+function TAIOpenGLCompute.MatMul(const A,B: array of Single; Rows, InnerSize, Cols: Integer; out C: TAIFloatVector): Boolean;
+const SSBO=$90D2;
+var Gen,Del: TBuffers; Bind: TBind; Data: TData; Base: TBase;
+    Use,Barrier: TGLObjectProc; Location: TLocation; Uniform: TUniform;
+    Dispatch: TDispatch; ReadBuffer: TRead; GetError: TError;
+    IDs: array[0..2] of Cardinal; I,L: Integer;
+begin
+  Result:=False; C:=nil;
+  if not FAvailable or (FMatrixProgram=0) then Exit;
+  if (Rows<1) or (InnerSize<1) or (Cols<1) then Exit;
+  if (Int64(Rows)*InnerSize<>Length(A)) or (Int64(InnerSize)*Cols<>Length(B)) or
+     (Int64(Rows)*Cols>High(Integer) div SizeOf(Single)) then Exit;
+  Pointer(Gen):=FResolve('glGenBuffers'); Pointer(Del):=FResolve('glDeleteBuffers');
+  Pointer(Bind):=FResolve('glBindBuffer'); Pointer(Data):=FResolve('glBufferData');
+  Pointer(Base):=FResolve('glBindBufferBase'); Pointer(Use):=FResolve('glUseProgram');
+  Pointer(Barrier):=FResolve('glMemoryBarrier'); Pointer(Location):=FResolve('glGetUniformLocation');
+  Pointer(Uniform):=FResolve('glUniform1ui'); Pointer(Dispatch):=FResolve('glDispatchCompute');
+  Pointer(ReadBuffer):=FResolve('glGetBufferSubData'); Pointer(GetError):=FResolve('glGetError');
+  if not Assigned(GetError) then Exit;
+  FillChar(IDs,SizeOf(IDs),0);
+  Gen(3,@IDs[0]);
+  try
+    if (IDs[0]=0) or (IDs[1]=0) or (IDs[2]=0) then Exit;
+    Bind(SSBO,IDs[0]); Data(SSBO,PtrInt(Length(A))*SizeOf(Single),@A[0],$88E4);
+    Bind(SSBO,IDs[1]); Data(SSBO,PtrInt(Length(B))*SizeOf(Single),@B[0],$88E4);
+    Bind(SSBO,IDs[2]); Data(SSBO,PtrInt(Rows)*Cols*SizeOf(Single),nil,$88E9);
+    for I:=0 to 2 do Base(SSBO,I,IDs[I]);
+    Use(FMatrixProgram);
+    L:=Location(FMatrixProgram,'rows'); if L<0 then Exit; Uniform(L,Rows);
+    L:=Location(FMatrixProgram,'innerSize'); if L<0 then Exit; Uniform(L,InnerSize);
+    L:=Location(FMatrixProgram,'cols'); if L<0 then Exit; Uniform(L,Cols);
+    Dispatch((Cardinal(Cols)+15) div 16,(Cardinal(Rows)+15) div 16,1);
+    Barrier($2200);
+    SetLength(C,Rows*Cols);
+    Bind(SSBO,IDs[2]); ReadBuffer(SSBO,0,PtrInt(Length(C))*SizeOf(Single),@C[0]);
+    Result:=GetError()=0;
+    if not Result then C:=nil;
+  finally
+    Use(0);
+    for I:=0 to 2 do Base(SSBO,I,0);
+    Bind(SSBO,0); Del(3,@IDs[0]);
+  end;
 end;
 
 end.
