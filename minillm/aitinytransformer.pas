@@ -15,6 +15,7 @@ type
   constructor Create(ACompute: TAICompute; Width,Heads,Hidden: Integer; Seed: Cardinal);
   function Logits(const Tokens: array of Integer): TAIFloatVector;
   function Predict(const Tokens: array of Integer): Integer;
+  procedure LearnReward(const Tokens: array of Integer; ActionToken: Integer; Reward: Single; Rate: Single=0.01);
   procedure SaveWeights(Stream: TStream);
   procedure LoadWeights(Stream: TStream);
   function TrainNextToken(const Tokens: array of Integer; Target: Integer; Rate: Single=0.01): Double;
@@ -110,5 +111,27 @@ begin
  ReadVector(NV,Length(V)); ReadVector(NO,Length(O)); ReadVector(N1,Length(W1));
  ReadVector(N2,Length(W2)); ReadVector(NOut,Length(OutWeights));
  E:=NE; Q:=NQ; K:=NK; V:=NV; O:=NO; W1:=N1; W2:=N2; OutWeights:=NOut;
+end;
+procedure TAITinyTransformer.LearnReward(const Tokens: array of Integer; ActionToken: Integer; Reward: Single; Rate: Single);
+var X,H,L,P: TAIFloatVector; D,J,Offset: Integer; G,Feature: Double;
+begin
+ if (ActionToken<0) or (ActionToken>=TokenVocabulary) or
+    IsNan(Reward) or IsInfinite(Reward) or IsNan(Rate) or IsInfinite(Rate) or
+    (Rate<=0) or (Rate>0.1) then raise EArgumentException.Create('Invalid reward parameters');
+ Reward:=Max(-1.0,Min(1.0,Reward));
+ if Reward=0 then Exit;
+ X:=EmbedTokens(Tokens,E,TokenVocabulary,FWidth);
+ H:=TransformerBlock(FCompute,X,Q,K,V,O,W1,W2,Length(Tokens),FWidth,FHeads,FHidden);
+ L:=NextTokenLogits(FCompute,H,OutWeights,Length(Tokens),FWidth,TokenVocabulary);
+ P:=TokenProbabilities(L);
+ Offset:=(Length(Tokens)-1)*FWidth;
+ for D:=0 to FWidth-1 do begin
+  Feature:=Max(-5.0,Min(5.0,H[Offset+D]));
+  for J:=0 to TokenVocabulary-1 do begin
+   G:=Reward*(Ord(J=ActionToken)-P[J]);
+   OutWeights[D*TokenVocabulary+J]:=Max(-10.0,Min(10.0,
+    OutWeights[D*TokenVocabulary+J]+Rate*G*Feature));
+  end;
+ end;
 end;
 end.
