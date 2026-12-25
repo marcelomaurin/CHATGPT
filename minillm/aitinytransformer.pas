@@ -15,6 +15,7 @@ type
   constructor Create(ACompute: TAICompute; Width,Heads,Hidden: Integer; Seed: Cardinal);
   function Logits(const Tokens: array of Integer): TAIFloatVector;
   function Predict(const Tokens: array of Integer): Integer;
+  function TrainNextToken(const Tokens: array of Integer; Target: Integer; Rate: Single=0.01): Double;
  end;
 implementation
 procedure TAITinyTransformer.InitWeights(var W: TAIFloatVector; Count,FanIn: Integer);
@@ -53,5 +54,23 @@ end;
 function TAITinyTransformer.Predict(const Tokens: array of Integer): Integer;
 begin
  Result:=GreedyToken(Logits(Tokens));
+end;
+function TAITinyTransformer.TrainNextToken(const Tokens: array of Integer; Target: Integer; Rate: Single): Double;
+var X,H,L,P: TAIFloatVector; D,J,Offset: Integer; G: Double;
+begin
+ if (Target<0) or (Target>=TokenVocabulary) or IsNan(Rate) or
+    IsInfinite(Rate) or (Rate<=0) or (Rate>0.1) then
+   raise EArgumentException.Create('Invalid training parameters');
+ X:=EmbedTokens(Tokens,E,TokenVocabulary,FWidth);
+ H:=TransformerBlock(FCompute,X,Q,K,V,O,W1,W2,Length(Tokens),FWidth,FHeads,FHidden);
+ L:=NextTokenLogits(FCompute,H,OutWeights,Length(Tokens),FWidth,TokenVocabulary);
+ P:=TokenProbabilities(L);
+ Result:=-Ln(Max(Double(P[Target]),1E-30));
+ Offset:=(Length(Tokens)-1)*FWidth;
+ for D:=0 to FWidth-1 do
+  for J:=0 to TokenVocabulary-1 do begin
+   G:=P[J]-Ord(J=Target);
+   OutWeights[D*TokenVocabulary+J]:=OutWeights[D*TokenVocabulary+J]-Rate*G*H[Offset+D];
+  end;
 end;
 end.
