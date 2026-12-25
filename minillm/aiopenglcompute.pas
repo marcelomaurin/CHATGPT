@@ -16,6 +16,8 @@ type
     function CompileProgram(const Source: AnsiString): Cardinal;
     procedure DeleteProgram(ProgramID: Cardinal);
     function SelfTest: Boolean;
+    function AttachTo(Compute: TAICompute; const ShaderSource: AnsiString): Boolean;
+    procedure DetachFrom(Compute: TAICompute);
     property MatrixProgram: Cardinal read FMatrixProgram write FMatrixProgram;
     function MatMul(const A,B: array of Single; Rows, InnerSize, Cols: Integer; out C: TAIFloatVector): Boolean;
     property Available: Boolean read FAvailable;
@@ -185,6 +187,39 @@ begin
          (Abs(Actual[I]-Expected[I])>1E-4*Max(1.0,Abs(Expected[I]))) then Exit;
     Result:=True;
   finally CPU.Free; end;
+end;
+
+
+function TAIOpenGLCompute.AttachTo(Compute: TAICompute; const ShaderSource: AnsiString): Boolean;
+begin
+  Result:=False;
+  if (Compute=nil) or not FAvailable or (FMatrixProgram<>0) then Exit;
+  try
+    FMatrixProgram:=CompileProgram(ShaderSource);
+    if SelfTest then
+    begin
+      Compute.OpenGL:=@MatMul;
+      Result:=True;
+    end;
+  finally
+    if not Result then
+    begin
+      DeleteProgram(FMatrixProgram);
+      FMatrixProgram:=0;
+    end;
+  end;
+end;
+
+procedure TAIOpenGLCompute.DetachFrom(Compute: TAICompute);
+var Backend: TAIMatMulBackend;
+begin
+  Backend:=@MatMul;
+  if Compute<>nil then
+    if (TMethod(Compute.OpenGL).Data=TMethod(Backend).Data) and
+       (TMethod(Compute.OpenGL).Code=TMethod(Backend).Code) then
+      Compute.OpenGL:=nil;
+  DeleteProgram(FMatrixProgram);
+  FMatrixProgram:=0;
 end;
 
 end.
