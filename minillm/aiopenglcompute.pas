@@ -3,6 +3,8 @@ unit aiopenglcompute;
 interface
 uses SysUtils, Math, aicompute;
 type
+  TGLActivate = function: Boolean of object;
+  TGLRelease = procedure of object;
   TGLResolve = function(const Name: PChar): Pointer of object;
   TGLGetIntegerv = procedure(PName: Cardinal; Data: PInteger); {$ifdef windows}stdcall{$else}cdecl{$endif};
   TAIOpenGLCompute = class
@@ -11,6 +13,9 @@ type
     FMajor,FMinor: Integer;
     FResolve: TGLResolve;
     FMatrixProgram: Cardinal;
+    FActivate: TGLActivate;
+    FRelease: TGLRelease;
+    function ContextMatMul(const A,B: array of Single; Rows, InnerSize, Cols: Integer; out C: TAIFloatVector): Boolean;
   public
     function Initialize(const Resolve: TGLResolve): Boolean;
     function CompileProgram(const Source: AnsiString): Cardinal;
@@ -18,6 +23,7 @@ type
     function SelfTest: Boolean;
     function AttachTo(Compute: TAICompute; const ShaderSource: AnsiString): Boolean;
     procedure DetachFrom(Compute: TAICompute);
+    procedure SetContextCallbacks(Activate: TGLActivate; Release: TGLRelease);
     property MatrixProgram: Cardinal read FMatrixProgram write FMatrixProgram;
     function MatMul(const A,B: array of Single; Rows, InnerSize, Cols: Integer; out C: TAIFloatVector): Boolean;
     property Available: Boolean read FAvailable;
@@ -198,7 +204,7 @@ begin
     FMatrixProgram:=CompileProgram(ShaderSource);
     if SelfTest then
     begin
-      Compute.OpenGL:=@MatMul;
+      Compute.OpenGL:=@ContextMatMul;
       Result:=True;
     end;
   finally
@@ -213,7 +219,7 @@ end;
 procedure TAIOpenGLCompute.DetachFrom(Compute: TAICompute);
 var Backend: TAIMatMulBackend;
 begin
-  Backend:=@MatMul;
+  Backend:=@ContextMatMul;
   if Compute<>nil then
     if (TMethod(Compute.OpenGL).Data=TMethod(Backend).Data) and
        (TMethod(Compute.OpenGL).Code=TMethod(Backend).Code) then
@@ -222,4 +228,22 @@ begin
   FMatrixProgram:=0;
 end;
 
+procedure TAIOpenGLCompute.SetContextCallbacks(Activate: TGLActivate; Release: TGLRelease);
+begin
+  FActivate:=Activate;
+  FRelease:=Release;
+end;
+
+function TAIOpenGLCompute.ContextMatMul(const A,B: array of Single; Rows, InnerSize, Cols: Integer; out C: TAIFloatVector): Boolean;
+begin
+  Result:=False;
+  C:=nil;
+  if Assigned(FActivate) then
+    if not FActivate() then Exit;
+  try
+    Result:=MatMul(A,B,Rows,InnerSize,Cols,C);
+  finally
+    if Assigned(FRelease) then FRelease();
+  end;
+end;
 end.
