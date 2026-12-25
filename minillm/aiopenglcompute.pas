@@ -15,6 +15,7 @@ type
     function Initialize(const Resolve: TGLResolve): Boolean;
     function CompileProgram(const Source: AnsiString): Cardinal;
     procedure DeleteProgram(ProgramID: Cardinal);
+    function SelfTest: Boolean;
     property MatrixProgram: Cardinal read FMatrixProgram write FMatrixProgram;
     function MatMul(const A,B: array of Single; Rows, InnerSize, Cols: Integer; out C: TAIFloatVector): Boolean;
     property Available: Boolean read FAvailable;
@@ -165,6 +166,25 @@ begin
     for I:=0 to 2 do Base(SSBO,I,0);
     Bind(SSBO,0); Del(3,@IDs[0]);
   end;
+end;
+
+
+function TAIOpenGLCompute.SelfTest: Boolean;
+const A: array[0..5] of Single=(1,2,3,4,5,6);
+      B: array[0..5] of Single=(7,8,9,10,11,12);
+var CPU: TAICompute; Expected,Actual: TAIFloatVector; I: Integer;
+begin
+  Result:=False;
+  CPU:=TAICompute.Create;
+  try
+    Expected:=CPU.MatMul(A,B,2,3,2);
+    if not MatMul(A,B,2,3,2,Actual) then Exit;
+    if Length(Actual)<>Length(Expected) then Exit;
+    for I:=0 to High(Expected) do
+      if IsNan(Actual[I]) or IsInfinite(Actual[I]) or
+         (Abs(Actual[I]-Expected[I])>1E-4*Max(1.0,Abs(Expected[I]))) then Exit;
+    Result:=True;
+  finally CPU.Free; end;
 end;
 
 end.
