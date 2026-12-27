@@ -7,6 +7,11 @@ unit aireviewcycle;
   So ha um ciclo ativo; abrir outro encerra o anterior como substituido, com o
   que ja tinha sido conferido. Nada e apagado.
 
+  Cada item pode trazer uma proposta: o impacto e as mudancas, campo a campo,
+  com o valor de antes e o de depois. A proposta nao vale nada ate alguem decidir
+  (Decide), e a decisao diz se foi aceita, mudada ou recusada. Este registro nao
+  aplica mudanca nenhuma: quem usa aplica, na hora que quiser.
+
   A lista do que precisa ser conferido, e em que ordem, vem de quem usa: este
   registro guarda so o que foi feito. So FCL, sem tela. }
 
@@ -22,12 +27,25 @@ type
   TAIReviewImpact = (ariNone, ariAdjust, ariInvalid);
   TAIReviewState = (arsActive, arsApproved, arsReplaced);
 
+  TAIReviewDecision = (ardNone, ardAccepted, ardEdited, ardRefused);
+
+  { Field e o que muda; Name, qual deles, quando ha mais de um }
+  TAIReviewChange = record
+    Field, Name, OldValue, NewValue, UnitName: string;
+  end;
+  TAIReviewChanges = array of TAIReviewChange;
+
   TAIReviewItem = record
     Ref: string;
     Impact: TAIReviewImpact;
-    Note: string;
+    Note: string;                   // o motivo
     CheckedAt: TDateTime;
+    Decision: TAIReviewDecision;
+    Answer: string;                 // o que a pessoa disse ao decidir
+    By: string;                     // quem propos ou quem decidiu
+    Changes: TAIReviewChanges;
   end;
+  TAIReviewItems = array of TAIReviewItem;
 
   TAIReviewCycle = record
     Id: string;
@@ -37,7 +55,8 @@ type
     StartedAt, ClosedAt: TDateTime;
     ApprovedBy: string;
     Snapshot: string;       // copia do que valia antes, no formato de quem usa
-    Items: array of TAIReviewItem;
+    Items: TAIReviewItems;
+    Proposals: TAIReviewItems;      // esperando ou ja decididas
   end;
 
   TAIReviewLog = class
@@ -54,6 +73,13 @@ type
     function Checked(const ARef: string): Boolean;
     function Check(const ARef: string; AImpact: TAIReviewImpact; const ANote: string;
       AWhen: TDateTime; out Err: string): Boolean;
+    { guarda a proposta no lugar da anterior; False se o item ja foi decidido }
+    function Propose(const AItem: TAIReviewItem): Boolean;
+    function FindProposal(const ARef: string; out AItem: TAIReviewItem): Boolean;
+    { confere o item com as mudancas dele. Mudada e recusada pedem Answer }
+    function Decide(const AItem: TAIReviewItem; AWhen: TDateTime; out Err: string): Boolean;
+    { desfaz a ultima conferencia do ciclo ativo; a proposta continua. '' = nenhuma }
+    function Reopen: string;
     function Approve(const AApprovedBy: string; AWhen: TDateTime; out Err: string): Boolean;
     function ToJSON: TJSONArray;
     { nil limpa. Conteudo invalido levanta EAIJSONFormat e nao muda o registro }
@@ -64,11 +90,13 @@ type
 
 { A -> B, Z -> AA, 9 -> 10; outro formato ganha ".1" }
 function AINextRevision(const S: string): string;
+function AIReviewChange(const AField, AName, AOld, ANew: string; const AUnit: string = ''): TAIReviewChange;
 
 implementation
 
 const
   IMPACT_NAMES: array[TAIReviewImpact] of string = ('none', 'adjust', 'invalid');
+  DECISION_NAMES: array[TAIReviewDecision] of string = ('', 'accepted', 'edited', 'refused');
   STATE_NAMES: array[TAIReviewState] of string = ('active', 'approved', 'replaced');
 
 function AINextRevision(const S: string): string;
@@ -86,6 +114,11 @@ begin
     Dec(I);
   end;
   if I = 0 then Result := 'A' + Result else Inc(Result[I]);
+end;
+
+function AIReviewChange(const AField, AName, AOld, ANew: string; const AUnit: string): TAIReviewChange;
+begin
+  Result.Field := AField; Result.Name := AName; Result.OldValue := AOld; Result.NewValue := ANew; Result.UnitName := AUnit;
 end;
 
 function TAIReviewLog.GetCount: Integer;
@@ -146,25 +179,72 @@ end;
 
 function TAIReviewLog.Check(const ARef: string; AImpact: TAIReviewImpact; const ANote: string;
   AWhen: TDateTime; out Err: string): Boolean;
+var It: TAIReviewItem;
+begin
+  It := Default(TAIReviewItem);
+  It.Ref := ARef; It.Impact := AImpact; It.Note := ANote;
+  Result := Decide(It, AWhen, Err);
+end;
+
+function TAIReviewLog.Decide(const AItem: TAIReviewItem; AWhen: TDateTime; out Err: string): Boolean;
 var I, N: Integer;
 begin
   Result := False;
   Err := '';
   I := ActiveIndex;
   if I < 0 then Err := 'não há revisão em andamento'
-  else if Trim(ARef) = '' then Err := 'item sem identificação'
-  else if Checked(ARef) then Err := ARef + ' já foi conferida nesta revisão'
-  else if Trim(ANote) = '' then Err := 'escreva o que foi conferido'
+  else if Trim(AItem.Ref) = '' then Err := 'item sem identificação'
+  else if Checked(AItem.Ref) then Err := AItem.Ref + ' já foi conferida nesta revisão'
+  else if (Trim(AItem.Note) = '') and (Trim(AItem.Answer) = '') then Err := 'escreva o que foi conferido'
+  else if (AItem.Decision = ardRefused) and (Trim(AItem.Answer) = '') then Err := 'escreva o motivo'
   else
   begin
     N := Length(FCycles[I].Items);
     SetLength(FCycles[I].Items, N + 1);
-    FCycles[I].Items[N].Ref := Trim(ARef);
-    FCycles[I].Items[N].Impact := AImpact;
-    FCycles[I].Items[N].Note := Trim(ANote);
+    FCycles[I].Items[N] := AItem;
+    FCycles[I].Items[N].Changes := Copy(AItem.Changes);
+    FCycles[I].Items[N].Ref := Trim(AItem.Ref);
+    FCycles[I].Items[N].Note := Trim(AItem.Note);
+    FCycles[I].Items[N].Answer := Trim(AItem.Answer);
     FCycles[I].Items[N].CheckedAt := AWhen;
     Result := True;
   end;
+end;
+
+function TAIReviewLog.Propose(const AItem: TAIReviewItem): Boolean;
+var I, N: Integer;
+begin
+  I := ActiveIndex;
+  Result := (I >= 0) and (Trim(AItem.Ref) <> '') and not Checked(AItem.Ref);
+  if not Result then Exit;
+  N := 0;
+  while (N < Length(FCycles[I].Proposals)) and not SameText(FCycles[I].Proposals[N].Ref, AItem.Ref) do Inc(N);
+  if N = Length(FCycles[I].Proposals) then SetLength(FCycles[I].Proposals, N + 1);
+  FCycles[I].Proposals[N] := AItem;
+  FCycles[I].Proposals[N].Changes := Copy(AItem.Changes);
+end;
+
+function TAIReviewLog.FindProposal(const ARef: string; out AItem: TAIReviewItem): Boolean;
+var I, N: Integer;
+begin
+  Result := False;
+  AItem := Default(TAIReviewItem);
+  I := ActiveIndex;
+  if I < 0 then Exit;
+  for N := 0 to High(FCycles[I].Proposals) do
+    if SameText(FCycles[I].Proposals[N].Ref, ARef) then begin AItem := FCycles[I].Proposals[N]; Exit(True); end;
+end;
+
+function TAIReviewLog.Reopen: string;
+var I, N: Integer;
+begin
+  Result := '';
+  I := ActiveIndex;
+  if I < 0 then Exit;
+  N := High(FCycles[I].Items);
+  if N < 0 then Exit;
+  Result := FCycles[I].Items[N].Ref;
+  SetLength(FCycles[I].Items, N);
 end;
 
 function TAIReviewLog.Approve(const AApprovedBy: string; AWhen: TDateTime; out Err: string): Boolean;
@@ -185,7 +265,42 @@ begin
 end;
 
 function TAIReviewLog.ToJSON: TJSONArray;
-var I, J: Integer; O, It: TJSONObject; L: TJSONArray;
+var I: Integer; O: TJSONObject;
+
+  { o que nao existe nao e gravado: registro antigo sai igual ao que entrou }
+  function List(const A: TAIReviewItems; AProposal: Boolean): TJSONArray;
+  var J, K: Integer; It, C: TJSONObject; B: TJSONArray;
+  begin
+    Result := TJSONArray.Create;
+    for J := 0 to High(A) do
+    begin
+      It := TJSONObject.Create;
+      It.Add('ref', A[J].Ref);
+      It.Add('impact', IMPACT_NAMES[A[J].Impact]);
+      It.Add('note', A[J].Note);
+      if not AProposal then It.Add('checked_at', AIDateToISO(A[J].CheckedAt));
+      if A[J].Decision <> ardNone then It.Add('decision', DECISION_NAMES[A[J].Decision]);
+      if A[J].Answer <> '' then It.Add('answer', A[J].Answer);
+      if A[J].By <> '' then It.Add('by', A[J].By);
+      if Length(A[J].Changes) > 0 then
+      begin
+        B := TJSONArray.Create;
+        It.Add('changes', B);
+        for K := 0 to High(A[J].Changes) do
+        begin
+          C := TJSONObject.Create;
+          C.Add('field', A[J].Changes[K].Field);
+          if A[J].Changes[K].Name <> '' then C.Add('name', A[J].Changes[K].Name);
+          C.Add('old', A[J].Changes[K].OldValue);
+          C.Add('new', A[J].Changes[K].NewValue);
+          if A[J].Changes[K].UnitName <> '' then C.Add('unit', A[J].Changes[K].UnitName);
+          B.Add(C);
+        end;
+      end;
+      Result.Add(It);
+    end;
+  end;
+
 begin
   Result := TJSONArray.Create;
   for I := 0 to High(FCycles) do
@@ -200,17 +315,8 @@ begin
     O.Add('closed_at', AIDateToISO(FCycles[I].ClosedAt));
     O.Add('approved_by', FCycles[I].ApprovedBy);
     if FCycles[I].Snapshot <> '' then O.Add('snapshot', FCycles[I].Snapshot);
-    L := TJSONArray.Create;
-    for J := 0 to High(FCycles[I].Items) do
-    begin
-      It := TJSONObject.Create;
-      It.Add('ref', FCycles[I].Items[J].Ref);
-      It.Add('impact', IMPACT_NAMES[FCycles[I].Items[J].Impact]);
-      It.Add('note', FCycles[I].Items[J].Note);
-      It.Add('checked_at', AIDateToISO(FCycles[I].Items[J].CheckedAt));
-      L.Add(It);
-    end;
-    O.Add('items', L);
+    O.Add('items', List(FCycles[I].Items, False));
+    if Length(FCycles[I].Proposals) > 0 then O.Add('proposals', List(FCycles[I].Proposals, True));
     Result.Add(O);
   end;
 end;
@@ -218,13 +324,57 @@ end;
 procedure TAIReviewLog.LoadJSON(A: TJSONArray);
 var
   L: array of TAIReviewCycle;
-  I, J, Active: Integer;
-  O, It: TJSONObject;
-  Arr: TJSONArray;
+  I, Active: Integer;
+  O: TJSONObject;
   S: string;
   St: TAIReviewState;
-  Im: TAIReviewImpact;
   Found: Boolean;
+
+  function ReadItems(const AId, AKey: string): TAIReviewItems;
+  var Arr, B: TJSONArray; J, K: Integer; It, C: TJSONObject; Im: TAIReviewImpact; De: TAIReviewDecision;
+  begin
+    Result := nil;
+    Arr := AIJSONArr(O, AKey);
+    if Arr = nil then Exit;
+    SetLength(Result, Arr.Count);
+    for J := 0 to Arr.Count - 1 do
+    begin
+      if not (Arr.Items[J] is TJSONObject) then
+        raise EAIJSONFormat.CreateFmt('%s: item %d invalido', [AId, J + 1]);
+      It := TJSONObject(Arr.Items[J]);
+      Result[J] := Default(TAIReviewItem);
+      Result[J].Ref := AIJSONStr(It, 'ref');
+      S := AIJSONStr(It, 'impact');
+      Found := False;
+      for Im := Low(Im) to High(Im) do
+        if S = IMPACT_NAMES[Im] then begin Result[J].Impact := Im; Found := True; end;
+      if not Found then
+        raise EAIJSONFormat.CreateFmt('%s: impacto desconhecido "%s"', [AId, S]);
+      S := AIJSONStr(It, 'decision');
+      Found := False;
+      for De := Low(De) to High(De) do
+        if S = DECISION_NAMES[De] then begin Result[J].Decision := De; Found := True; end;
+      if not Found then
+        raise EAIJSONFormat.CreateFmt('%s: decisao desconhecida "%s"', [AId, S]);
+      Result[J].Note := AIJSONStr(It, 'note');
+      Result[J].Answer := AIJSONStr(It, 'answer');
+      Result[J].By := AIJSONStr(It, 'by');
+      Result[J].CheckedAt := AIJSONDate(It, 'checked_at');
+      B := AIJSONArr(It, 'changes');
+      if B = nil then Continue;
+      SetLength(Result[J].Changes, B.Count);
+      for K := 0 to B.Count - 1 do
+      begin
+        if not (B.Items[K] is TJSONObject) then
+          raise EAIJSONFormat.CreateFmt('%s: mudanca %d invalida', [AId, K + 1]);
+        C := TJSONObject(B.Items[K]);
+        if AIJSONStr(C, 'field') = '' then
+          raise EAIJSONFormat.CreateFmt('%s: mudanca %d sem campo', [AId, K + 1]);
+        Result[J].Changes[K] := AIReviewChange(AIJSONStr(C, 'field'), AIJSONStr(C, 'name'), AIJSONStr(C, 'old'), AIJSONStr(C, 'new'), AIJSONStr(C, 'unit'));
+      end;
+    end;
+  end;
+
 begin
   L := nil;
   Active := 0;
@@ -256,24 +406,8 @@ begin
       L[I].Snapshot := AIJSONStr(O, 'snapshot');
       if (L[I].State = arsApproved) and (Trim(L[I].ApprovedBy) = '') then
         raise EAIJSONFormat.Create(L[I].Id + ': aprovada sem aprovador');
-      Arr := AIJSONArr(O, 'items');
-      if Arr = nil then Continue;
-      SetLength(L[I].Items, Arr.Count);
-      for J := 0 to Arr.Count - 1 do
-      begin
-        if not (Arr.Items[J] is TJSONObject) then
-          raise EAIJSONFormat.CreateFmt('%s: item %d invalido', [L[I].Id, J + 1]);
-        It := TJSONObject(Arr.Items[J]);
-        L[I].Items[J].Ref := AIJSONStr(It, 'ref');
-        S := AIJSONStr(It, 'impact');
-        Found := False;
-        for Im := Low(Im) to High(Im) do
-          if S = IMPACT_NAMES[Im] then begin L[I].Items[J].Impact := Im; Found := True; end;
-        if not Found then
-          raise EAIJSONFormat.CreateFmt('%s: impacto desconhecido "%s"', [L[I].Id, S]);
-        L[I].Items[J].Note := AIJSONStr(It, 'note');
-        L[I].Items[J].CheckedAt := AIJSONDate(It, 'checked_at');
-      end;
+      L[I].Items := ReadItems(L[I].Id, 'items');
+      L[I].Proposals := ReadItems(L[I].Id, 'proposals');
     end;
   end;
   SetLength(FCycles, Length(L));

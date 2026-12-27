@@ -38,7 +38,7 @@ Fornecer uma camada agnóstica de UI (sem dependência de formulários LCL) capa
 | [`aiconflictlog.pas`](aiconflictlog.pas) | `TAIConflictLog` | O que não combina num projeto: conta certa trava, suspeita da IA é só pergunta. Descartada com motivo não volta enquanto os textos forem os mesmos. |
 | [`aiquantity.pas`](aiquantity.pas) | `AIFindQuantities` | Medidas escritas em texto livre, em português: valor, unidade, limite (no máximo, pelo menos) e do que se fala. |
 | [`aisha256.pas`](aisha256.pas) | `AISha256File` | SHA-256 de texto, stream e arquivo, só com a FCL. Serve para saber se um arquivo mudou. |
-| [`aireviewcycle.pas`](aireviewcycle.pas) | `TAIReviewLog` | Ciclos de revisão em cascata: motivo, revisão anterior e nova, conferência de cada item com impacto e texto, aprovação e histórico. |
+| [`aireviewcycle.pas`](aireviewcycle.pas) | `TAIReviewLog` | Ciclos de revisão em cascata: motivo, revisão anterior e nova, conferência de cada item com impacto e texto, propostas de mudança campo a campo (antes e depois) com a decisão de cada uma, aprovação e histórico. |
 | [`aifeasibilitylog.pas`](aifeasibilitylog.pas) | `TAIFeasibilityLog` | Pareceres de viabilidade: conclusão, razões, limites, alternativas e aceite, válidos só para o escopo avaliado. |
 | [`aitextpack.pas`](aitextpack.pas) | `AIPackText`, `AITryUnpackText` | Texto compactado com impressão SHA-1 conferida, para guardar cópias dentro de um JSON. |
 | [`aichattranscript.pas`](aichattranscript.pas) | `TAIChatTranscript` | Conversa guardada entre pessoa e assistente, com o trecho final limitado por tamanho. |
@@ -62,7 +62,7 @@ Fornecer uma camada agnóstica de UI (sem dependência de formulários LCL) capa
 - [**`tests/test_aiapprovallog.lpr`**](../../tests/test_aiapprovallog.lpr): 49 verificações da aprovação por versão.
 - [**`tests/test_aitasksheet.lpr`**](../../tests/test_aitasksheet.lpr): 35 verificações da ficha de tarefa.
 - [**`tests/test_aiconflictlog.lpr`**](../../tests/test_aiconflictlog.lpr): 138 verificações das medidas em texto e das contradições.
-- [**`tests/test_aireviewcycle.lpr`**](../../tests/test_aireviewcycle.lpr): 19 verificações dos ciclos de revisão.
+- [**`tests/test_aireviewcycle.lpr`**](../../tests/test_aireviewcycle.lpr): 30 verificações dos ciclos de revisão.
 - [**`tests/test_aifeasibilitylog.lpr`**](../../tests/test_aifeasibilitylog.lpr): 15 verificações dos pareceres de viabilidade.
 - [**`tests/test_aitextpack.lpr`**](../../tests/test_aitextpack.lpr): 7 verificações do texto compactado.
 - [**`tests/test_aichattranscript.lpr`**](../../tests/test_aichattranscript.lpr): 8 verificações da conversa guardada.

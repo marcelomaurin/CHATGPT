@@ -5,6 +5,8 @@ Todas as alterações relevantes para a suíte de componentes Lazarus AI Suite s
 ## [Não lançado]
 
 ### Adicionado
+- **AI Project Core**: `TAIReviewLog` guarda propostas de mudança por item, campo a campo, com o antes e o depois, e a decisão de
+  cada uma (`Propose`, `Decide`, `Reopen`). Registro sem propostas continua gravado como antes. Teste `test_aireviewcycle`.
 - **AI Project Core**: `TAITaskSheet` (`aitasksheet.pas`), ficha detalhada de uma tarefa em 14 partes, com a conferência do que falta.
   Usado pelo MultiProject. Teste `test_aitasksheet`.
 - **AI Project Core**: `TAIApprovalLog` (`aiapprovallog.pas`), aprovação opcional de um documento por versão, com regras, pedidos,

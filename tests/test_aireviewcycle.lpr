@@ -32,6 +32,7 @@ var
   J: TJSONArray;
   Err, S1, S2: string;
   T0: TDateTime;
+  It, Got: TAIReviewItem;
 begin
   Passed := 0; Failed := 0;
   T0 := EncodeDate(2026, 12, 27) + EncodeTime(9, 30, 0, 0);
@@ -57,6 +58,28 @@ begin
     ExpectBad(B, '[{"id":"R-1","state":"active"},{"id":"R-2","state":"active"}]', 'duas ativas');
     ExpectBad(B, '[{"id":"R-1","state":"approved"}]', 'aprovada sem nome');
     ExpectBad(B, '[{"id":"R-1","state":"active","items":[{"ref":"T-1","impact":"?"}]}]', 'impacto desconhecido');
+    { propostas: nada vale antes da decisao }
+    It := Default(TAIReviewItem); It.Ref := 'T-2'; It.Impact := ariAdjust; It.Note := 'Prende no servo'; It.By := 'ia';
+    Check(not A.Propose(It), 'sem revisao nao propoe');
+    A.Start('D-0003', 'C', 'D', T0 + 3);
+    SetLength(It.Changes, 2);
+    It.Changes[0] := AIReviewChange('spec', 'Encaixe', '18,2', '20,2', 'mm'); It.Changes[1] := AIReviewChange('duration', '', '3h', '4h');
+    Check(A.Propose(It) and not A.Checked('T-2') and (Length(A[2].Items) = 0), 'proposta nao confere sozinha');
+    It.Changes[1].NewValue := '5h';
+    Check(A.FindProposal('t-2', Got) and (Got.Changes[1].NewValue = '4h'), 'a guardada nao muda por fora');
+    Check(A.Propose(It) and (Length(A[2].Proposals) = 1) and A.FindProposal('T-2', Got) and (Got.Changes[1].NewValue = '5h'), 'nova proposta no lugar da antiga');
+    Got.Decision := ardRefused;
+    Check(not A.Decide(Got, T0 + 3, Err), 'recusar pede motivo');
+    Got.Answer := 'O encaixe e outro';
+    Check(A.Decide(Got, T0 + 3, Err) and A.Checked('T-2') and not A.Propose(It), 'recusada fica conferida');
+    J := A.ToJSON; try S1 := J.AsJSON; B.LoadJSON(J); finally J.Free; end;
+    J := B.ToJSON; try S2 := J.AsJSON; finally J.Free; end;
+    Check((S1 = S2) and (B[2].Items[0].Decision = ardRefused) and (B[2].Items[0].Answer = 'O encaixe e outro') and
+      (B[2].Items[0].Changes[0].UnitName = 'mm') and (Length(B[2].Proposals) = 1), 'propostas e decisoes voltam do JSON');
+    Check(Pos('proposals', Copy(S1, 1, Pos('R-0003', S1))) = 0, 'ciclo sem proposta e gravado como antes');
+    Check((A.Reopen = 'T-2') and not A.Checked('T-2') and A.FindProposal('T-2', Got) and (A.Reopen = ''), 'reabrir a ultima');
+    ExpectBad(B, '[{"id":"R-1","state":"active","items":[{"ref":"T-1","impact":"none","decision":"?"}]}]', 'decisao desconhecida');
+    ExpectBad(B, '[{"id":"R-1","state":"active","proposals":[{"ref":"T-1","impact":"adjust","changes":[{"new":"1"}]}]}]', 'mudanca sem campo');
     B.LoadJSON(nil); Check(B.Count = 0, 'nil limpa');
   finally A.Free; B.Free; end;
   if Failed = 0 then Writeln(Format('PASS: %d checks (ciclos de revisao)', [Passed]))
