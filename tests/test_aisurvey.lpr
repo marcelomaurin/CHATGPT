@@ -44,14 +44,14 @@ begin
   A := S.AddRequirement('Alcança 200 mm', 'medir com régua: 200 mm', 'alcance', Now);
   Check((A = 'RQ-01') and (S.AddRequirement('alcança  200 MM', '', 'alcance', Now) = 'RQ-01') and (S.RequirementCount = 1), 'requisito repetido nao entra de novo');
   Check(S.SetItem('cor', assNotApplicable, '', 'peça interna', '', 1, Now, Err) and S.Complete, 'opcional sai com o motivo');
-  Check(S.Confirm(Now, Err) and S.Confirmed and (S.Version = 1) and (S.Requirements[0].State = arsConfirmed), 'confirmar');
+  Check(S.Confirm(Now, Err) and S.Confirmed and (S.Version = 1) and (S.Requirements[0].State = arqConfirmed), 'confirmar');
   O := S.ToJSON; R := S.RequirementsToJSON; A := O.AsJSON + R.AsJSON;
   T.LoadJSON(O, R); O.Free; R.Free;
   O := T.ToJSON; R := T.RequirementsToJSON;
   Check((O.AsJSON + R.AsJSON = A) and T.Confirmed, 'ida e volta igual'); O.Free; R.Free;
   Check(S.SetItem('alcance', assAnswered, '300 mm', '', 'agora 300 mm', 3, Now, Err) and not S.Confirmed, 'mudar reabre');
   S.ReplaceRequirements('alcance', '200 mm', '300 mm', Now);
-  Check((S.RequirementCount = 2) and (S.Requirements[0].State = arsReplaced) and (S.Requirements[0].ReplacedBy = 'RQ-02') and
+  Check((S.RequirementCount = 2) and (S.Requirements[0].State = arqReplaced) and (S.Requirements[0].ReplacedBy = 'RQ-02') and
     (S.Requirements[1].Text = 'Alcança 300 mm') and (S.Requirements[1].Check = 'medir com régua: 300 mm'), 'requisito trocado, ID novo');
   Check(S.RejectRequirement('RQ-02') and not S.RejectRequirement('RQ-02') and (S.AddRequirement('Outro', '', '', Now) = 'RQ-03'), 'recusado nao devolve o ID');
   Check(S.Confirm(Now, Err) and (S.Version = 2), 'confirma de novo');

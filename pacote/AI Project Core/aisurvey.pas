@@ -23,7 +23,7 @@ uses
 
 type
   TAISurveyState = (assOpen, assAsking, assAnswered, assEstimated, assNotApplicable);
-  TAIRequirementState = (arsProposed, arsConfirmed, arsRejected, arsReplaced);
+  TAIRequirementState = (arqProposed, arqConfirmed, arqRejected, arqReplaced);
 
   TAISurveyItem = record
     Id, Group: string;
@@ -267,7 +267,7 @@ begin
   Err := '';
   Result := Complete and (AWhen > 0);
   if not Result then begin Err := 'ainda há item sem resposta'; Exit; end;
-  for I := 0 to High(FReqs) do if FReqs[I].State = arsProposed then FReqs[I].State := arsConfirmed;
+  for I := 0 to High(FReqs) do if FReqs[I].State = arqProposed then FReqs[I].State := arqConfirmed;
   FConfirmedAt := AWhen; Inc(FVersion);
 end;
 
@@ -305,7 +305,7 @@ var I: Integer;
 begin
   I := IndexOfReq(AId);
   Result := (I >= 0) and InForce(I);
-  if Result then begin FReqs[I].State := arsRejected; Touch; end;
+  if Result then begin FReqs[I].State := arqRejected; Touch; end;
 end;
 
 procedure TAISurvey.ReplaceRequirements(const AItem, AOldValue, ANewValue: string; AWhen: TDateTime);
@@ -322,7 +322,7 @@ begin
         C := StringReplace(C, AOldValue, ANewValue, [rfReplaceAll, rfIgnoreCase]);
       end;
       if T = FReqs[I].Text then T := ANewValue;      { o valor antigo nao estava escrito: vale a resposta nova }
-      FReqs[I].State := arsReplaced;
+      FReqs[I].State := arqReplaced;
       Id := AddRequirement(T, C, AItem, AWhen);
       FReqs[I].ReplacedBy := Id;
     end;
@@ -330,7 +330,7 @@ end;
 
 function TAISurvey.InForce(I: Integer): Boolean;
 begin
-  Result := GetReq(I).State in [arsProposed, arsConfirmed];
+  Result := GetReq(I).State in [arqProposed, arqConfirmed];
 end;
 
 function TAISurvey.ToJSON: TJSONObject;
