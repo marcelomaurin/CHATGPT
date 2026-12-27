@@ -36,6 +36,7 @@ type
     State: TAIReviewState;
     StartedAt, ClosedAt: TDateTime;
     ApprovedBy: string;
+    Snapshot: string;       // copia do que valia antes, no formato de quem usa
     Items: array of TAIReviewItem;
   end;
 
@@ -46,7 +47,8 @@ type
     function GetCycle(I: Integer): TAIReviewCycle;
   public
     procedure Clear;
-    function Start(const AReason, AFromRevision, AToRevision: string; AWhen: TDateTime): string;
+    function Start(const AReason, AFromRevision, AToRevision: string; AWhen: TDateTime;
+      const ASnapshot: string = ''): string;
     { indice do ciclo ativo, ou -1 }
     function ActiveIndex: Integer;
     function Checked(const ARef: string): Boolean;
@@ -110,7 +112,8 @@ begin
   Result := -1;
 end;
 
-function TAIReviewLog.Start(const AReason, AFromRevision, AToRevision: string; AWhen: TDateTime): string;
+function TAIReviewLog.Start(const AReason, AFromRevision, AToRevision: string; AWhen: TDateTime;
+  const ASnapshot: string): string;
 var I: Integer; C: TAIReviewCycle;
 begin
   I := ActiveIndex;
@@ -125,6 +128,7 @@ begin
   C.FromRevision := AFromRevision;
   C.ToRevision := AToRevision;
   C.StartedAt := AWhen;
+  C.Snapshot := ASnapshot;
   SetLength(FCycles, Length(FCycles) + 1);
   FCycles[High(FCycles)] := C;
   Result := C.Id;
@@ -195,6 +199,7 @@ begin
     O.Add('started_at', AIDateToISO(FCycles[I].StartedAt));
     O.Add('closed_at', AIDateToISO(FCycles[I].ClosedAt));
     O.Add('approved_by', FCycles[I].ApprovedBy);
+    if FCycles[I].Snapshot <> '' then O.Add('snapshot', FCycles[I].Snapshot);
     L := TJSONArray.Create;
     for J := 0 to High(FCycles[I].Items) do
     begin
@@ -248,6 +253,7 @@ begin
       L[I].StartedAt := AIJSONDate(O, 'started_at');
       L[I].ClosedAt := AIJSONDate(O, 'closed_at');
       L[I].ApprovedBy := AIJSONStr(O, 'approved_by');
+      L[I].Snapshot := AIJSONStr(O, 'snapshot');
       if (L[I].State = arsApproved) and (Trim(L[I].ApprovedBy) = '') then
         raise EAIJSONFormat.Create(L[I].Id + ': aprovada sem aprovador');
       Arr := AIJSONArr(O, 'items');

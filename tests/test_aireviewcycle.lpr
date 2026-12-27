@@ -44,12 +44,12 @@ begin
     Check(not A.Check('T-1', ariNone, ' ', T0, Err), 'conferencia sem texto recusada');
     Check(A.Check('T-1', ariNone, 'Sem relacao', T0, Err) and A.Checked('t-1') and not A.Checked('T-2'), 'confere T-1');
     Check(not A.Check('T-1', ariInvalid, 'de novo', T0, Err), 'nao confere duas vezes');
-    Check(A.Start('D-0002', 'B', 'C', T0 + 1) = 'R-0002', 'abre R-0002');
+    Check(A.Start('D-0002', 'B', 'C', T0 + 1, 'copia') = 'R-0002', 'abre R-0002');
     Check((A[0].State = arsReplaced) and (Length(A[0].Items) = 1) and not A.Checked('T-1'), 'a primeira fica guardada e recomeca');
     Check(A.Check('T-1', ariInvalid, 'Muda a espessura', T0 + 1, Err), 'confere de novo na nova');
     J := A.ToJSON; try S1 := J.AsJSON; B.LoadJSON(J); finally J.Free; end;
     J := B.ToJSON; try S2 := J.AsJSON; finally J.Free; end;
-    Check((S1 = S2) and (B.ActiveIndex = 1) and (B[1].Items[0].Impact = ariInvalid), 'ida e volta em JSON');
+    Check((S1 = S2) and (B.ActiveIndex = 1) and (B[1].Items[0].Impact = ariInvalid) and (B[1].Snapshot = 'copia') and (B[0].Snapshot = ''), 'ida e volta em JSON');
     Check(not A.Approve('', T0 + 2, Err) and (A.ActiveIndex = 1), 'aprovar exige nome');
     Check(A.Approve('Marcelo', T0 + 2, Err) and (A.ActiveIndex = -1) and (A[1].State = arsApproved), 'aprovada');
     Check(not A.Approve('Marcelo', T0 + 2, Err), 'nada para aprovar');

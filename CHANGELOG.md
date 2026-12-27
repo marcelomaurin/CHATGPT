@@ -11,6 +11,8 @@ Todas as alterações relevantes para a suíte de componentes Lazarus AI Suite s
   aprovação e histórico, e `AINextRevision`. Teste `test_aireviewcycle`.
 - **AI Project Core**: `TAIFeasibilityLog` (`aifeasibilitylog.pas`), pareceres de viabilidade ligados ao escopo
   avaliado, com alternativas e aceite. Teste `test_aifeasibilitylog`.
+- **AI Project Core**: `aitextpack.pas`, texto compactado com SHA-1; `TAIReviewLog` guarda a cópia da versão
+  anterior. Teste `test_aitextpack`.
 - **Robótica (AI Industrial)**: núcleo sem interface para braços e outros robôs, base do MultiArm.
   `TAIRobotModel` (juntas rotativas/prismáticas, limites, TCP, garra, comunicação, capacidades,
   cinemática direta, perfil JSON `CHATGPT.RobotProfile` v1 e importação do formato do
