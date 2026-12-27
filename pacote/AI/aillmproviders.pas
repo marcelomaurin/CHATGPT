@@ -30,6 +30,13 @@ type
     llmGLM
   );
 
+  { Como o provedor e usado, para a tela separar o que cobra por uso do que nao. }
+  TAIProviderAccess = (
+    paKey,      { chave de API: cobra por uso }
+    paAccount,  { conta que a pessoa ja tem: gasta o limite do plano }
+    paLocal     { modelo na maquina ou na rede da pessoa }
+  );
+
   TAILLMProviderConfig = record
     Endpoint: string;
     Token: string;
@@ -193,6 +200,7 @@ type
 
 procedure InitAILLMProviderConfig(out AConfig: TAILLMProviderConfig);
 function AILLMProviderKindName(AKind: TAILLMProviderKind): string;
+function AILLMProviderAccess(AKind: TAILLMProviderKind): TAIProviderAccess;
 
 implementation
 
@@ -247,6 +255,16 @@ begin
     llmCodex: Result := 'ChatGPT (conta)';
     llmKimi: Result := 'Kimi';
     llmGLM: Result := 'GLM';
+  end;
+end;
+
+function AILLMProviderAccess(AKind: TAILLMProviderKind): TAIProviderAccess;
+begin
+  case AKind of
+    llmAntigravity, llmCodex: Result := paAccount;
+    llmOllama, llmLlamaCpp, llmNeuralAPI: Result := paLocal;
+  else
+    Result := paKey;
   end;
 end;
 

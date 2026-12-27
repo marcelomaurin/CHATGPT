@@ -165,6 +165,9 @@ begin
   Check(GetAIProviderAccess(AIP_OPENAI) = paKey, 'acesso: OpenAI por chave');
   Check(GetAIProviderAccess(AIP_CLAUDE) = paKey, 'acesso: Claude por chave');
   Check(GetAIProviderAccess(AIP_LOCAL) = paLocal, 'acesso: local');
+  for P := Low(TAIProvider) to High(TAIProvider) do
+    Check(GetAIProviderAccess(P) = AILLMProviderAccess(TAILLMProviderFactory.KindFromName(GetAIProviderCatalogName(P))),
+      'as duas camadas concordam: ' + GetAIProviderName(P));
   Check(Ord(AIP_ANTIGRAVITY) = 15, 'numeros antigos nao mudam');
   Check(TryGetAIProviderFromName('ChatGPT (conta)', P) and (P = AIP_CODEX), 'nome');
   Chat := TCHATGPT.Create(nil);

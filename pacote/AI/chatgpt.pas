@@ -103,12 +103,7 @@ type
     AIP_GLM         // 18 - Z.ai (Zhipu)
   );
 
-  { Como o provedor e usado, para a tela separar o que cobra por uso do que nao. }
-  TAIProviderAccess = (
-    paKey,      { chave de API: cobra por uso }
-    paAccount,  { conta que a pessoa ja tem: gasta o limite do plano }
-    paLocal     { modelo na maquina ou na rede da pessoa }
-  );
+  TAIProviderAccess = aillmproviders.TAIProviderAccess;
 
   TAILLMRequestState = (
     lrsIdle,
@@ -253,6 +248,13 @@ function GetAIProviderName(AProvider: TAIProvider): string;
 function GetAIProviderCatalogName(AProvider: TAIProvider): string;
 function TryGetAIProviderFromName(const AName: string; out AProvider: TAIProvider): Boolean;
 function GetAIProviderAccess(AProvider: TAIProvider): TAIProviderAccess;
+
+const
+  { os mesmos nomes, para quem so usa esta unidade }
+  paKey = aillmproviders.paKey;
+  paAccount = aillmproviders.paAccount;
+  paLocal = aillmproviders.paLocal;
+
 function GetAIProviderFromIndex(AIndex: Integer): TAIProvider;
 function GetDefaultEndpointForProvider(AProvider: TAIProvider): string;
 procedure GetAIProviderList(AOutList: TStrings);

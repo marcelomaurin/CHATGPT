@@ -51,7 +51,7 @@ em formulários.
 
 ## Conta, chave ou local
 
-`GetAIProviderAccess` diz como cada provedor é usado. Mostre isso na tela de escolha:
+`GetAIProviderAccess` (ou `AILLMProviderAccess`, para quem usa só os provedores) diz como cada provedor é usado. Mostre isso na tela de escolha:
 
 | Acesso | Provedores | Custo |
 |---|---|---|
