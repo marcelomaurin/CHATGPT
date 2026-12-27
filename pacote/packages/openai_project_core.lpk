@@ -15,7 +15,7 @@
     </CompilerOptions>
     <Description Value="Lazarus AI Suite: lightweight serializable project, task, revision and action core; durations, task dependency graph, work calendar, CPM scheduler, resource load and leveling, task types (work = duration x units), costs with accrual, undo history and JSON document utilities."/>
     <License Value="OPEN SOURCE GPL3"/>
-    <Files Count="12">
+    <Files Count="13">
       <Item1>
         <Filename Value="..\AI Project Core\aiproject_core.pas"/>
         <UnitName Value="aiproject_core"/>
@@ -64,6 +64,10 @@
         <Filename Value="..\AI Project Core\aireviewcycle.pas"/>
         <UnitName Value="aireviewcycle"/>
       </Item12>
+      <Item13>
+        <Filename Value="..\AI Project Core\aifeasibilitylog.pas"/>
+        <UnitName Value="aifeasibilitylog"/>
+      </Item13>
     </Files>
     <RequiredPkgs Count="1">
       <Item1>

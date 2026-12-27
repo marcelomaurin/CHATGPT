@@ -9,7 +9,7 @@ interface
 
 uses
   aiproject_core, aiprojectduration, aiundohistory, aijsonutils, aitaskgraph, aiworkcalendar, aicpmscheduler, airesourceload,
-  aitasktype, aicostmodel, aidecisionlog, aireviewcycle;
+  aitasktype, aicostmodel, aidecisionlog, aireviewcycle, aifeasibilitylog;
 
 implementation
 

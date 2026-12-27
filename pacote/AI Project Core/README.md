@@ -31,6 +31,7 @@ Fornecer uma camada agnóstica de UI (sem dependência de formulários LCL) capa
 | [`aiundohistory.pas`](aiundohistory.pas) | [`TAIUndoHistory`](aiundohistory.pas) | Pilha transacional de desfazer/refazer para edições de projetos e tarefas. |
 | [`aidecisionlog.pas`](aidecisionlog.pas) | `TAIDecisionLog` | Registro de dúvidas e decisões: pergunta, origem, resposta, evidência, aprovador e datas; resolver não apaga o item. |
 | [`aireviewcycle.pas`](aireviewcycle.pas) | `TAIReviewLog` | Ciclos de revisão em cascata: motivo, revisão anterior e nova, conferência de cada item com impacto e texto, aprovação e histórico. |
+| [`aifeasibilitylog.pas`](aifeasibilitylog.pas) | `TAIFeasibilityLog` | Pareceres de viabilidade: conclusão, razões, limites, alternativas e aceite, válidos só para o escopo avaliado. |
 | [`aijsonutils.pas`](aijsonutils.pas) | [`TAIJsonUtils`](aijsonutils.pas) | Helpers para serialização de documentos de projetos, cronogramas e grafos em JSON. |
 | [`aiproject_core.pas`](aiproject_core.pas) | `openai_project_core` | Unit de registro do pacote. |
 
@@ -45,4 +46,5 @@ Fornecer uma camada agnóstica de UI (sem dependência de formulários LCL) capa
 - [**`tests/test_aitasktype.lpr`**](../../tests/test_aitasktype.lpr): 21 verificações dos três tipos de tarefa e do empenho.
 - [**`tests/test_aidecisionlog.lpr`**](../../tests/test_aidecisionlog.lpr): 20 verificações do registro de dúvidas e decisões.
 - [**`tests/test_aireviewcycle.lpr`**](../../tests/test_aireviewcycle.lpr): 19 verificações dos ciclos de revisão.
+- [**`tests/test_aifeasibilitylog.lpr`**](../../tests/test_aifeasibilitylog.lpr): 15 verificações dos pareceres de viabilidade.
 - [**`tests/test_aicostmodel.lpr`**](../../tests/test_aicostmodel.lpr): 22 verificações de custo, acumulação e valores em R$.
