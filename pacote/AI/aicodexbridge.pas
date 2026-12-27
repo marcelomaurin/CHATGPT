@@ -168,6 +168,21 @@ begin
       on E: Exception do
         AError := E.Message;
     end;
+    {$IFDEF UNIX}
+    { sem programa de terminal instalado: o proprio Codex abre o navegador }
+    if not Result then
+    begin
+      LProc.Options := [];
+      try
+        LProc.Execute;
+        Result := True;
+        AError := '';
+      except
+        on E: Exception do
+          AError := E.Message;
+      end;
+    end;
+    {$ENDIF}
   finally
     LProc.Free;
   end;

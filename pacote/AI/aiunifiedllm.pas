@@ -15,6 +15,8 @@ type
     FEndpoint: string;
     FToken: string;
     FModel: string;
+    FWorkingDir: string;
+    FAgentMode: string;
     FSystemPrompt: string;
     FTimeout: Integer;
     FMaxTokens: Integer;
@@ -47,6 +49,9 @@ type
     property Endpoint: string read FEndpoint write FEndpoint;
     property Token: string read FToken write FToken stored False;
     property Model: string read FModel write FModel;
+    { so os provedores de conta: pasta que o programa oficial usa e, no Antigravity, o modo }
+    property WorkingDir: string read FWorkingDir write FWorkingDir;
+    property AgentMode: string read FAgentMode write FAgentMode;
     property SystemPrompt: string read FSystemPrompt write FSystemPrompt;
     property Timeout: Integer read FTimeout write FTimeout default 120000;
     property MaxTokens: Integer read FMaxTokens write FMaxTokens default 1000;
@@ -145,6 +150,8 @@ begin
     Cfg.MaxTokens := FMaxTokens;
     Cfg.Temperature := FTemperature;
     Cfg.Stream := FStream;
+    Cfg.WorkingDir := FWorkingDir;
+    Cfg.AgentMode := FAgentMode;
 
     Result := FProvider.Send(Cfg, FOnStreamData, Answer);
     if Result then
