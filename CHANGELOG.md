@@ -12,7 +12,7 @@ Todas as alterações relevantes para a suíte de componentes Lazarus AI Suite s
 - **AI Project Core**: `TAIDocLog` (`aidocversions.pas`), documento em capítulos com versões, impressão digital SHA-256
   do conteúdo, confirmação e comparação do que entrou e saiu. Teste `test_aidocversions`.
 - **AI Project**: `TAIDocView` (`aidocview.pas`), leitura desse documento numa folha, com índice, tabelas, imagens, ações
-  por trecho e comparação. Criada por código. Teste `test_aidocview`. Windows ainda não ensaiado.
+  por trecho e comparação. O aviso de um capítulo pode ter duas saídas (`OnNote`, `OnNote2`). Criada por código. Teste `test_aidocview`. Windows ainda não ensaiado.
 - **AI Output**: `TAIDOCXWriter` ganha título, imagem PNG e JPEG, sumário com links, rodapé com número de página, legenda,
   quebra de página, largura das colunas e `SaveToStream`; o título da tabela agora sai em XML que o Word aceita e as tabelas
   têm borda. As chamadas antigas continuam. Teste `test_aidocxwriter`.

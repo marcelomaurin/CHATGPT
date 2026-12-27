@@ -16,6 +16,7 @@ type
     procedure OnTalk(Sender: TObject; I: Integer);
     procedure OnOrigin(Sender: TObject; I: Integer);
     procedure OnNote(Sender: TObject; const AChapter: string);
+    procedure OnNote2(Sender: TObject; const AChapter: string);
     procedure OnPicture(Sender: TObject; const B: TAIDocBlock; out APicture: TGraphic);
   end;
   TView = class(TAIDocView);
@@ -32,6 +33,7 @@ end;
 procedure TSink.OnTalk(Sender: TObject; I: Integer); begin Talk := V.PieceText(I); end;
 procedure TSink.OnOrigin(Sender: TObject; I: Integer); begin Origin := V.PieceRef(I); end;
 procedure TSink.OnNote(Sender: TObject; const AChapter: string); begin Note := AChapter; end;
+procedure TSink.OnNote2(Sender: TObject; const AChapter: string); begin Note := '2 ' + AChapter; end;
 procedure TSink.OnPicture(Sender: TObject; const B: TAIDocBlock; out APicture: TGraphic); begin APicture := Pic; end;
 
 procedure Pump;
@@ -115,6 +117,12 @@ begin
   V.SetNote('what', 'Não consegui escrever este capítulo.', 'Tentar de novo'); Pump;
   I := Find('Não consegui'); Check((I > 0) and (V.NoteText('what') <> ''), 'aviso aparece');
   R := V.PieceRect(I); Click(R.Left + 30, R.Bottom - 22); Check(K.Note = 'what', 'botao do aviso: ' + K.Note);
+  V.OnNote2 := @K.OnNote2;
+  V.SetNote('what', 'Falta um número.', 'Usar a sugestão', 'Responder'); Pump;
+  I := Find('Falta um'); R := V.PieceRect(I); K.Note := '';
+  Click(R.Left + 30, R.Bottom - 22); Check(K.Note = 'what', 'primeira saida');
+  Click(R.Left + 230, R.Bottom - 22); Check(K.Note = '2 what', 'segunda saida: ' + K.Note);
+  V.SetNote('what', 'Não consegui escrever este capítulo.', 'Tentar de novo'); Pump;
   Shot('aviso');
   V.SetDoc(Doc('200 mm', 0), 'B', ''); Check(V.NoteText('what') <> '', 'o aviso continua ao trocar o documento');
   V.ClearNotes; Check(Find('Não consegui') < 0, 'e sai');
