@@ -20,6 +20,12 @@ uses
 type
   TAIDecisionState = (adsOpen, adsResolved);
 
+  { uma saida possivel e o que ela muda }
+  TAIDecisionOption = record
+    Answer, Effect: string;
+  end;
+  TAIDecisionOptions = array of TAIDecisionOption;
+
   TAIDecision = record
     Id: string;
     Question: string;
@@ -31,6 +37,7 @@ type
     ApprovedBy: string;
     CreatedAt: TDateTime;
     ResolvedAt: TDateTime;
+    Options: TAIDecisionOptions;   // opcional; so vale enquanto aberta, mas fica no registro
   end;
 
   TAIDecisionLog = class
@@ -45,6 +52,8 @@ type
     function Add(const AQuestion, AOrigin, ARef: string; AWhen: TDateTime; out Err: string): string;
     function Resolve(const AId, AAnswer, AEvidence, AApprovedBy: string; AWhen: TDateTime;
       out Err: string): Boolean;
+    { saidas oferecidas; so em duvida aberta. As vazias sao ignoradas }
+    function SetOptions(const AId: string; const AOptions: TAIDecisionOptions): Boolean;
     function IndexOf(const AId: string): Integer;
     function OpenCount: Integer;
     { IDs abertos separados por virgula }
@@ -140,6 +149,22 @@ begin
   end;
 end;
 
+function TAIDecisionLog.SetOptions(const AId: string; const AOptions: TAIDecisionOptions): Boolean;
+var I, K: Integer; L: TAIDecisionOptions;
+begin
+  I := IndexOf(AId);
+  Result := (I >= 0) and (FItems[I].State = adsOpen);
+  if not Result then Exit;
+  L := nil;
+  for K := 0 to High(AOptions) do
+    if Trim(AOptions[K].Answer) <> '' then
+    begin
+      SetLength(L, Length(L) + 1);
+      L[High(L)].Answer := Trim(AOptions[K].Answer); L[High(L)].Effect := Trim(AOptions[K].Effect);
+    end;
+  FItems[I].Options := L;
+end;
+
 function TAIDecisionLog.IndexOf(const AId: string): Integer;
 var I: Integer;
 begin
@@ -169,7 +194,7 @@ begin
 end;
 
 function TAIDecisionLog.ToJSON: TJSONArray;
-var I: Integer; O: TJSONObject;
+var I, K: Integer; O, X: TJSONObject; L: TJSONArray;
 begin
   Result := TJSONArray.Create;
   for I := 0 to High(FItems) do
@@ -185,6 +210,15 @@ begin
     O.Add('approved_by', FItems[I].ApprovedBy);
     O.Add('created_at', AIDateToISO(FItems[I].CreatedAt));
     O.Add('resolved_at', AIDateToISO(FItems[I].ResolvedAt));
+    if Length(FItems[I].Options) > 0 then
+    begin
+      L := TJSONArray.Create; O.Add('options', L);
+      for K := 0 to High(FItems[I].Options) do
+      begin
+        X := TJSONObject.Create; L.Add(X);
+        X.Add('answer', FItems[I].Options[K].Answer); X.Add('effect', FItems[I].Options[K].Effect);
+      end;
+    end;
     Result.Add(O);
   end;
 end;
@@ -194,6 +228,7 @@ var
   L: array of TAIDecision;
   I, J: Integer;
   O: TJSONObject;
+  P: TJSONArray;
   S: string;
 begin
   L := nil;
@@ -226,6 +261,16 @@ begin
         raise EAIJSONFormat.Create(L[I].Id + ': resolvida sem resposta ou aprovador');
       L[I].CreatedAt := AIJSONDate(O, 'created_at');
       L[I].ResolvedAt := AIJSONDate(O, 'resolved_at');
+      P := AIJSONArr(O, 'options');
+      if P <> nil then
+        for J := 0 to P.Count - 1 do
+        begin
+          if not (P.Items[J] is TJSONObject) or (AIJSONStr(TJSONObject(P.Items[J]), 'answer') = '') then
+            raise EAIJSONFormat.Create(L[I].Id + ': saida invalida');
+          SetLength(L[I].Options, J + 1);
+          L[I].Options[J].Answer := AIJSONStr(TJSONObject(P.Items[J]), 'answer');
+          L[I].Options[J].Effect := AIJSONStr(TJSONObject(P.Items[J]), 'effect');
+        end;
     end;
   end;
   SetLength(FItems, Length(L));

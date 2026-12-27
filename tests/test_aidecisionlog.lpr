@@ -32,6 +32,7 @@ var
   J: TJSONArray;
   Err, S1, S2: string;
   T0, T1: TDateTime;
+  Opt: TAIDecisionOptions;
 begin
   Passed := 0; Failed := 0;
   T0 := EncodeDate(2026, 12, 27) + EncodeTime(9, 30, 0, 0); T1 := T0 + 1;
@@ -60,7 +61,14 @@ begin
     ExpectBad(B, '[{"question":"x"}]', 'sem ID recusado');
     ExpectBad(B, '[{"id":"D-1","state":"resolved","answer":"x"}]', 'resolvida sem aprovador recusada');
     ExpectBad(B, '[3]', 'item que nao e objeto recusado');
-    A.Assign(B); Check(A.Count = 3, 'Assign copia');
+    ExpectBad(B, '[{"id":"D-1","options":[{"effect":"x"}]}]', 'saida sem resposta recusada');
+    Check(Pos('options', S1) = 0, 'sem saidas, o arquivo e o de sempre');
+    Opt := nil; SetLength(Opt, 2); Opt[0].Answer := 'Alargar'; Opt[0].Effect := 'refaz 1 peça'; Opt[1].Answer := ' ';
+    Check(B.SetOptions('D-0002', Opt) and (Length(B[1].Options) = 1) and not B.SetOptions('D-0001', Opt), 'saidas so em duvida aberta');
+    J := B.ToJSON; try S1 := J.AsJSON; B.LoadJSON(J); finally J.Free; end;
+    J := B.ToJSON; try S2 := J.AsJSON; finally J.Free; end;
+    Check((S1 = S2) and (B[1].Options[0].Effect = 'refaz 1 peça'), 'saidas voltam do arquivo');
+    A.Assign(B); Check((Length(A[1].Options) = 1) and (A.Count = 3), 'Assign copia');
     B.LoadJSON(nil); Check((B.Count = 0) and (A.Count = 3), 'nil limpa so o destino');
   finally A.Free; B.Free; end;
   if Failed = 0 then Writeln(Format('PASS: %d checks (registro de decisoes)', [Passed]))
