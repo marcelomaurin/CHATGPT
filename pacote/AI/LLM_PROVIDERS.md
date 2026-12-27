@@ -45,6 +45,45 @@ em formulários.
 | Gemini | `TAILLMGeminiProvider` | não neste transporte | sim |
 | Claude | `TAILLMClaudeProvider` | não neste transporte | sim |
 | Google Antigravity | `TAILLMAntigravityProvider` | não | não |
+| ChatGPT (conta) | `TAILLMCodexProvider` | não | não |
+| Kimi | `TAILLMKimiProvider` | SSE | não (fixa) |
+| GLM, Qwen, Groq, Mistral, xAI | `TAILLMHostedCompatibleProvider` | SSE | sim |
+
+## Conta, chave ou local
+
+`GetAIProviderAccess` diz como cada provedor é usado. Mostre isso na tela de escolha:
+
+| Acesso | Provedores | Custo |
+|---|---|---|
+| `paAccount` | ChatGPT (conta), Google Antigravity | gasta o limite do plano que a pessoa já paga |
+| `paKey` | OpenAI, Gemini, Claude, DeepSeek, Qwen, Kimi, GLM e outros | cobra por uso |
+| `paLocal` | Ollama, llama.cpp, neural-api | nenhum |
+
+**Regras das empresas, lidas em 27/12/2026. Confira antes de distribuir um programa:**
+
+- **OpenAI:** o uso do plano é voltado a programas de código aberto ou que rodam na máquina da pessoa. Programa pago ou
+  hospedado precisa pedir autorização.
+- **Google:** desde 18/06/2026 a conta comum não funciona mais no Gemini CLI; o caminho é o Antigravity. Os termos dele
+  restringem o acesso por programa de terceiros, e não há resposta oficial sobre chamar o `agy` a partir de outro
+  programa. O risco de bloqueio é da conta da pessoa: avise na tela.
+- **Anthropic:** não permite oferecer o login do Claude em produto de terceiros sem aprovação. Por isso o Claude fica só
+  por chave.
+- **DeepSeek, Qwen, Kimi e GLM** são empresas da China. Não envie dado pessoal, de saúde ou de prefeitura sem autorização
+  de quem responde por ele.
+
+## ChatGPT pela conta
+
+```pascal
+Chat.Provider := AIP_CODEX;          // sem Token
+case CodexLoginState of
+  cxlNotInstalled: { orientar a instalar o Codex da OpenAI };
+  cxlNotLoggedIn:  StartCodexLogin(Erro);   // depois de um clique da pessoa
+  cxlAPIKey:       { conectado por chave: cobra por uso, o pedido é recusado };
+  cxlAccount:      Chat.SendQuestion('Oi');
+end;
+```
+
+O pedido roda só de leitura, numa pasta vazia, e não guarda a sessão. `CustomModel` vazio usa o modelo da conta.
 
 `Temperature` é limitada por `TCHATGPT` à faixa 0..2, usa 0,7 como padrão e é
 incluída nos payloads compatíveis. `CustomModel`, quando preenchido, prevalece

@@ -71,6 +71,8 @@ begin
     end;
     Check(TryGetAIProviderFromName('Ollama', Parsed) and (Parsed = AIP_LOCAL), 'Ollama alias');
     Check(TryGetAIProviderFromName('Anthropic', Parsed) and (Parsed = AIP_CLAUDE), 'Anthropic alias');
+    Check(TryGetAIProviderFromName('Moonshot', Parsed) and (Parsed = AIP_KIMI), 'Moonshot alias');
+    Check(TryGetAIProviderFromName('Z.ai', Parsed) and (Parsed = AIP_GLM), 'Z.ai alias');
     Check(TryGetAIProviderFromName('DashScope', Parsed) and (Parsed = AIP_QWEN), 'DashScope alias');
     Registry.SaveToFile(FileName);
     Registry.LoadFromFile(FileName);
@@ -148,6 +150,19 @@ begin
   Config.Endpoint := '';
   Check(not Backend.Send(Config, nil, Answer), 'Qwen placeholder fails before network');
   Check(Pos('workspace', Backend.GetLastError) > 0, 'workspace configuration error');
+  Backend := TAILLMProviderFactory.CreateProvider(llmKimi);
+  Config.Model := 'kimi-k3.1-pro';
+  Check(Backend.BuildEndpoint(Config) = 'https://api.moonshot.ai/v1/chat/completions', 'Kimi endpoint');
+  Data := GetJSON(Backend.BuildRequest(Config));
+  try
+    Check(Data.FindPath('temperature') = nil, 'Kimi: fixed temperature is not sent');
+    Check(Data.FindPath('max_completion_tokens') <> nil, 'Kimi token field');
+  finally Data.Free; end;
+  Backend := TAILLMProviderFactory.CreateProvider(llmGLM);
+  Check(Backend.BuildEndpoint(Config) = 'https://api.z.ai/api/paas/v4/chat/completions', 'GLM endpoint');
+  Config.Endpoint := 'https://api.z.ai/api/paas/v4/';
+  Check(Backend.BuildEndpoint(Config) = 'https://api.z.ai/api/paas/v4/chat/completions', 'GLM base URL');
+  Config.Endpoint := '';
   Backend := TAILLMProviderFactory.CreateProvider(llmRunPod);
   Check(not Backend.Send(Config, nil, Answer), 'RunPod placeholder fails before network');
   Check(TAILLMProviderFactory.KindFromName('RunPod') = llmRunPod, 'RunPod factory route');

@@ -25,7 +25,9 @@ type
     llmXAI,
     llmQwen,
     llmAntigravity,
-    llmCodex
+    llmCodex,
+    llmKimi,
+    llmGLM
   );
 
   TAILLMProviderConfig = record
@@ -116,6 +118,13 @@ type
   TAILLMHostedCompatibleProvider = class(TAILLMOpenAICompatibleProvider)
   public
     constructor CreateHosted(const AID, AName, AEndpoint: string);
+  end;
+
+  { Moonshot AI. Temperatura fixa: mandar outra da erro, entao nao vai. }
+  TAILLMKimiProvider = class(TAILLMOpenAICompatibleProvider)
+  public
+    constructor Create; override;
+    function SupportsTemperature: Boolean; override;
   end;
 
   TAILLMOpenAIProvider = class(TAILLMOpenAICompatibleProvider)
@@ -236,6 +245,8 @@ begin
     llmQwen: Result := 'Qwen';
     llmAntigravity: Result := 'Google Antigravity';
     llmCodex: Result := 'ChatGPT (conta)';
+    llmKimi: Result := 'Kimi';
+    llmGLM: Result := 'GLM';
   end;
 end;
 
@@ -417,13 +428,17 @@ begin
   Result := Trim(AEndpoint);
   if Result = '' then
     Result := FDefaultEndpoint;
-  if (Pos('/v1/chat/completions', LowerCase(Result)) > 0) or
+  // qualquer versao no caminho: a do GLM e /v4
+  if (Pos('/chat/completions', LowerCase(Result)) > 0) or
      (Pos('/v1/messages', LowerCase(Result)) > 0) or
      (Pos(':generatecontent', LowerCase(Result)) > 0) then
     Exit;
   while (Result <> '') and (Result[Length(Result)] = '/') do
     Delete(Result, Length(Result), 1);
-  if (Copy(Result, Length(Result) - 2, 3) = '/v1') and
+  if (Copy(Result, Length(Result) - 2, 3) = '/v4') and
+     (Copy(ARoute, 1, 4) = '/v1/') then
+    Result := Result + Copy(ARoute, 4, MaxInt)
+  else if (Copy(Result, Length(Result) - 2, 3) = '/v1') and
      (Copy(ARoute, 1, 4) = '/v1/') then
     Result := Result + Copy(ARoute, 4, MaxInt)
   else
@@ -453,7 +468,7 @@ begin
   try
     LRoot.Add('model', AConfig.Model);
     if AConfig.MaxTokens > 0 then
-      if LReasoningOpenAI then
+      if LReasoningOpenAI or (GetProviderID = 'kimi') then
         LRoot.Add('max_completion_tokens', AConfig.MaxTokens)
       else
         LRoot.Add('max_tokens', AConfig.MaxTokens);
@@ -664,6 +679,17 @@ constructor TAILLMHostedCompatibleProvider.CreateHosted(
 begin
   inherited Create;
   SetProviderIdentity(AID, AName, AEndpoint);
+end;
+
+constructor TAILLMKimiProvider.Create;
+begin
+  inherited Create;
+  SetProviderIdentity('kimi', 'Kimi', 'https://api.moonshot.ai/v1/chat/completions');
+end;
+
+function TAILLMKimiProvider.SupportsTemperature: Boolean;
+begin
+  Result := False;
 end;
 
 constructor TAILLMOpenAIProvider.Create;
@@ -943,6 +969,9 @@ begin
       'https://WORKSPACE_ID.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1/chat/completions');
     llmAntigravity: Result := TAILLMAntigravityProvider.Create;
     llmCodex: Result := TAILLMCodexProvider.Create;
+    llmKimi: Result := TAILLMKimiProvider.Create;
+    llmGLM: Result := TAILLMHostedCompatibleProvider.CreateHosted('glm', 'GLM',
+      'https://api.z.ai/api/paas/v4/chat/completions');
   else
     Result := TAILLMOpenAIProvider.Create;
   end;
@@ -978,6 +1007,8 @@ begin
   else if (LName = 'xai') or (LName = 'grok') then Result := llmXAI
   else if (LName = 'qwen') or (LName = 'alibaba') or (LName = 'dashscope') then Result := llmQwen
   else if (LName = 'antigravity') or (LName = 'google antigravity') then Result := llmAntigravity
+  else if (LName = 'kimi') or (LName = 'moonshot') then Result := llmKimi
+  else if (LName = 'glm') or (LName = 'z.ai') or (LName = 'zhipu') then Result := llmGLM
   else if (LName = 'codex') or (LName = 'chatgpt (conta)') then Result := llmCodex
   else
     Result := llmOpenAI;

@@ -5,6 +5,8 @@ Todas as alterações relevantes para a suíte de componentes Lazarus AI Suite s
 ## [Não lançado]
 
 ### Adicionado
+- **AI**: provedores **Kimi** (`AIP_KIMI`, Moonshot AI) e **GLM** (`AIP_GLM`, Z.ai), por chave de API, com os modelos das
+  páginas oficiais em 27/12/2026. DeepSeek e Qwen já existiam. Montagem do pedido testada; chamada real não ensaiada.
 - **AI**: provedor `AIP_CODEX`, **ChatGPT pela conta** (`aicodexbridge.pas`): usa o plano do ChatGPT da pessoa, pelo
   programa oficial Codex, sem chave paga por uso. Recusa o pedido se o Codex estiver com chave de API, não repassa
   `OPENAI_API_KEY` nem `CODEX_API_KEY`, e roda só de leitura numa pasta vazia. `CodexLoginState` diz se há conta

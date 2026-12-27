@@ -59,7 +59,7 @@ end;
 
 function AILLMModelCount: Integer;
 begin
-  Result := 119;
+  Result := 125;
 end;
 
 function GetAILLMModelInfo(AIndex: Integer;
@@ -76,6 +76,8 @@ const
   QwenEndpoint = 'https://WORKSPACE_ID.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1/chat/completions';
   RunPodEndpoint = 'https://api.runpod.ai/v2/ENDPOINT_ID/openai/v1/chat/completions';
   OllamaEndpoint = 'http://localhost:11434/v1/chat/completions';
+  KimiEndpoint = 'https://api.moonshot.ai/v1/chat/completions';
+  GLMEndpoint = 'https://api.z.ai/api/paas/v4/chat/completions';
   AntigravityEndpoint = ''; // CLI local agy, nao HTTP
 begin
   Result := True;
@@ -219,6 +221,13 @@ begin
     117: SetInfo(AInfo, 'Antigravity', 'claude-sonnet-5-5-high', 'Claude Sonnet 5.5 (High) - Antigravity', AntigravityEndpoint, 8192, 0.7, False, True, True, False, False);
     // Conta do ChatGPT (programa Codex): os modelos dependem do plano da pessoa.
     118: SetInfo(AInfo, 'Codex', CODEX_ACCOUNT_MODEL, 'Modelo padrao da conta - ChatGPT', '', 8192, 0.7, False, True, True, False, False);
+    // Kimi (Moonshot AI) e GLM (Z.ai): paginas oficiais lidas em 27/12/2026.
+    119: SetInfo(AInfo, 'Kimi', 'kimi-k3.1-pro', 'Kimi K3.1 Pro', KimiEndpoint, 8192, 1.0, True, True, True, True, False);
+    120: SetInfo(AInfo, 'Kimi', 'kimi-k3.1-pro-highspeed', 'Kimi K3.1 Pro (mais rapido)', KimiEndpoint, 8192, 1.0, True, True, True, True, False);
+    121: SetInfo(AInfo, 'Kimi', 'kimi-k3', 'Kimi K3', KimiEndpoint, 8192, 1.0, True, True, True, True, False);
+    122: SetInfo(AInfo, 'GLM', 'glm-5.4', 'GLM 5.4', GLMEndpoint, 8192, 1.0, True, False, True, True, False);
+    123: SetInfo(AInfo, 'GLM', 'glm-5.3', 'GLM 5.3', GLMEndpoint, 8192, 1.0, True, False, True, True, False);
+    124: SetInfo(AInfo, 'GLM', 'glm-5.3-flash', 'GLM 5.3 Flash', GLMEndpoint, 8192, 1.0, True, True, True, True, False);
     95: SetInfo(AInfo, 'Local', 'deepseek_r1:7b', 'DeepSeek R1 7B (legacy local tag)', OllamaEndpoint, 4096, 0.6, False, False, False, True, False);
   else
     Result := False;

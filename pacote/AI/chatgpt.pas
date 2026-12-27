@@ -98,7 +98,9 @@ type
     AIP_XAI,        // 13
     AIP_QWEN,       // 14 - Alibaba Cloud Model Studio
     AIP_ANTIGRAVITY, // 15 - agente do Google Antigravity IDE (ponte via CLI)
-    AIP_CODEX       // 16 - conta do ChatGPT, pelo programa oficial Codex
+    AIP_CODEX,      // 16 - conta do ChatGPT, pelo programa oficial Codex
+    AIP_KIMI,       // 17 - Moonshot AI
+    AIP_GLM         // 18 - Z.ai (Zhipu)
   );
 
   { Como o provedor e usado, para a tela separar o que cobra por uso do que nao. }
@@ -397,6 +399,8 @@ begin
     AIP_QWEN:       Result := 'Qwen';
     AIP_ANTIGRAVITY: Result := 'Google Antigravity';
     AIP_CODEX:      Result := 'ChatGPT (conta)';
+    AIP_KIMI:       Result := 'Kimi';
+    AIP_GLM:        Result := 'GLM';
   else
     Result := 'OpenAI';
   end;
@@ -436,6 +440,8 @@ begin
   if SameText(Name, 'Ollama') then Name := 'Local';
   if SameText(Name, 'Anthropic') then Name := 'Claude';
   if SameText(Name, 'Alibaba') or SameText(Name, 'DashScope') then Name := 'Qwen';
+  if SameText(Name, 'Moonshot') then Name := 'Kimi';
+  if SameText(Name, 'Z.ai') or SameText(Name, 'Zhipu') then Name := 'GLM';
   if SameText(Name, 'Antigravity IDE') then Name := 'Antigravity';
   for P := Low(TAIProvider) to High(TAIProvider) do
     if SameText(Name, GetAIProviderName(P)) or
@@ -469,6 +475,8 @@ begin
     // Nao e HTTP: caminho do CLI agy do Antigravity ('' se nao estiver instalado).
     AIP_ANTIGRAVITY: Result := FindAntigravityCLI;
     AIP_CODEX: Result := FindCodexCLI;
+    AIP_KIMI: Result := 'https://api.moonshot.ai/v1/chat/completions';
+    AIP_GLM: Result := 'https://api.z.ai/api/paas/v4/chat/completions';
   else
     Result := 'https://api.openai.com/v1/chat/completions';
   end;
@@ -670,6 +678,8 @@ begin
     AIP_QWEN: Result := llmQwen;
     AIP_ANTIGRAVITY: Result := llmAntigravity;
     AIP_CODEX: Result := llmCodex;
+    AIP_KIMI: Result := llmKimi;
+    AIP_GLM: Result := llmGLM;
   else
     Result := llmOpenAI;
   end;
@@ -972,7 +982,7 @@ begin
   end;
 
   if FProvider in [AIP_CEREBRAS, AIP_RUNPOD, AIP_GROQ, AIP_MISTRAL,
-    AIP_XAI, AIP_QWEN, AIP_OPENAI_COMPATIBLE, AIP_LLAMA_CPP, AIP_NEURAL_API] then
+    AIP_XAI, AIP_QWEN, AIP_KIMI, AIP_GLM, AIP_OPENAI_COMPATIBLE, AIP_LLAMA_CPP, AIP_NEURAL_API] then
     Exit(GetAILLMDefaultModel(GetAIProviderCatalogName(FProvider)));
 
   if FProvider = AIP_LOCAL then
