@@ -2,6 +2,18 @@ program test_aimotionaxis;
 {$mode objfpc}{$H+}
 uses SysUtils, Math, aimotionaxis;
 
+type
+  TCancelProbe = class
+    Calls, StopAt: Integer;
+    function CancelNow: Boolean;
+  end;
+
+function TCancelProbe.CancelNow: Boolean;
+begin
+  Inc(Calls);
+  Result := Calls >= StopAt;
+end;
+
 var Passed: Integer;
 
 procedure Check(Condition: Boolean; const Msg: string);
@@ -35,7 +47,7 @@ end;
 
 var
   C, D: TAIAxisConfig; M: TAIAxisCommand; R, S: TAIAxisResult;
-  I: Integer; E: TAIMotionAxis; Need, Expected: Double;
+  I: Integer; E: TAIMotionAxis; Need, Expected: Double; Probe: TCancelProbe;
 begin
   C := Config; M := Command;
   Check(Near(AxisStepsPerM(C), 400000, 1e-6), '400 passos/mm');
@@ -119,5 +131,18 @@ begin
       Check((R.Samples[I].ActualM=S.Samples[I].ActualM) and
         (R.Samples[I].CommandedM=S.Samples[I].CommandedM),'historico identico');
   finally E.Free; end;
+  Probe := TCancelProbe.Create;
+  try
+    C := Config; M := Command;
+    Probe.StopAt := 1;
+    R := RunMotionAxis(C,M,@Probe.CancelNow);
+    Check(R.Cancelled and not R.Valid and (Length(R.Samples)=0),'cancelamento antes de iniciar');
+    Probe.Calls := 0; Probe.StopAt := 5;
+    R := RunMotionAxis(C,M,@Probe.CancelNow);
+    Check(R.Cancelled and not R.Valid and (Length(R.Samples)=0),'cancelamento no meio nao publica amostras parciais');
+    Check(Probe.Calls=5,'consulta cancelamento por intervalo');
+    R := RunMotionAxis(C,M);
+    Check(R.Valid and not R.Cancelled and R.Stalled,'execucao seguinte independente');
+  finally Probe.Free; end;
   Writeln('PASS aimotionaxis: ',Passed,' verificacoes');
 end.

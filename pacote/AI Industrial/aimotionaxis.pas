@@ -38,8 +38,10 @@ type
     CommandedSteps, ActualSteps, LostSteps: Int64;
   end;
   TAIAxisSamples = array of TAIAxisSample;
+  { Callback opcional do chamador, consultado no inicio e por intervalo. }
+  TAIAxisCancelCheck = function: Boolean of object;
   TAIAxisResult = record
-    Valid, UsesEstimatedCurve, Stalled, LimitReached, LoadMayFall: Boolean;
+    Valid, UsesEstimatedCurve, Stalled, LimitReached, LoadMayFall, Cancelled: Boolean;
     ErrorText: string;
     DurationS, PeakSpeedMS, StallTimeS, LimitTimeS: Double;
     StepsPerM, MinMovingMarginNm, HoldingRequiredNm, HoldingAvailableNm: Double;
@@ -60,7 +62,8 @@ function AxisStepsPerM(const C: TAIAxisConfig): Double;
 function AxisHoldingTorque(const C: TAIAxisConfig): Double;
 function AxisRequiredTorque(const C: TAIAxisConfig; AccelMS2, Direction: Double): Double;
 function AxisAvailableTorque(const C: TAIAxisConfig; SpeedMS: Double): Double;
-function RunMotionAxis(const C: TAIAxisConfig; const Cmd: TAIAxisCommand): TAIAxisResult;
+function RunMotionAxis(const C: TAIAxisConfig; const Cmd: TAIAxisCommand;
+  CancelCheck: TAIAxisCancelCheck = nil): TAIAxisResult;
 
 implementation
 
@@ -168,7 +171,8 @@ begin
   Result := '';
 end;
 
-function RunMotionAxis(const C: TAIAxisConfig; const Cmd: TAIAxisCommand): TAIAxisResult;
+function RunMotionAxis(const C: TAIAxisConfig; const Cmd: TAIAxisCommand;
+  CancelCheck: TAIAxisCancelCheck): TAIAxisResult;
 var
   R: TAIAxisResult;
   D, Dir, A, V, Ramp, Cruise, Total, T, NextT, PhaseEnd, Acc, Dist, Vel,
@@ -177,6 +181,18 @@ var
   I, N, Capacity: Integer;
   StalledAt, RealCap, Demand, Actual: Int64;
   S: TAIAxisSample;
+
+  function CheckCancellation: Boolean;
+  begin
+    Result := False;
+    if Assigned(CancelCheck) then Result := CancelCheck();
+    if Result then
+    begin
+      R := Default(TAIAxisResult);
+      R.StallTimeS := -1; R.LimitTimeS := -1;
+      R.Cancelled := True; R.ErrorText := 'Simulacao cancelada';
+    end;
+  end;
 
   procedure Profile(Time: Double; out X, Speed: Double);
   var U: Double;
@@ -229,6 +245,7 @@ var
 
 begin
   R := Default(TAIAxisResult); R.StallTimeS := -1; R.LimitTimeS := -1;
+  if CheckCancellation then Exit(R);
   R.ErrorText := Validate(C, Cmd);
   if R.ErrorText <> '' then Exit(R);
   try
@@ -269,6 +286,7 @@ begin
     AddSample(S);
     while T < Total do
     begin
+      if CheckCancellation then Exit(R);
       if T < Ramp then begin PhaseEnd := Ramp; Acc := A; end
       else if T < Ramp+Cruise then begin PhaseEnd := Ramp+Cruise; Acc := 0; end
       else begin PhaseEnd := Total; Acc := -A; end;
