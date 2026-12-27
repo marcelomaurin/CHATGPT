@@ -30,6 +30,7 @@ Fornecer uma camada agnóstica de UI (sem dependência de formulários LCL) capa
 | [`aicostmodel.pas`](aicostmodel.pas) | `TAICostBreakdown` | Custo de trabalho, por uso, material, recurso de custo e custo fixo; acumulação (início, rateada, fim), custo vencido numa data e dinheiro em texto (`R$ 1.234,50`). |
 | [`aiundohistory.pas`](aiundohistory.pas) | [`TAIUndoHistory`](aiundohistory.pas) | Pilha transacional de desfazer/refazer para edições de projetos e tarefas. |
 | [`aidecisionlog.pas`](aidecisionlog.pas) | `TAIDecisionLog` | Registro de dúvidas e decisões: pergunta, origem, resposta, evidência, aprovador e datas; resolver não apaga o item. |
+| [`aireviewcycle.pas`](aireviewcycle.pas) | `TAIReviewLog` | Ciclos de revisão em cascata: motivo, revisão anterior e nova, conferência de cada item com impacto e texto, aprovação e histórico. |
 | [`aijsonutils.pas`](aijsonutils.pas) | [`TAIJsonUtils`](aijsonutils.pas) | Helpers para serialização de documentos de projetos, cronogramas e grafos em JSON. |
 | [`aiproject_core.pas`](aiproject_core.pas) | `openai_project_core` | Unit de registro do pacote. |
 
@@ -43,4 +44,5 @@ Fornecer uma camada agnóstica de UI (sem dependência de formulários LCL) capa
 - [**`tests/test_airesourceload.lpr`**](../../tests/test_airesourceload.lpr): Teste de nivelamento e histograma de carga de recursos.
 - [**`tests/test_aitasktype.lpr`**](../../tests/test_aitasktype.lpr): 21 verificações dos três tipos de tarefa e do empenho.
 - [**`tests/test_aidecisionlog.lpr`**](../../tests/test_aidecisionlog.lpr): 20 verificações do registro de dúvidas e decisões.
+- [**`tests/test_aireviewcycle.lpr`**](../../tests/test_aireviewcycle.lpr): 19 verificações dos ciclos de revisão.
 - [**`tests/test_aicostmodel.lpr`**](../../tests/test_aicostmodel.lpr): 22 verificações de custo, acumulação e valores em R$.
