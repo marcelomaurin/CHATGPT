@@ -60,6 +60,8 @@ type
     function Reopen(const AId: string): Boolean;
     { o arquivo mudou de lugar, ou a pessoa aceitou o arquivo novo }
     function SetFile(const AId, ALocation, AHash: string): Boolean;
+    { a ideia proposta pela IA ganhou desenho: passa a ser imagem, com o mesmo id }
+    function Illustrate(const AId, ALocation, AHash: string): Boolean;
     function LinkRequirement(const AId, ARequirement: string): Boolean;
     { grupo livre para mais opcoes: E-01, E-02... }
     function NewChoice: string;
@@ -186,6 +188,16 @@ begin
   I := IndexOf(AId);
   Result := (I >= 0) and (FItems[I].Kind = arkImage) and (Trim(ALocation) <> '');
   if Result then begin FItems[I].Location := Trim(ALocation); FItems[I].Hash := AHash; end;
+end;
+
+function TAIReferenceLog.Illustrate(const AId, ALocation, AHash: string): Boolean;
+var I: Integer;
+begin
+  I := IndexOf(AId);
+  Result := (I >= 0) and (FItems[I].Kind = arkIdea) and (FItems[I].Source = arfAI) and (Trim(ALocation) <> '');
+  if not Result then Exit;
+  FItems[I].Kind := arkImage; FItems[I].Illustrative := True;
+  FItems[I].Location := Trim(ALocation); FItems[I].Hash := AHash;
 end;
 
 function TAIReferenceLog.LinkRequirement(const AId, ARequirement: string): Boolean;

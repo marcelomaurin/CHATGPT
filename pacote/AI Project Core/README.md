@@ -52,7 +52,7 @@ Fornecer uma camada agnóstica de UI (sem dependência de formulários LCL) capa
 - [**`tests/test_aitasktype.lpr`**](../../tests/test_aitasktype.lpr): 21 verificações dos três tipos de tarefa e do empenho.
 - [**`tests/test_aidecisionlog.lpr`**](../../tests/test_aidecisionlog.lpr): 20 verificações do registro de dúvidas e decisões.
 - [**`tests/test_aisurvey.lpr`**](../../tests/test_aisurvey.lpr): levantamento, regras de cada estado, ida e volta e trecho citado.
-- [**`tests/test_aireferencelog.lpr`**](../../tests/test_aireferencelog.lpr): 32 verificações das referências e do SHA-256.
+- [**`tests/test_aireferencelog.lpr`**](../../tests/test_aireferencelog.lpr): 34 verificações das referências e do SHA-256.
 - [**`tests/test_aireviewcycle.lpr`**](../../tests/test_aireviewcycle.lpr): 19 verificações dos ciclos de revisão.
 - [**`tests/test_aifeasibilitylog.lpr`**](../../tests/test_aifeasibilitylog.lpr): 15 verificações dos pareceres de viabilidade.
 - [**`tests/test_aitextpack.lpr`**](../../tests/test_aitextpack.lpr): 7 verificações do texto compactado.

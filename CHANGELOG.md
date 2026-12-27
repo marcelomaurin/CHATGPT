@@ -7,7 +7,7 @@ Todas as alterações relevantes para a suíte de componentes Lazarus AI Suite s
 ### Adicionado
 - **AI Project Core**: `TAIReferenceLog` (`aireferencelog.pas`), registro das imagens, endereços e ideias mostrados num
   projeto, com origem, o que vale de cada um e escolha entre opções; e `aisha256.pas`, SHA-256 só com a FCL. Usados
-  pelo MultiProject. Teste `test_aireferencelog`.
+  pelo MultiProject. `Illustrate` troca uma ideia da IA pelo desenho dela. Teste `test_aireferencelog`.
 - **AI Project Core**: `TAIDecisionLog` guarda as saídas de uma dúvida e o que cada uma muda (`SetOptions`, campo `options`).
   Registro sem saídas continua gravado como antes.
 - **AI Project Core**: `TAISurvey` (`aisurvey.pas`), levantamento com itens, a fala que sustenta cada resposta e requisitos

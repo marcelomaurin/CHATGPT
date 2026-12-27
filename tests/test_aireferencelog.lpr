@@ -71,6 +71,10 @@ begin
     Check(A.InUse(0) and not A.InUse(1) and A.InUse(2) and (A.FirstWaiting < 0) and (A.CountOf(arsRejected) = 1), 'o que entra no projeto');
     Check(A.LinkRequirement('RF-01', 'RQ-01') and A.LinkRequirement('rf-01', 'rq-01') and (Length(A[0].Requirements) = 1), 'requisito uma vez so');
     Check(A.SetFile('RF-01', 'documentos/outra.png', 'def') and not A.SetFile('RF-02', 'x', 'y'), 'so imagem tem arquivo');
+    B.Clear; B.Add(AIReference(arkIdea, arfAI, 'Em pinça'), T0, Err); B.Add(AIReference(arkIdea, arfPerson, 'Minha'), T0, Err);
+    Check(B.Illustrate('RF-01', 'documentos/d.png', 'h') and (B[0].Kind = arkImage) and B[0].Illustrative and (B[0].Source = arfAI) and
+      (B[0].State = arsShown), 'ideia da IA ganha desenho');
+    Check(not B.Illustrate('RF-01', 'x', 'y') and not B.Illustrate('RF-02', 'x', 'y'), 'so ideia da IA, uma vez');
     J := A.ToJSON; S1 := J.AsJSON; B.LoadJSON(J); J.Free;
     J := B.ToJSON; S2 := J.AsJSON; J.Free;
     Check((S1 = S2) and (B[0].Items[0] = 'looks') and (B[0].Note = 'só a forma') and (B[0].Turn = 2), 'ida e volta igual');
