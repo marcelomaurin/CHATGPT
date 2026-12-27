@@ -34,6 +34,7 @@ Fornecer uma camada agnóstica de UI (sem dependência de formulários LCL) capa
 | [`aireferencelog.pas`](aireferencelog.pas) | `TAIReferenceLog` | Imagens, endereços e ideias mostrados num projeto: de quem veio, o que vale de cada um, resumo do arquivo e escolha entre opções. Recusar guarda o motivo, não apaga. |
 | [`aidocversions.pas`](aidocversions.pas) | `TAIDocLog` | Documento em capítulos com versões: rascunho muda, confirmada não; SHA-256 do conteúdo sem data; comparação de duas versões. |
 | [`aiapprovallog.pas`](aiapprovallog.pas) | `TAIApprovalLog` | Aprovação opcional de um documento, por versão exata: quem aprova, um só ou todos, pedidos, respostas informadas ou diretas. Silêncio e prazo nunca aprovam; o registro só cresce. |
+| [`aitasksheet.pas`](aitasksheet.pas) | `TAITaskSheet` | Ficha detalhada de uma tarefa, em 14 partes. Aponta parte vazia, valor sem unidade ou origem, palavra vaga sem número, ID que não existe, critério sem jeito de medir, medida diferente na ficha vizinha e texto copiado. Guarda a segunda leitura, a liberação e os pontos aceitos com motivo. |
 | [`aiconflictlog.pas`](aiconflictlog.pas) | `TAIConflictLog` | O que não combina num projeto: conta certa trava, suspeita da IA é só pergunta. Descartada com motivo não volta enquanto os textos forem os mesmos. |
 | [`aiquantity.pas`](aiquantity.pas) | `AIFindQuantities` | Medidas escritas em texto livre, em português: valor, unidade, limite (no máximo, pelo menos) e do que se fala. |
 | [`aisha256.pas`](aisha256.pas) | `AISha256File` | SHA-256 de texto, stream e arquivo, só com a FCL. Serve para saber se um arquivo mudou. |
@@ -59,6 +60,7 @@ Fornecer uma camada agnóstica de UI (sem dependência de formulários LCL) capa
 - [**`tests/test_aireferencelog.lpr`**](../../tests/test_aireferencelog.lpr): 34 verificações das referências e do SHA-256.
 - [**`tests/test_aidocversions.lpr`**](../../tests/test_aidocversions.lpr): 37 verificações do documento com versões.
 - [**`tests/test_aiapprovallog.lpr`**](../../tests/test_aiapprovallog.lpr): 49 verificações da aprovação por versão.
+- [**`tests/test_aitasksheet.lpr`**](../../tests/test_aitasksheet.lpr): 35 verificações da ficha de tarefa.
 - [**`tests/test_aiconflictlog.lpr`**](../../tests/test_aiconflictlog.lpr): 138 verificações das medidas em texto e das contradições.
 - [**`tests/test_aireviewcycle.lpr`**](../../tests/test_aireviewcycle.lpr): 19 verificações dos ciclos de revisão.
 - [**`tests/test_aifeasibilitylog.lpr`**](../../tests/test_aifeasibilitylog.lpr): 15 verificações dos pareceres de viabilidade.
