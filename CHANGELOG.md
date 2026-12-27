@@ -5,6 +5,9 @@ Todas as alterações relevantes para a suíte de componentes Lazarus AI Suite s
 ## [Não lançado]
 
 ### Adicionado
+- **AI Project**: `TAIChatView` (`aichatview.pas`), conversa com falas, cartões, botões, tabelas e imagens, que não rola
+  sozinha enquanto a pessoa lê; e `TAIStepBar` (`aistepbar.pas`), barra de fases. Os dois respondem ao teclado e à
+  escala da tela. Usados pelo MultiProject. Teste `test_aichatview`. Windows ainda não ensaiado.
 - **Sample** `pacote/samples/AI/ai_access_demo`: testa a IA pela conta (ChatGPT, Google), por chave ou por modelo local,
   com botão para entrar com o ChatGPT e resultado para copiar, sem a chave.
 - **Catálogo de modelos** revisto em 27/12/2026: GPT-6.3 Astra e GPT-6.1 Terra, Gemini 4 Neon e Carbon, Claude Sonnet 5.6,

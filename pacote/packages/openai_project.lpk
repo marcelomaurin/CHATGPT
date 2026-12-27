@@ -136,6 +136,16 @@
         <HasRegisterProc Value="True"/>
         <UnitName Value="airesourceview"/>
       </Item>
+      <Item>
+        <Filename Value="..\AI Project\aichatview.pas"/>
+        <HasRegisterProc Value="True"/>
+        <UnitName Value="aichatview"/>
+      </Item>
+      <Item>
+        <Filename Value="..\AI Project\aistepbar.pas"/>
+        <HasRegisterProc Value="True"/>
+        <UnitName Value="aistepbar"/>
+      </Item>
     </Files>
     <RequiredPkgs>
       <Item>

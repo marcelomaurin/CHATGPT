@@ -14,7 +14,8 @@ uses
   aiproject_reports, aiproject_revisions, aiproject_taskgrid, aiproject_gantt, 
   aiproject_timeline, aiproject_riskmatrix, aiproject_statuspanel, 
   aiproject_agentmanager, aiproject_taskactionpanel, aiproject_reportviewer, 
-  aiganttview, ainetworkview, aiboardview, airesourceview, LazarusPackageIntf;
+  aiganttview, ainetworkview, aiboardview, airesourceview, 
+  aichatview, aistepbar, LazarusPackageIntf;
 
 implementation
 
@@ -45,6 +46,8 @@ begin
   RegisterUnit('ainetworkview', @ainetworkview.Register);
   RegisterUnit('aiboardview', @aiboardview.Register);
   RegisterUnit('airesourceview', @airesourceview.Register);
+  RegisterUnit('aichatview', @aichatview.Register);
+  RegisterUnit('aistepbar', @aistepbar.Register);
 end;
 
 initialization

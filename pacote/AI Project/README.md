@@ -23,6 +23,8 @@ Permitir que sistemas Lazarus desktop exibam e manipulem projetos complexos com 
 | [`ainetworkview.pas`](ainetworkview.pas) | [`TAINetworkView`](ainetworkview.pas) | Diagrama de rede de atividades (Activity-on-Node). Renderiza caixas informativas e conectores com layout legível. |
 | [`aiboardview.pas`](aiboardview.pas) | [`TAIBoardView`](aiboardview.pas) | Quadro visual estilo Kanban com colunas de status, contadores de cartões, rolagem e cartões com etiquetas no topo. |
 | [`airesourceview.pas`](airesourceview.pas) | [`TAIResourceView`](airesourceview.pas) | Planejador de equipe e histograma de carga de recursos com identificação de superalocação. |
+| [`aichatview.pas`](aichatview.pas) | [`TAIChatView`](aichatview.pas) | Conversa desenhada em LCL: falas, cartões com botões, tabelas, imagens, espera e falha. Não rola sozinha enquanto a pessoa lê, seleciona e copia texto, funciona pelo teclado e abre 2.000 falas em menos de 1 s. Teste e exemplo: `tests/test_aichatview.lpr` (`--shot`). |
+| [`aistepbar.pas`](aistepbar.pas) | [`TAIStepBar`](aistepbar.pas) | Barra de fases numeradas (feita, atual, esperando, futura, ainda sem suporte), com dica por fase, mouse e teclado. |
 | [`aiproject.pas`](aiproject.pas) | [`TAIProject`](aiproject.pas) | Componente integrador de projeto de IA com suporte a tarefas, riscos, agentes e armazenamento. |
 
 ---
