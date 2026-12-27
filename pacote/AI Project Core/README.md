@@ -30,6 +30,7 @@ Fornecer uma camada agnóstica de UI (sem dependência de formulários LCL) capa
 | [`aicostmodel.pas`](aicostmodel.pas) | `TAICostBreakdown` | Custo de trabalho, por uso, material, recurso de custo e custo fixo; acumulação (início, rateada, fim), custo vencido numa data e dinheiro em texto (`R$ 1.234,50`). |
 | [`aiundohistory.pas`](aiundohistory.pas) | [`TAIUndoHistory`](aiundohistory.pas) | Pilha transacional de desfazer/refazer para edições de projetos e tarefas. |
 | [`aidecisionlog.pas`](aidecisionlog.pas) | `TAIDecisionLog` | Registro de dúvidas e decisões: pergunta, origem, resposta, evidência, aprovador e datas; resolver não apaga o item. |
+| [`aisurvey.pas`](aisurvey.pas) | `TAISurvey` | Levantamento antes de começar um projeto: itens com resposta, estimativa ou motivo, sempre com a fala que sustenta, e requisitos numerados. Confirmar exige tudo resolvido; mudar reabre. |
 | [`aireviewcycle.pas`](aireviewcycle.pas) | `TAIReviewLog` | Ciclos de revisão em cascata: motivo, revisão anterior e nova, conferência de cada item com impacto e texto, aprovação e histórico. |
 | [`aifeasibilitylog.pas`](aifeasibilitylog.pas) | `TAIFeasibilityLog` | Pareceres de viabilidade: conclusão, razões, limites, alternativas e aceite, válidos só para o escopo avaliado. |
 | [`aitextpack.pas`](aitextpack.pas) | `AIPackText`, `AITryUnpackText` | Texto compactado com impressão SHA-1 conferida, para guardar cópias dentro de um JSON. |
@@ -48,6 +49,7 @@ Fornecer uma camada agnóstica de UI (sem dependência de formulários LCL) capa
 - [**`tests/test_airesourceload.lpr`**](../../tests/test_airesourceload.lpr): Teste de nivelamento e histograma de carga de recursos.
 - [**`tests/test_aitasktype.lpr`**](../../tests/test_aitasktype.lpr): 21 verificações dos três tipos de tarefa e do empenho.
 - [**`tests/test_aidecisionlog.lpr`**](../../tests/test_aidecisionlog.lpr): 20 verificações do registro de dúvidas e decisões.
+- [**`tests/test_aisurvey.lpr`**](../../tests/test_aisurvey.lpr): levantamento, regras de cada estado, ida e volta e trecho citado.
 - [**`tests/test_aireviewcycle.lpr`**](../../tests/test_aireviewcycle.lpr): 19 verificações dos ciclos de revisão.
 - [**`tests/test_aifeasibilitylog.lpr`**](../../tests/test_aifeasibilitylog.lpr): 15 verificações dos pareceres de viabilidade.
 - [**`tests/test_aitextpack.lpr`**](../../tests/test_aitextpack.lpr): 7 verificações do texto compactado.

@@ -5,6 +5,8 @@ Todas as alterações relevantes para a suíte de componentes Lazarus AI Suite s
 ## [Não lançado]
 
 ### Adicionado
+- **AI Project Core**: `TAISurvey` (`aisurvey.pas`), levantamento com itens, a fala que sustenta cada resposta e requisitos
+  numerados. Usado pelo MultiProject. Teste `test_aisurvey`.
 - **AI**: `TAIUnifiedLLM` ganhou `WorkingDir` e `AgentMode`, para os provedores de conta. Sem `WorkingDir`, o Antigravity
   trabalha na pasta atual do programa. `StartCodexLogin` funciona no Linux sem programa de terminal instalado.
 - **AI Project**: `TAIChatView` (`aichatview.pas`), conversa com falas, cartões, botões, tabelas e imagens, que não rola
