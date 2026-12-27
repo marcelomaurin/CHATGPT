@@ -5,6 +5,11 @@ Todas as alterações relevantes para a suíte de componentes Lazarus AI Suite s
 ## [Não lançado]
 
 ### Adicionado
+- **AI MCP**: `aimcp_stdio.pas` (`AIMCPServeStdio`), servidor MCP por entrada e saída padrão: aplicativos de IA usam as
+  funções de um programa Lazarus. Conferido com o cliente oficial. `TAIMCPServer` ganhou `ping`, `Instructions`,
+  avisos de risco por ferramenta (`AnnounceRisk`) e negociação de versão. Testes `test_aimcp_stdio` (`.lpr` e `.py`).
+  **Corrigido:** a resposta devolvia o `id` numérico como texto e respondia a notificações, o que impedia o uso com
+  clientes de verdade.
 - **AI Industrial**: `aimotionaxis.pas` / `TAIMotionAxis`, simulação determinística de eixo de passo em malha aberta (fuso/correia, perfil triangular/trapezoidal, curva torque × velocidade, posição comandada e real, estol e limites, histórico SI); sem I/O físico. Teste `test_aimotionaxis`. Cancelamento cooperativo opcional de `RunMotionAxis`, sem resultado parcial; teste de interrupção e reexecução. Validação de compilação da extensão pendente.
 - **AI Project Core**: `TAIBackgroundAsk` (`aibackgroundask.pas`), pedido demorado fora da linha principal, com andamento,
   cancelar e descarte da resposta atrasada. Sem LCL. Teste `test_aibackgroundask`.

@@ -20,6 +20,7 @@
       <Item><Filename Value="..\AI MCP\aimcp_transport.pas"/><UnitName Value="aimcp_transport"/></Item>
       <Item><Filename Value="..\AI MCP\aimcp_client.pas"/><UnitName Value="aimcp_client"/></Item>
       <Item><Filename Value="..\AI MCP\aimcp_server.pas"/><UnitName Value="aimcp_server"/></Item>
+      <Item><Filename Value="..\AI MCP\aimcp_stdio.pas"/><UnitName Value="aimcp_stdio"/></Item>
       <Item><Filename Value="..\AI MCP\aimcp_agent.pas"/><UnitName Value="aimcp_agent"/></Item>
     </Files>
     <RequiredPkgs>

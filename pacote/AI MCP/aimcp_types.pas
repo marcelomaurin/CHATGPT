@@ -9,6 +9,9 @@ uses
 
 const
   AIMCP_PROTOCOL_VERSION = '2025-11-25';
+  { Revisoes que este servidor atende pelo aperto de mao "initialize". }
+  AIMCP_SUPPORTED_VERSIONS: array[0..3] of string =
+    ('2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05');
 
 type
   TAIMCPError = class
@@ -51,6 +54,10 @@ type
   TAIMCPRequest = class
   public
     ID: string;
+    { Identificador como veio no JSON (numero ou texto entre aspas): a resposta
+      tem de devolver o mesmo tipo. Vazio em notificacao. }
+    IDJSON: string;
+    IsNotification: Boolean;
     Method: string;
     ParamsJSON: string;
     function ToJSON: string;
@@ -110,19 +117,32 @@ end;
 
 function TAIMCPRequest.Parse(const AJSON: string; out AError: string): Boolean;
 var
-  Data, Params: TJSONData;
+  Data, Params, IDData: TJSONData;
   Obj: TJSONObject;
 begin
   Result := False;
   AError := '';
+  ID := '';
+  IDJSON := '';
+  IsNotification := False;
+  Data := nil;
   try Data := GetJSON(AJSON);
   except on E: Exception do begin AError := E.Message; Exit; end; end;
   try
     if not (Data is TJSONObject) then begin AError := 'Request nao e objeto.'; Exit; end;
     Obj := TJSONObject(Data);
     if Obj.Get('jsonrpc', '') <> '2.0' then begin AError := 'jsonrpc deve ser 2.0.'; Exit; end;
-    ID := Obj.Get('id', '');
-    Method := Obj.Get('method', '');
+    IDData := Obj.Find('id');
+    IsNotification := IDData = nil;
+    if IDData <> nil then
+    begin
+      if not (IDData.JSONType in [jtString, jtNumber]) then
+      begin AError := 'id deve ser texto ou numero.'; Exit; end;
+      ID := IDData.AsString;
+      IDJSON := IDData.AsJSON;
+    end;
+    if Obj.Find('method', jtString) <> nil then Method := Obj.Strings['method']
+    else Method := '';
     Params := Obj.Find('params');
     if Params = nil then ParamsJSON := '{}' else ParamsJSON := Params.AsJSON;
     if Method = '' then begin AError := 'Metodo ausente.'; Exit; end;

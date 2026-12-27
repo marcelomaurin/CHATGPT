@@ -109,6 +109,8 @@ begin
 
     Bridge.Client := Client;
     Bridge.Registry := RemoteRegistry;
+    { servidor que nao informa o risco: a ferramenta e desconhecida }
+    Server.AnnounceRisk := False;
     Check(Bridge.Refresh, 'bridge MCP falhou: ' + Bridge.LastError);
     Check(RemoteRegistry.Count = 1, 'bridge nao refletiu tools remotas');
     Check(Bridge.Refresh, 'segundo Refresh falhou');
@@ -121,6 +123,11 @@ begin
     Check(Agent.ExecuteToolJSON('{"id":"agent-ok","tool":"sum",' +
       '"arguments":{"a":14,"b":16}}', AgentJSON),
       'Agent nao executou tool MCP: ' + Agent.LastError);
+    { servidor que informa que so le: executa sem perguntar }
+    RemoteRegistry.ExecutePolicy := toolPolicyConfirm;
+    Server.AnnounceRisk := True;
+    Check(Bridge.Refresh, 'Refresh com risco anunciado falhou');
+    Check(RemoteRegistry[0].Risk in [toolRiskSafe, toolRiskRead], 'risco anunciado perdido');
     Data := GetJSON(AgentJSON);
     try Check(Data.FindPath('output').AsString = '30', 'resultado MCP via Agent incorreto');
     finally Data.Free; end;

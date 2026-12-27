@@ -17,6 +17,7 @@ TESTS = (
     'test_airobot_model',
     'test_airobot_driver',
     'test_aimotionaxis',
+    'test_aimcp_stdio',
 )
 
 
@@ -52,7 +53,7 @@ def main():
     system = subprocess.check_output([fpc, '-iTO'], text=True).strip()
     target = f'{cpu}-{system}'
     search_paths = [
-        ROOT / 'pacote/AI', ROOT / 'pacote/AI Agent', ROOT / 'pacote/AI Industrial',
+        ROOT / 'pacote/AI', ROOT / 'pacote/AI Agent', ROOT / 'pacote/AI Industrial', ROOT / 'pacote/AI MCP',
         lazarus / 'lcl/units' / target,
         lazarus / 'components/lazutils/lib' / target,
     ]
