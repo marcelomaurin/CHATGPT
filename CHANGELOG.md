@@ -5,6 +5,8 @@ Todas as alterações relevantes para a suíte de componentes Lazarus AI Suite s
 ## [Não lançado]
 
 ### Adicionado
+- **AI Project Core**: `aipasswordkey.pas`, PBKDF2-HMAC-SHA256 para conferir a senha de uma pessoa sem guardar a senha, com bytes
+  sorteados pelo sistema e código de convite. `aisha256.pas` ganha `AISha256Compress` e ficou mais rápida. Teste `test_aipasswordkey`.
 - **AI Project Core**: `TAIReviewLog` guarda propostas de mudança por item, campo a campo, com o antes e o depois, e a decisão de
   cada uma (`Propose`, `Decide`, `Reopen`). Registro sem propostas continua gravado como antes. Teste `test_aireviewcycle`.
 - **AI Project Core**: `TAITaskSheet` (`aitasksheet.pas`), ficha detalhada de uma tarefa em 14 partes, com a conferência do que falta.

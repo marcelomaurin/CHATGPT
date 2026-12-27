@@ -38,6 +38,7 @@ Fornecer uma camada agnóstica de UI (sem dependência de formulários LCL) capa
 | [`aiconflictlog.pas`](aiconflictlog.pas) | `TAIConflictLog` | O que não combina num projeto: conta certa trava, suspeita da IA é só pergunta. Descartada com motivo não volta enquanto os textos forem os mesmos. |
 | [`aiquantity.pas`](aiquantity.pas) | `AIFindQuantities` | Medidas escritas em texto livre, em português: valor, unidade, limite (no máximo, pelo menos) e do que se fala. |
 | [`aisha256.pas`](aisha256.pas) | `AISha256File` | SHA-256 de texto, stream e arquivo, só com a FCL. Serve para saber se um arquivo mudou. |
+| [`aipasswordkey.pas`](aipasswordkey.pas) | `AIDerivePassword` | Senha de pessoa sem guardar a senha: PBKDF2 com HMAC-SHA256, sorteio do sistema e código de convite. |
 | [`aireviewcycle.pas`](aireviewcycle.pas) | `TAIReviewLog` | Ciclos de revisão em cascata: motivo, revisão anterior e nova, conferência de cada item com impacto e texto, propostas de mudança campo a campo (antes e depois) com a decisão de cada uma, aprovação e histórico. |
 | [`aifeasibilitylog.pas`](aifeasibilitylog.pas) | `TAIFeasibilityLog` | Pareceres de viabilidade: conclusão, razões, limites, alternativas e aceite, válidos só para o escopo avaliado. |
 | [`aitextpack.pas`](aitextpack.pas) | `AIPackText`, `AITryUnpackText` | Texto compactado com impressão SHA-1 conferida, para guardar cópias dentro de um JSON. |
