@@ -399,21 +399,23 @@ end;
 
 function AISheetCopied(const A, B: TAISheetParts; const AName, BName: string; out APart: TAISheetPart): Boolean;
 
-  function Plain(const S, AMine: string): string;
+  function Plain(const S, AMine: string; ANumbers: Boolean): string;
   var C: Char; T: string;
   begin
     T := StringReplace(AIFold(S), AIFold(AMine), ' ', [rfReplaceAll]); Result := '';
-    for C in T do if IsWord(C) and not (C in ['0'..'9']) then Result := Result + C;
+    for C in T do if IsWord(C) and (ANumbers or not (C in ['0'..'9'])) then Result := Result + C;
   end;
 
-var S: string; P: TAISheetPart;
+var S: string; P: TAISheetPart; N: Boolean;
 begin
-  { contexto, requisitos e referencias podem ser iguais em duas tarefas do mesmo produto }
+  { contexto, requisitos e referencias podem ser iguais em duas tarefas do mesmo produto.
+    Medidas e criterios de pecas da mesma familia mudam so no numero: ai o numero conta }
   for P in [aspPurpose, aspSpec, aspProcedure, aspRisks, aspAcceptance] do
   begin
     if A[P].NotApplicable or B[P].NotApplicable then Continue;
-    S := Plain(AISheetPartText(A[P]), AName);
-    if (Length(S) >= 60) and (S = Plain(AISheetPartText(B[P]), BName)) then begin APart := P; Exit(True); end;
+    N := P in [aspSpec, aspAcceptance];
+    S := Plain(AISheetPartText(A[P]), AName, N);
+    if (Length(S) >= 60) and (S = Plain(AISheetPartText(B[P]), BName, N)) then begin APart := P; Exit(True); end;
   end;
   APart := aspContext; Result := False;
 end;

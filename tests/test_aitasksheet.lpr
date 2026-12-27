@@ -112,6 +112,13 @@ begin
   Check(AISheetCopied(P, Q, 'tampa', 'carcaça', Part) and (Part = aspProcedure), 'copiada da vizinha');
   Q[aspProcedure].Text := 'A carcaça nasce por revolução, com os rebaixos dos ímãs feitos depois do corpo e medidas nomeadas.'; Check(not AISheetCopied(P, Q, 'tampa', 'carcaça', Part), 'texto proprio');
 
+  { pecas da mesma familia: a mesma lista de medidas com outros numeros nao e copia }
+  P := Default(TAISheetParts); Q := Default(TAISheetParts);
+  AISheetAdd(P[aspSpec], AISheetItem('Diâmetro externo', '60', 'mm', 'RQ-01', 'medido na face da frente, com a peça fria e já lixada nas bordas'));
+  AISheetAdd(Q[aspSpec], AISheetItem('Diâmetro externo', '58', 'mm', 'RQ-01', 'medido na face da frente, com a peça fria e já lixada nas bordas'));
+  Check(not AISheetCopied(P, Q, 'tampa', 'carcaça', Part), 'mesma familia, outra medida');
+  Q[aspSpec].Items[0].Value := '60'; Check(AISheetCopied(P, Q, 'tampa', 'carcaça', Part) and (Part = aspSpec), 'medidas iguais, copia');
+
   { registro }
   S := TAITaskSheet.Create; T := TAITaskSheet.Create;
   Check(S.Empty, 'comeca vazia'); S.Parts := Detailed; S.WrittenBy := 'modelo'; S.WrittenAt := EncodeDate(2026, 12, 27); S.ReadPrint := S.Print('v');
