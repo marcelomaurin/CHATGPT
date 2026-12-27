@@ -32,6 +32,8 @@ Fornecer uma camada agnóstica de UI (sem dependência de formulários LCL) capa
 | [`aidecisionlog.pas`](aidecisionlog.pas) | `TAIDecisionLog` | Registro de dúvidas e decisões: pergunta, origem, resposta, evidência, aprovador e datas; resolver não apaga o item. |
 | [`aisurvey.pas`](aisurvey.pas) | `TAISurvey` | Levantamento antes de começar um projeto: itens com resposta, estimativa ou motivo, sempre com a fala que sustenta, e requisitos numerados. Confirmar exige tudo resolvido; mudar reabre. |
 | [`aireferencelog.pas`](aireferencelog.pas) | `TAIReferenceLog` | Imagens, endereços e ideias mostrados num projeto: de quem veio, o que vale de cada um, resumo do arquivo e escolha entre opções. Recusar guarda o motivo, não apaga. |
+| [`aiconflictlog.pas`](aiconflictlog.pas) | `TAIConflictLog` | O que não combina num projeto: conta certa trava, suspeita da IA é só pergunta. Descartada com motivo não volta enquanto os textos forem os mesmos. |
+| [`aiquantity.pas`](aiquantity.pas) | `AIFindQuantities` | Medidas escritas em texto livre, em português: valor, unidade, limite (no máximo, pelo menos) e do que se fala. |
 | [`aisha256.pas`](aisha256.pas) | `AISha256File` | SHA-256 de texto, stream e arquivo, só com a FCL. Serve para saber se um arquivo mudou. |
 | [`aireviewcycle.pas`](aireviewcycle.pas) | `TAIReviewLog` | Ciclos de revisão em cascata: motivo, revisão anterior e nova, conferência de cada item com impacto e texto, aprovação e histórico. |
 | [`aifeasibilitylog.pas`](aifeasibilitylog.pas) | `TAIFeasibilityLog` | Pareceres de viabilidade: conclusão, razões, limites, alternativas e aceite, válidos só para o escopo avaliado. |
@@ -53,6 +55,7 @@ Fornecer uma camada agnóstica de UI (sem dependência de formulários LCL) capa
 - [**`tests/test_aidecisionlog.lpr`**](../../tests/test_aidecisionlog.lpr): 20 verificações do registro de dúvidas e decisões.
 - [**`tests/test_aisurvey.lpr`**](../../tests/test_aisurvey.lpr): levantamento, regras de cada estado, ida e volta e trecho citado.
 - [**`tests/test_aireferencelog.lpr`**](../../tests/test_aireferencelog.lpr): 34 verificações das referências e do SHA-256.
+- [**`tests/test_aiconflictlog.lpr`**](../../tests/test_aiconflictlog.lpr): 138 verificações das medidas em texto e das contradições.
 - [**`tests/test_aireviewcycle.lpr`**](../../tests/test_aireviewcycle.lpr): 19 verificações dos ciclos de revisão.
 - [**`tests/test_aifeasibilitylog.lpr`**](../../tests/test_aifeasibilitylog.lpr): 15 verificações dos pareceres de viabilidade.
 - [**`tests/test_aitextpack.lpr`**](../../tests/test_aitextpack.lpr): 7 verificações do texto compactado.

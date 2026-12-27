@@ -5,6 +5,9 @@ Todas as alterações relevantes para a suíte de componentes Lazarus AI Suite s
 ## [Não lançado]
 
 ### Adicionado
+- **AI Project Core**: `aiquantity.pas` lê medidas em texto livre em português ("no máximo 30 cm") sem IA, e
+  `TAIConflictLog` (`aiconflictlog.pas`) registra o que não combina num projeto. `TAISurvey.SwapRequirement` troca um
+  requisito só. Usados pelo MultiProject. Teste `test_aiconflictlog`.
 - **AI Project Core**: `TAIReferenceLog` (`aireferencelog.pas`), registro das imagens, endereços e ideias mostrados num
   projeto, com origem, o que vale de cada um e escolha entre opções; e `aisha256.pas`, SHA-256 só com a FCL. Usados
   pelo MultiProject. `Illustrate` troca uma ideia da IA pelo desenho dela. Teste `test_aireferencelog`.

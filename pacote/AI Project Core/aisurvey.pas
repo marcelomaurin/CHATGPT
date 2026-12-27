@@ -77,6 +77,8 @@ type
     function RejectRequirement(const AId: string): Boolean;
     { o valor do item mudou: os requisitos dele sao trocados por novos, com o valor novo no lugar }
     procedure ReplaceRequirements(const AItem, AOldValue, ANewValue: string; AWhen: TDateTime);
+    { um requisito so, com o texto novo; o antigo fica como trocado. '' se nada mudou }
+    function SwapRequirement(const AId, ANewText: string; AWhen: TDateTime): string;
     { requisito em vigor: proposto ou confirmado }
     function InForce(I: Integer): Boolean;
     function ToJSON: TJSONObject;
@@ -306,6 +308,16 @@ begin
   I := IndexOfReq(AId);
   Result := (I >= 0) and InForce(I);
   if Result then begin FReqs[I].State := arqRejected; Touch; end;
+end;
+
+function TAISurvey.SwapRequirement(const AId, ANewText: string; AWhen: TDateTime): string;
+var I: Integer;
+begin
+  Result := ''; I := IndexOfReq(AId);
+  if (I < 0) or not InForce(I) or (Trim(ANewText) = '') or (Trim(ANewText) = FReqs[I].Text) then Exit;
+  FReqs[I].State := arqReplaced;
+  Result := AddRequirement(ANewText, FReqs[I].Check, FReqs[I].Item, AWhen);
+  FReqs[I].ReplacedBy := Result;
 end;
 
 procedure TAISurvey.ReplaceRequirements(const AItem, AOldValue, ANewValue: string; AWhen: TDateTime);
