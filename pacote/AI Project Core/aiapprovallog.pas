@@ -141,6 +141,8 @@ function AIApprover(const AName, AContact: string): TAIApprover;
 function AIReadApprovers(const AText: string): TAIApprovers;
 { "Carla Souza, Bruno Lima" }
 function AIApproverNames(const A: TAIApprovers): string;
+{ com os contatos, num texto que AIReadApprovers le de volta }
+function AIPeopleText(const A: TAIApprovers): string;
 
 implementation
 
@@ -161,6 +163,13 @@ var X: TAIApprover;
 begin
   Result := '';
   for X in A do begin if Result <> '' then Result := Result + ', '; Result := Result + X.Name; end;
+end;
+
+function AIPeopleText(const A: TAIApprovers): string;
+var X: TAIApprover;
+begin
+  Result := '';
+  for X in A do begin if Result <> '' then Result := Result + '; '; Result := Result + Trim(X.Name + ' ' + X.Contact); end;
 end;
 
 { endereco de e-mail, ou pelo menos 8 algarismos }

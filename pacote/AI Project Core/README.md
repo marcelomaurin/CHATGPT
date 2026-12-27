@@ -58,7 +58,7 @@ Fornecer uma camada agnóstica de UI (sem dependência de formulários LCL) capa
 - [**`tests/test_aisurvey.lpr`**](../../tests/test_aisurvey.lpr): levantamento, regras de cada estado, ida e volta e trecho citado.
 - [**`tests/test_aireferencelog.lpr`**](../../tests/test_aireferencelog.lpr): 34 verificações das referências e do SHA-256.
 - [**`tests/test_aidocversions.lpr`**](../../tests/test_aidocversions.lpr): 37 verificações do documento com versões.
-- [**`tests/test_aiapprovallog.lpr`**](../../tests/test_aiapprovallog.lpr): 48 verificações da aprovação por versão.
+- [**`tests/test_aiapprovallog.lpr`**](../../tests/test_aiapprovallog.lpr): 49 verificações da aprovação por versão.
 - [**`tests/test_aiconflictlog.lpr`**](../../tests/test_aiconflictlog.lpr): 138 verificações das medidas em texto e das contradições.
 - [**`tests/test_aireviewcycle.lpr`**](../../tests/test_aireviewcycle.lpr): 19 verificações dos ciclos de revisão.
 - [**`tests/test_aifeasibilitylog.lpr`**](../../tests/test_aifeasibilitylog.lpr): 15 verificações dos pareceres de viabilidade.

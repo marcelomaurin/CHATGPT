@@ -37,6 +37,7 @@ var P: TAIApprovers;
 begin
   P := AIReadApprovers('Carla Souza, carla@x.com; Bruno Lima (61) 99999-0000');
   Check((Length(P) = 2) and (P[0].Name = 'Carla Souza') and (P[0].Contact = 'carla@x.com') and (P[1].Name = 'Bruno Lima') and (P[1].Contact = '(61) 99999-0000'), 'nomes e contatos');
+  P := AIReadApprovers(AIPeopleText(P)); Check((Length(P) = 2) and (P[0].Contact = 'carla@x.com') and (P[1].Contact = '(61) 99999-0000'), 'ida e volta do texto');
   P := AIReadApprovers('Carla e Bruno <bruno@x.com>');
   Check((Length(P) = 2) and (P[1].Name = 'Bruno') and (P[1].Contact = 'bruno@x.com'), 'e entre dois nomes');
   P := AIReadApprovers('Andre e Helena'); Check((Length(P) = 2) and (P[0].Name = 'Andre'), 'o e de dentro do nome fica');
