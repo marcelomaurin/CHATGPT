@@ -32,13 +32,14 @@ type
     StartM, TargetM, SpeedMS, AccelMS2, DtS: Double;
   end;
   TAIAxisSample = record
-    TimeS, IdealM, CommandedM, ActualM, CommandSpeedMS, ActualSpeedMS: Double;
+    TimeS, IdealM, CommandedM, ActualM, CommandSpeedMS: Double;
+    ActualSpeedMS: Double; { diferenca de pulsos / dt; filtrar por janela no grafico }
     RequiredNm, AvailableNm: Double;
     CommandedSteps, ActualSteps, LostSteps: Int64;
   end;
   TAIAxisSamples = array of TAIAxisSample;
   TAIAxisResult = record
-    Valid, UsesEstimatedCurve, Stalled, LimitReached: Boolean;
+    Valid, UsesEstimatedCurve, Stalled, LimitReached, LoadMayFall: Boolean;
     ErrorText: string;
     DurationS, PeakSpeedMS, StallTimeS, LimitTimeS: Double;
     StepsPerM, MinMovingMarginNm, HoldingRequiredNm, HoldingAvailableNm: Double;
@@ -211,6 +212,8 @@ var
   begin
     if R.Stalled then Exit;
     R.Stalled := True; R.StallTimeS := WhenS;
+    { Modelo congela a posicao, mas nao modela queda gravitacional. }
+    R.LoadMayFall := (C.MassKg > 0) and (Abs(Sin(C.InclineRad)) > 1e-12);
     Profile(WhenS, XFail, Dummy);
     StalledAt := Min(PulseCount(XFail), RealCap);
   end;
@@ -253,7 +256,7 @@ begin
     MaxRealDist := Min(D, LimitDist);
     RealCap := PulseCount(MaxRealDist);
     StalledAt := RealCap;
-    if (D > 0) and (D >= LimitDist) then
+    if (D > 0) and (D > LimitDist+1e-12) then
     begin R.LimitReached := True; R.LimitTimeS := TimeAtDistance(LimitDist); end;
     if (R.HoldingRequiredNm > R.HoldingAvailableNm) or ((D > 0) and C.Locked) then
       MarkStall(0);

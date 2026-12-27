@@ -61,7 +61,7 @@ begin
   R := RunMotionAxis(C,M);
   Expected := 2*9.80665*0.008/(2*Pi*0.9);
   Check(R.Valid and Near(R.HoldingRequiredNm,Expected,1e-10),'eixo vertical parado: torque gravitacional');
-  Check(R.Stalled,'motor fraco nao sustenta o eixo vertical');
+  Check(R.Stalled and R.LoadMayFall,'motor fraco nao sustenta o eixo vertical: risco de queda');
   C := Config; C.HoldingTorqueNm := 0; M := Command;
   R := RunMotionAxis(C,M);
   Check(R.Valid and R.Stalled and (R.ActualSteps=0) and (R.StallTimeS=0),'torque zero');
@@ -73,6 +73,8 @@ begin
   Check(R.Valid and R.LimitReached and not R.Stalled,'fim de curso sem estol de torque');
   Check((R.ActualSteps=10001) and (R.LostSteps=29999) and
     (R.Samples[High(R.Samples)].ActualM<=C.MaxM),'fim de curso: ultimo pulso fisicamente permitido');
+  M.TargetM := C.MaxM; R := RunMotionAxis(C,M);
+  Check(R.Valid and not R.LimitReached and (R.LostSteps=0),'destino exatamente no limite nao e violacao');
   C := Config; C.HoldingTorqueNm := 1; M.TargetM := 0.001; M.SpeedMS := 0.0001;
   R := RunMotionAxis(C,M);
   Check(R.Valid and (R.Samples[1].CommandedSteps=0) and (R.CommandedSteps=400) and
@@ -104,7 +106,7 @@ begin
   Check(not RunMotionAxis(C,M).Valid,'curva sem cobertura recusada');
   C := Config; M := Command; C.HoldingTorqueNm:=1; M.StartM:=0.1; M.TargetM:=0.025;
   R := RunMotionAxis(C,M);
-  Check(R.Valid and R.LostSteps=0 and Near(R.Samples[High(R.Samples)].ActualM,0.025,1e-9),'movimento reverso');
+  Check(R.Valid and (R.LostSteps=0) and Near(R.Samples[High(R.Samples)].ActualM,0.025,1e-9),'movimento reverso');
   E := TAIMotionAxis.Create;
   try
     C := Config; M := Command;
