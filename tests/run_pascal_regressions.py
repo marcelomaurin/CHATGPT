@@ -16,6 +16,7 @@ TESTS = (
     'test_aitopiccontinuity',
     'test_airobot_model',
     'test_airobot_driver',
+    'test_aimotionaxis',
 )
 
 

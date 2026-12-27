@@ -67,6 +67,10 @@
         <Filename Value="..\AI Industrial\airobot_fakedriver.pas"/>
         <UnitName Value="airobot_fakedriver"/>
       </Item>
+      <Item>
+        <Filename Value="..\AI Industrial\aimotionaxis.pas"/>
+        <UnitName Value="aimotionaxis"/>
+      </Item>
     </Files>
     <RequiredPkgs>
       <Item>
