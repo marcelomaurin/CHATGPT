@@ -106,6 +106,7 @@ type
     function NoteText(const AChapter: string): string;
     procedure PressNote(const AChapter: string; ASecond: Boolean = False);
     procedure ScrollToChapter(const AChapter: string);
+    procedure ScrollToTop;
     function CurrentChapter: Integer;
     function PieceCount: Integer;
     { capitulo, texto e origem de um trecho }
@@ -327,16 +328,19 @@ var C, B, R, Y, W, Keep: Integer; X: TPiece; Cols: array of Integer; KeepOff: In
   end;
 
   procedure Columns(const K: TAIDocBlock);
-  var Want: array of Integer; I, N, Sum, Left_, Free_, Open_: Integer; L: TStringList; S: string;
+  var Want, Load: array of Integer; I, N, Sum, Left_, Free_, Open_, Base, Total: Integer; L: TStringList; S: string;
   begin
     L := TStringList.Create;
     try
-      L.StrictDelimiter := True; L.Delimiter := #9; L.QuoteChar := #0; Want := nil;
+      L.StrictDelimiter := True; L.Delimiter := #9; L.QuoteChar := #0; Want := nil; Load := nil;
       for S in K.Rows do
       begin
         L.DelimitedText := S;
-        if L.Count > Length(Want) then SetLength(Want, L.Count);
-        for I := 0 to L.Count - 1 do Want[I] := Max(Want[I], Min(W, TextW(L[I], dfBold) + P(18)));
+        if L.Count > Length(Want) then begin SetLength(Want, L.Count); SetLength(Load, L.Count); end;
+        for I := 0 to L.Count - 1 do
+        begin
+          N := TextW(L[I], dfBold) + P(18); Want[I] := Max(Want[I], Min(W, N)); Inc(Load[I], Min(20 * W, N));
+        end;
       end;
     finally L.Free; end;
     N := Length(Want);
@@ -344,7 +348,8 @@ var C, B, R, Y, W, Keep: Integer; X: TPiece; Cols: array of Integer; KeepOff: In
     if N = 0 then Exit;
     Sum := 0;
     for I := 0 to N - 1 do Inc(Sum, Want[I]);
-    { a coluna curta fica com o que precisa; as compridas dividem o resto }
+    { a coluna curta fica com o que precisa; as compridas dividem o resto: metade
+      em partes iguais e metade conforme o texto que cada uma tem }
     Left_ := W; Open_ := N;
     for I := 0 to N - 1 do Cols[I] := 0;
     if Sum <= W then begin for I := 0 to N - 1 do Cols[I] := Want[I]; Cols[N - 1] := Cols[N - 1] + W - Sum; Exit; end;
@@ -354,7 +359,10 @@ var C, B, R, Y, W, Keep: Integer; X: TPiece; Cols: array of Integer; KeepOff: In
         if (Cols[I] = 0) and (Want[I] <= Sum) then
         begin Cols[I] := Max(1, Want[I]); Dec(Left_, Cols[I]); Dec(Open_); Inc(Free_); end;
     until (Free_ = 0) or (Open_ = 0);
-    for I := 0 to N - 1 do if Cols[I] = 0 then Cols[I] := Left_ div Open_;
+    if Open_ = 0 then Exit;
+    Base := Left_ div (2 * Open_); Total := 0;
+    for I := 0 to N - 1 do if Cols[I] = 0 then Inc(Total, Load[I]);
+    for I := 0 to N - 1 do if Cols[I] = 0 then Cols[I] := Base + Round((Left_ - Base * Open_) * (Load[I] / Max(1, Total)));
   end;
 
   procedure Table(const K: TAIDocBlock);
@@ -547,6 +555,11 @@ begin
   C := AIDocChapterIndex(FChapters, AChapter);
   for I := 0 to High(FPieces) do
     if (FPieces[I].Chapter = C) and (C >= 0) then begin SetScrollY(FPieces[I].Top); Exit; end;
+end;
+
+procedure TAIDocView.ScrollToTop;
+begin
+  SetScrollY(0);
 end;
 
 function TAIDocView.CurrentChapter: Integer;
