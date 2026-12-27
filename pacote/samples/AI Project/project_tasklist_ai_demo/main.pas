@@ -199,48 +199,18 @@ begin
 end;
 
 procedure TfrmMain.cbProviderChange(Sender: TObject);
+var
+  Prov: TAIProvider;
 begin
   cbModel.Items.Clear;
   edtEndpoint.Text := '';
   edtEndpoint.Enabled := False;
 
-  if SameText(cbProvider.Text, 'OpenAI') then
+  if TryGetAIProviderFromName(cbProvider.Text, Prov) and (Prov <> AIP_LOCAL) then
   begin
-    cbModel.Items.Add('gpt-4o');
-    cbModel.Items.Add('gpt-4o-mini');
-    cbModel.Items.Add('o3-mini');
-    cbModel.Items.Add('o1-mini');
-    cbModel.Items.Add('o1');
-    cbModel.Items.Add('gpt-4-turbo');
-    cbModel.Items.Add('gpt-3.5-turbo');
-    cbModel.Text := 'gpt-4o-mini';
-  end
-  else if SameText(cbProvider.Text, 'Gemini') then
-  begin
-    cbModel.Items.Add('gemini-2.5-flash');
-    cbModel.Items.Add('gemini-2.5-pro');
-    cbModel.Items.Add('gemini-2.0-flash');
-    cbModel.Text := 'gemini-2.5-flash';
-  end
-  else if SameText(cbProvider.Text, 'Claude') then
-  begin
-    cbModel.Items.Add('claude-3-5-sonnet-20241022');
-    cbModel.Items.Add('claude-3-5-haiku-20241022');
-    cbModel.Items.Add('claude-3-opus-20240229');
-    cbModel.Text := 'claude-3-5-sonnet-20241022';
-  end
-  else if SameText(cbProvider.Text, 'OpenRouter') then
-  begin
-    cbModel.Items.Add('meta-llama/llama-3-8b-instruct:free');
-    cbModel.Items.Add('google/gemma-2-9b-it:free');
-    cbModel.Items.Add('deepseek/deepseek-r1:free');
-    cbModel.Items.Add('meta-llama/llama-3.2-3b-instruct:free');
-    cbModel.Text := 'google/gemma-2-9b-it:free';
-  end
-  else if SameText(cbProvider.Text, 'Cerebras') then
-  begin
-    cbModel.Items.Add('qwen-3-235b-a22b-instruct-2507');
-    cbModel.Text := 'qwen-3-235b-a22b-instruct-2507';
+    { a lista vem do catalogo da biblioteca, e nao daqui }
+    GetAIModelListForProvider(Prov, cbModel.Items);
+    if cbModel.Items.Count > 0 then cbModel.Text := cbModel.Items[0];
   end
   else if SameText(cbProvider.Text, 'Ollama') then
   begin

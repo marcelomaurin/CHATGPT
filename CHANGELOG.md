@@ -5,6 +5,13 @@ Todas as alterações relevantes para a suíte de componentes Lazarus AI Suite s
 ## [Não lançado]
 
 ### Adicionado
+- **Sample** `pacote/samples/AI/ai_access_demo`: testa a IA pela conta (ChatGPT, Google), por chave ou por modelo local,
+  com botão para entrar com o ChatGPT e resultado para copiar, sem a chave.
+- **Catálogo de modelos** revisto em 27/12/2026: GPT-6.3 Astra e GPT-6.1 Terra, Gemini 4 Neon e Carbon, Claude Sonnet 5.6,
+  Opus 5.6 e Fable 5.2, Qwen 4 Max, Qwen 3.8 no Groq. Saíram da lista sugerida, mas continuam aceitos pelo nome:
+  GPT-4.1 (desligado em 14/01/2027), GPT-6 Sol e Astra, GPT-6.2 Astra, Gemini 4 Argon, Claude 5.5 (Sonnet e Opus) e Fable 5.1.
+- **Samples**: dez deles tinham lista de modelos escrita à mão, com nomes já desligados; agora leem o catálogo.
+  `codeassistant_demo` e `AITestLLM` voltaram a compilar em 64 bits.
 - **AI**: provedores **Kimi** (`AIP_KIMI`, Moonshot AI) e **GLM** (`AIP_GLM`, Z.ai), por chave de API, com os modelos das
   páginas oficiais em 27/12/2026. DeepSeek e Qwen já existiam. Montagem do pedido testada; chamada real não ensaiada.
 - **AI**: provedor `AIP_CODEX`, **ChatGPT pela conta** (`aicodexbridge.pas`): usa o plano do ChatGPT da pessoa, pelo

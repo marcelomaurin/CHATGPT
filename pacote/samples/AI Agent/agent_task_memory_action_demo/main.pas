@@ -1284,9 +1284,9 @@ begin
     edtBaseURL.Text := 'https://api.openai.com/v1';
 
     cbModel.Clear;
-    cbModel.Items.Add('gpt-4o-mini');
-    cbModel.Items.Add('gpt-4o');
-    cbModel.Text := 'gpt-4o-mini';
+    { a lista vem do catalogo da biblioteca, e nao daqui }
+    GetAIModelListForProvider(AIP_OPENAI, cbModel.Items);
+    if cbModel.Items.Count > 0 then cbModel.Text := cbModel.Items[0];
   end
   else
   begin

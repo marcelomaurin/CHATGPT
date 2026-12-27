@@ -485,102 +485,22 @@ end;
 procedure TfrmActionBuilderRecoveryTest.CbProviderChange(Sender: TObject);
 var
   Prov: TAIProvider;
+  IsLocal: Boolean;
 begin
-  FCbModel.Clear;
   Prov := TAIProvider(FCbProvider.ItemIndex);
-
-  case Prov of
-    AIP_OPENAI:
-      begin
-        FCbModel.Items.Add('gpt-4o');
-        FCbModel.Items.Add('gpt-4o-mini');
-        FCbModel.Items.Add('o3-mini');
-        FCbModel.Items.Add('gpt-3.5-turbo');
-        FCbModel.ItemIndex := 1;
-        FLblToken.Enabled := True;
-        FEdtToken.Enabled := True;
-        FLblLocalIP.Enabled := False;
-        FEdtLocalIP.Enabled := False;
-      end;
-    AIP_OPENROUTER:
-      begin
-        FCbModel.Items.Add('meta-llama/llama-3-8b-instruct:free');
-        FCbModel.Items.Add('google/gemma-2-9b-it:free');
-        FCbModel.Items.Add('deepseek/deepseek-r1:free');
-        FCbModel.Items.Add('meta-llama/llama-3.2-3b-instruct:free');
-        FCbModel.ItemIndex := 0;
-        FLblToken.Enabled := True;
-        FEdtToken.Enabled := True;
-        FLblLocalIP.Enabled := False;
-        FEdtLocalIP.Enabled := False;
-      end;
-    AIP_CEREBRAS:
-      begin
-        FCbModel.Items.Add('qwen-3-235b');
-        FCbModel.Items.Add('llama3.1-8b');
-        FCbModel.Items.Add('llama3.1-70b');
-        FCbModel.ItemIndex := 0;
-        FLblToken.Enabled := True;
-        FEdtToken.Enabled := True;
-        FLblLocalIP.Enabled := False;
-        FEdtLocalIP.Enabled := False;
-      end;
-    AIP_LOCAL:
-      begin
-        FCbModel.Items.Add('llama3.2:3b');
-        FCbModel.Items.Add('qwen2.5:1.5b');
-        FCbModel.Items.Add('deepseek-r1:1.5b');
-        FCbModel.Items.Add('deepseek-r1:8b');
-        FCbModel.ItemIndex := 0;
-        FLblToken.Enabled := False;
-        FEdtToken.Enabled := False;
-        FLblLocalIP.Enabled := True;
-        FEdtLocalIP.Enabled := True;
-      end;
-    AIP_GEMINI:
-      begin
-        FCbModel.Items.Add('gemini-2.5-flash');
-        FCbModel.Items.Add('gemini-2.5-pro');
-        FCbModel.Items.Add('gemini-2.0-flash');
-        FCbModel.Items.Add('gemini-1.5-flash');
-        FCbModel.ItemIndex := 0;
-        FLblToken.Enabled := True;
-        FEdtToken.Enabled := True;
-        FLblLocalIP.Enabled := False;
-        FEdtLocalIP.Enabled := False;
-      end;
-    AIP_CLAUDE:
-      begin
-        FCbModel.Items.Add('claude-3-5-sonnet-20241022');
-        FCbModel.Items.Add('claude-3-5-haiku-20241022');
-        FCbModel.Items.Add('claude-3-opus-20240229');
-        FCbModel.ItemIndex := 0;
-        FLblToken.Enabled := True;
-        FEdtToken.Enabled := True;
-        FLblLocalIP.Enabled := False;
-        FEdtLocalIP.Enabled := False;
-      end;
-    AIP_DEEPSEEK:
-      begin
-        FCbModel.Items.Add('deepseek-chat');
-        FCbModel.Items.Add('deepseek-reasoner');
-        FCbModel.ItemIndex := 0;
-        FLblToken.Enabled := True;
-        FEdtToken.Enabled := True;
-        FLblLocalIP.Enabled := False;
-        FEdtLocalIP.Enabled := False;
-      end;
-  else
-    FCbModel.Items.Add('gpt-4o-mini');
-    FCbModel.ItemIndex := 0;
-  end;
+  { a lista vem do catalogo da biblioteca, e nao daqui }
+  GetAIModelListForProvider(Prov, FCbModel.Items);
+  if FCbModel.Items.Count > 0 then FCbModel.ItemIndex := 0;
+  IsLocal := Prov = AIP_LOCAL;
+  FLblToken.Enabled := not IsLocal;
+  FEdtToken.Enabled := not IsLocal;
+  FLblLocalIP.Enabled := IsLocal;
+  FEdtLocalIP.Enabled := IsLocal;
 end;
 
 function TfrmActionBuilderRecoveryTest.ConfigureChatGPTFromUI: Boolean;
 var
   Prov: TAIProvider;
-  ModelIdx: Integer;
-  VModel: TVersionChat;
 begin
   Result := False;
 
@@ -609,54 +529,10 @@ begin
   FChatGPT.LocalIP := Trim(FEdtLocalIP.Text);
   FChatGPT.CustomModel := Trim(FEdtCustomModel.Text);
 
-  ModelIdx := FCbModel.ItemIndex;
-  case Prov of
-    AIP_OPENAI:
-      begin
-        if ModelIdx = 0 then VModel := VCT_GPT4o
-        else if ModelIdx = 1 then VModel := VCT_GPT4O_MINI
-        else if ModelIdx = 2 then VModel := VCT_GPTo3_mini
-        else VModel := VCT_GPT35TURBO;
-      end;
-    AIP_OPENROUTER:
-      begin
-        if ModelIdx = 0 then VModel := VCT_OPENROUTER_LLAMA3_8B_FREE
-        else if ModelIdx = 1 then VModel := VCT_OPENROUTER_GEMMA2_9B_FREE
-        else if ModelIdx = 2 then VModel := VCT_OPENROUTER_DEEPSEEK_R1_FREE
-        else VModel := VCT_OPENROUTER_LLAMA32_3B_FREE;
-      end;
-    AIP_CEREBRAS:
-      VModel := VCT_CUSTOM;
-    AIP_LOCAL:
-      begin
-        if ModelIdx = 0 then VModel := VCT_LLAMA32_3B
-        else if ModelIdx = 1 then VModel := VCT_QWEN25_15B
-        else if ModelIdx = 2 then VModel := VCT_DEEPSEEK_R1_15B
-        else VModel := VCT_DEEPSEEK_R1_8B;
-      end;
-    AIP_GEMINI:
-      begin
-        if ModelIdx = 0 then VModel := VCT_GEMINI_25_FLASH
-        else if ModelIdx = 1 then VModel := VCT_GEMINI_25_PRO
-        else if ModelIdx = 2 then VModel := VCT_GEMINI_20_FLASH
-        else VModel := VCT_GEMINI_15_FLASH;
-      end;
-    AIP_CLAUDE:
-      begin
-        if ModelIdx = 0 then VModel := VCT_CLAUDE_35_SONNET
-        else if ModelIdx = 1 then VModel := VCT_CLAUDE_35_HAIKU
-        else VModel := VCT_CLAUDE_3_OPUS;
-      end;
-    AIP_DEEPSEEK:
-      begin
-        if ModelIdx = 0 then VModel := VCT_DEEPSEEK_CHAT
-        else VModel := VCT_DEEPSEEK_REASONER;
-      end;
-  else
-    VModel := VCT_GPT4O_MINI;
-  end;
-
-  FChatGPT.TipoChat := VModel;
+  { o campo de modelo proprio, quando preenchido, vence a lista }
+  if Trim(FEdtCustomModel.Text) = '' then
+    FChatGPT.CustomModel := FCbModel.Text;
+  FChatGPT.TipoChat := VCT_CUSTOM;
   FActionBuilder.AutoRecoverInvalidInput := FChkAutoRecover.Checked;
 
   Result := True;

@@ -129,7 +129,7 @@ begin
     Check(Data.FindPath('temperature') <> nil, 'legacy OpenAI temperature retained');
   finally Data.Free; end;
   Backend := TAILLMProviderFactory.CreateProvider(llmClaude);
-  Config.Model := 'claude-sonnet-5-5';
+  Config.Model := 'claude-sonnet-5-6';
   Data := GetJSON(Backend.BuildRequest(Config));
   try Check(Data.FindPath('temperature') = nil, 'current Claude omits temperature');
   finally Data.Free; end;

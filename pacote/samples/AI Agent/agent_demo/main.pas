@@ -473,81 +473,24 @@ begin
 end;
 
 procedure TfrmAgentDemo.cbProviderChange(Sender: TObject);
+var
+  Prov: TAIProvider;
+  IsLocal: Boolean;
 begin
-  cbModel.Clear;
-  case TAIProvider(cbProvider.ItemIndex) of
-    AIP_OPENAI:
-      begin
-        cbModel.Items.Add('gpt-4o');
-        cbModel.Items.Add('gpt-4o-mini');
-        cbModel.Items.Add('o3-mini');
-        cbModel.ItemIndex := 0;
-        lblToken.Enabled := True;
-        edtToken.Enabled := True;
-        lblLocalIP.Enabled := False;
-        edtLocalIP.Enabled := False;
-      end;
-    AIP_OPENROUTER:
-      begin
-        cbModel.Items.Add('meta-llama/llama-3-8b-instruct:free');
-        cbModel.Items.Add('google/gemma-2-9b-it:free');
-        cbModel.Items.Add('deepseek/deepseek-r1:free');
-        cbModel.ItemIndex := 0;
-        lblToken.Enabled := True;
-        edtToken.Enabled := True;
-        lblLocalIP.Enabled := False;
-        edtLocalIP.Enabled := False;
-      end;
-    AIP_CEREBRAS:
-      begin
-        cbModel.Items.Add('qwen-3-235b');
-        cbModel.ItemIndex := 0;
-        lblToken.Enabled := True;
-        edtToken.Enabled := True;
-        lblLocalIP.Enabled := False;
-        edtLocalIP.Enabled := False;
-      end;
-    AIP_LOCAL:
-      begin
-        cbModel.Items.Add('llama3.2:3b');
-        cbModel.Items.Add('qwen2.5:1.5b');
-        cbModel.Items.Add('deepseek-r1:1.5b');
-        cbModel.Items.Add('deepseek-r1:8b');
-        cbModel.ItemIndex := 0;
-        lblToken.Enabled := False;
-        edtToken.Enabled := False;
-        lblLocalIP.Enabled := True;
-        edtLocalIP.Enabled := True;
-      end;
-    AIP_GEMINI:
-      begin
-        cbModel.Items.Add('gemini-2.5-flash');
-        cbModel.Items.Add('gemini-2.5-pro');
-        cbModel.Items.Add('gemini-2.0-flash');
-        cbModel.ItemIndex := 0;
-        lblToken.Enabled := True;
-        edtToken.Enabled := True;
-        lblLocalIP.Enabled := False;
-        edtLocalIP.Enabled := False;
-      end;
-    AIP_CLAUDE:
-      begin
-        cbModel.Items.Add('claude-3-5-sonnet-20241022');
-        cbModel.Items.Add('claude-3-5-haiku-20241022');
-        cbModel.ItemIndex := 0;
-        lblToken.Enabled := True;
-        edtToken.Enabled := True;
-        lblLocalIP.Enabled := False;
-        edtLocalIP.Enabled := False;
-      end;
-  end;
+  Prov := TAIProvider(cbProvider.ItemIndex);
+  { a lista vem do catalogo da biblioteca, e nao daqui }
+  GetAIModelListForProvider(Prov, cbModel.Items);
+  if cbModel.Items.Count > 0 then cbModel.ItemIndex := 0;
+  IsLocal := Prov = AIP_LOCAL;
+  lblToken.Enabled := not IsLocal;
+  edtToken.Enabled := not IsLocal;
+  lblLocalIP.Enabled := IsLocal;
+  edtLocalIP.Enabled := IsLocal;
 end;
 
 function TfrmAgentDemo.ConfigureChatGPTFromUI: Boolean;
 var
   Prov: TAIProvider;
-  ModelIdx: Integer;
-  VModel: TVersionChat;
 begin
   Result := False;
 
@@ -582,46 +525,10 @@ begin
   FChatGPT.LocalIP := edtLocalIP.Text;
   FChatGPT.CustomModel := edtCustomModel.Text;
 
-  ModelIdx := cbModel.ItemIndex;
-  case Prov of
-    AIP_OPENAI:
-      begin
-        if ModelIdx = 0 then VModel := VCT_GPT4o
-        else if ModelIdx = 1 then VModel := VCT_GPT4O_MINI
-        else VModel := VCT_GPTo3_mini;
-      end;
-    AIP_OPENROUTER:
-      begin
-        if ModelIdx = 0 then VModel := VCT_OPENROUTER_LLAMA3_8B_FREE
-        else if ModelIdx = 1 then VModel := VCT_OPENROUTER_GEMMA2_9B_FREE
-        else if ModelIdx = 2 then VModel := VCT_OPENROUTER_DEEPSEEK_R1_FREE
-        else VModel := VCT_OPENROUTER_LLAMA32_3B_FREE;
-      end;
-    AIP_CEREBRAS:
-      VModel := VCT_CUSTOM;
-    AIP_LOCAL:
-      begin
-        if ModelIdx = 0 then VModel := VCT_LLAMA32_3B
-        else if ModelIdx = 1 then VModel := VCT_QWEN25_15B
-        else if ModelIdx = 2 then VModel := VCT_DEEPSEEK_R1_15B
-        else VModel := VCT_DEEPSEEK_R1_8B;
-      end;
-    AIP_GEMINI:
-      begin
-        if ModelIdx = 0 then VModel := VCT_GEMINI_25_FLASH
-        else if ModelIdx = 1 then VModel := VCT_GEMINI_25_PRO
-        else VModel := VCT_GEMINI_20_FLASH;
-      end;
-    AIP_CLAUDE:
-      begin
-        if ModelIdx = 0 then VModel := VCT_CLAUDE_35_SONNET
-        else if ModelIdx = 1 then VModel := VCT_CLAUDE_35_HAIKU
-        else VModel := VCT_CLAUDE_3_OPUS;
-      end;
-  else
-    VModel := VCT_GPT4o;
-  end;
-  FChatGPT.TipoChat := VModel;
+  { o campo de modelo proprio, quando preenchido, vence a lista }
+  if Trim(edtCustomModel.Text) = '' then
+    FChatGPT.CustomModel := cbModel.Text;
+  FChatGPT.TipoChat := VCT_CUSTOM;
   
   Result := True;
 end;

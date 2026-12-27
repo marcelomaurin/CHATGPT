@@ -143,106 +143,28 @@ begin
   // Como passamos Self no Create, o formulário os destrói automaticamente.
 end;
 
+function DemoProvider(AIndex: Integer): TAIProvider;
+const
+  LIST: array[0..5] of TAIProvider = (AIP_OPENAI, AIP_OPENROUTER, AIP_CEREBRAS, AIP_LOCAL, AIP_GEMINI, AIP_CLAUDE);
+begin
+  if (AIndex < Low(LIST)) or (AIndex > High(LIST)) then Exit(AIP_OPENAI);
+  Result := LIST[AIndex];
+end;
+
 procedure TfrmVisualDemo.cbProviderChange(Sender: TObject);
 begin
-  cbModel.Items.Clear;
-  case cbProvider.ItemIndex of
-    0: // OpenAI
-    begin
-      cbModel.Items.Add('gpt-4o');
-      cbModel.Items.Add('gpt-4o-mini (Gratuito/Baixo custo)');
-      cbModel.Items.Add('o3-mini');
-      cbModel.Items.Add('gpt-4-turbo-preview');
-      cbModel.Items.Add('gpt-3.5-turbo');
-      cbModel.ItemIndex := 0;
-    end;
-    1: // OpenRouter
-    begin
-      cbModel.Items.Add('google/gemma-2-9b-it:free');
-      cbModel.Items.Add('meta-llama/llama-3-8b-instruct:free');
-      cbModel.Items.Add('deepseek/deepseek-r1:free');
-      cbModel.Items.Add('meta-llama/llama-3.2-3b-instruct:free');
-      cbModel.ItemIndex := 0;
-    end;
-    2: // Cerebras
-    begin
-      cbModel.Items.Add('qwen-3-235b-a22b-instruct-2507');
-      cbModel.ItemIndex := 0;
-    end;
-    3: // Ollama
-    begin
-      cbModel.Items.Add('deepseek-r1:8b');
-      cbModel.Items.Add('llama3.2:3b');
-      cbModel.ItemIndex := 0;
-    end;
-    4: // Gemini
-    begin
-      cbModel.Items.Add('gemini-2.5-flash');
-      cbModel.Items.Add('gemini-2.5-pro');
-      cbModel.Items.Add('gemini-2.0-flash');
-      cbModel.Items.Add('gemini-1.5-flash');
-      cbModel.Items.Add('gemini-1.5-pro');
-      cbModel.ItemIndex := 0;
-    end;
-    5: // Claude
-    begin
-      cbModel.Items.Add('claude-3-5-sonnet-20241022');
-      cbModel.Items.Add('claude-3-5-haiku-20241022');
-      cbModel.ItemIndex := 0;
-    end;
-  end;
+  { a lista vem do catalogo da biblioteca, e nao daqui }
+  GetAIModelListForProvider(DemoProvider(cbProvider.ItemIndex), cbModel.Items);
+  if cbModel.Items.Count > 0 then cbModel.ItemIndex := 0;
 end;
 
 procedure TfrmVisualDemo.SyncChatGPTConfig;
-var
-  SelModelText: string;
 begin
   FChatgpt.TOKEN := Trim(edToken.Text);
   FChatgpt.MaxTokens := StrToIntDef(edMaxTokens.Text, 4096);
-
-  case cbProvider.ItemIndex of
-    0: FChatgpt.Provider := AIP_OPENAI;
-    1: FChatgpt.Provider := AIP_OPENROUTER;
-    2: FChatgpt.Provider := AIP_CEREBRAS;
-    3: FChatgpt.Provider := AIP_LOCAL;
-    4: FChatgpt.Provider := AIP_GEMINI;
-    5: FChatgpt.Provider := AIP_CLAUDE;
-  end;
-
-  SelModelText := cbModel.Text;
-  if FChatgpt.Provider = AIP_OPENAI then
-  begin
-    if SelModelText = 'gpt-4o' then FChatgpt.TipoChat := VCT_GPT4o
-    else if (SelModelText = 'gpt-4o-mini') or (SelModelText = 'gpt-4o-mini (Gratuito/Baixo custo)') then FChatgpt.TipoChat := VCT_GPT4O_MINI
-    else if SelModelText = 'o3-mini' then FChatgpt.TipoChat := VCT_GPTo3_mini
-    else if SelModelText = 'gpt-4-turbo-preview' then FChatgpt.TipoChat := VCT_GPT40_TURBO
-    else FChatgpt.TipoChat := VCT_GPT35TURBO;
-  end
-  else if FChatgpt.Provider = AIP_OPENROUTER then
-  begin
-    if SelModelText = 'meta-llama/llama-3-8b-instruct:free' then FChatgpt.TipoChat := VCT_OPENROUTER_LLAMA3_8B_FREE
-    else if SelModelText = 'google/gemma-2-9b-it:free' then FChatgpt.TipoChat := VCT_OPENROUTER_GEMMA2_9B_FREE
-    else if SelModelText = 'deepseek/deepseek-r1:free' then FChatgpt.TipoChat := VCT_OPENROUTER_DEEPSEEK_R1_FREE
-    else if SelModelText = 'meta-llama/llama-3.2-3b-instruct:free' then FChatgpt.TipoChat := VCT_OPENROUTER_LLAMA32_3B_FREE;
-  end
-  else if FChatgpt.Provider = AIP_LOCAL then
-  begin
-    if SelModelText = 'deepseek-r1:8b' then FChatgpt.TipoChat := VCT_DEEPSEEK_R1_8B
-    else FChatgpt.TipoChat := VCT_LLAMA32_3B;
-  end
-  else if FChatgpt.Provider = AIP_GEMINI then
-  begin
-    if SelModelText = 'gemini-2.5-flash' then FChatgpt.TipoChat := VCT_GEMINI_25_FLASH
-    else if SelModelText = 'gemini-2.5-pro' then FChatgpt.TipoChat := VCT_GEMINI_25_PRO
-    else if SelModelText = 'gemini-2.0-flash' then FChatgpt.TipoChat := VCT_GEMINI_20_FLASH
-    else if SelModelText = 'gemini-1.5-flash' then FChatgpt.TipoChat := VCT_GEMINI_15_FLASH
-    else if SelModelText = 'gemini-1.5-pro' then FChatgpt.TipoChat := VCT_GEMINI_15_PRO;
-  end
-  else if FChatgpt.Provider = AIP_CLAUDE then
-  begin
-    if SelModelText = 'claude-3-5-haiku-20241022' then FChatgpt.TipoChat := VCT_CLAUDE_35_HAIKU
-    else FChatgpt.TipoChat := VCT_CLAUDE_35_SONNET;
-  end;
+  FChatgpt.Provider := DemoProvider(cbProvider.ItemIndex);
+  FChatgpt.TipoChat := VCT_CUSTOM;
+  FChatgpt.CustomModel := Trim(cbModel.Text);
 end;
 
 procedure TfrmVisualDemo.btnChatSendClick(Sender: TObject);

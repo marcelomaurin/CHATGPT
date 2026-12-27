@@ -97,9 +97,9 @@ begin
       AIP_GEMINI: S := 'Gemini (AIP_GEMINI)';
       AIP_CLAUDE: S := 'Claude (AIP_CLAUDE)';
     else
-      S := GetEnumName(TypeInfo(TAIProvider), Ord(Prov));
+      S := GetAIProviderName(Prov) + ' (' + GetEnumName(TypeInfo(TAIProvider), Ord(Prov)) + ')';
     end;
-    cbProvider.Items.AddObject(S, TObject(Pointer(Prov)));
+    cbProvider.Items.AddObject(S, TObject(PtrInt(Ord(Prov))));
   end;
 end;
 
@@ -194,64 +194,32 @@ var
   Prov: TAIProvider;
 begin
   if cbProvider.ItemIndex = -1 then Exit;
-  Prov := TAIProvider(Pointer(cbProvider.Items.Objects[cbProvider.ItemIndex]));
+  Prov := TAIProvider(PtrInt(cbProvider.Items.Objects[cbProvider.ItemIndex]));
 
-  cbModel.Items.Clear;
+  { a lista vem do catalogo da biblioteca, e nao daqui }
+  GetAIModelListForProvider(Prov, cbModel.Items);
+  if cbModel.Items.Count > 0 then cbModel.ItemIndex := 0;
   edtEndpoint.Text := '';
   edtEndpoint.Enabled := False;
 
   case Prov of
     AIP_OPENAI:
     begin
-      cbModel.Items.AddObject('gpt-4o', TObject(Pointer(VCT_GPT4o)));
-      cbModel.Items.AddObject('gpt-4o-mini', TObject(Pointer(VCT_GPT4O_MINI)));
-      cbModel.Items.AddObject('o3-mini', TObject(Pointer(VCT_GPTo3_mini)));
-      cbModel.Items.AddObject('gpt-4', TObject(Pointer(VCT_GPT40)));
-      cbModel.Items.AddObject('gpt-4-turbo', TObject(Pointer(VCT_GPT40_TURBO)));
-      cbModel.Items.AddObject('o1', TObject(Pointer(VCT_GPTo1)));
-      cbModel.Items.AddObject('o1-mini', TObject(Pointer(VCT_GPTo1_mini)));
-      cbModel.Items.AddObject('o1-preview', TObject(Pointer(VCT_GPTo1_preview)));
-      cbModel.Items.AddObject('gpt-3.5-turbo', TObject(Pointer(VCT_GPT35TURBO)));
-      cbModel.ItemIndex := 1; // gpt-4o-mini
     end;
     AIP_GEMINI:
     begin
-      cbModel.Items.AddObject('gemini-2.5-flash', TObject(Pointer(VCT_GEMINI_25_FLASH)));
-      cbModel.Items.AddObject('gemini-2.5-pro', TObject(Pointer(VCT_GEMINI_25_PRO)));
-      cbModel.Items.AddObject('gemini-2.0-flash', TObject(Pointer(VCT_GEMINI_20_FLASH)));
-      cbModel.ItemIndex := 0; // gemini-2.5-flash
     end;
     AIP_CLAUDE:
     begin
-      cbModel.Items.AddObject('claude-3-5-sonnet-20241022', TObject(Pointer(VCT_CLAUDE_35_SONNET)));
-      cbModel.Items.AddObject('claude-3-5-haiku-20241022', TObject(Pointer(VCT_CLAUDE_35_HAIKU)));
-      cbModel.Items.AddObject('claude-3-opus-20240229', TObject(Pointer(VCT_CLAUDE_3_OPUS)));
-      cbModel.ItemIndex := 0; // claude-3-5-sonnet-20241022
     end;
     AIP_OPENROUTER:
     begin
-      cbModel.Items.AddObject('meta-llama/llama-3-8b-instruct:free', TObject(Pointer(VCT_OPENROUTER_LLAMA3_8B_FREE)));
-      cbModel.Items.AddObject('google/gemma-2-9b-it:free', TObject(Pointer(VCT_OPENROUTER_GEMMA2_9B_FREE)));
-      cbModel.Items.AddObject('deepseek/deepseek-r1:free', TObject(Pointer(VCT_OPENROUTER_DEEPSEEK_R1_FREE)));
-      cbModel.Items.AddObject('meta-llama/llama-3.2-3b-instruct:free', TObject(Pointer(VCT_OPENROUTER_LLAMA32_3B_FREE)));
-      cbModel.ItemIndex := 1; // google/gemma-2-9b-it:free
     end;
     AIP_CEREBRAS:
     begin
-      cbModel.Items.AddObject('qwen-3-235b-a22b-instruct-2507', TObject(Pointer(VCT_CUSTOM)));
-      cbModel.ItemIndex := 0;
     end;
     AIP_LOCAL:
     begin
-      cbModel.Items.AddObject('llama3.2', TObject(Pointer(VCT_LLAMA32_3B)));
-      cbModel.Items.AddObject('qwen2.5', TObject(Pointer(VCT_QWEN25_15B)));
-      cbModel.Items.AddObject('deepseek-r1:1.5b', TObject(Pointer(VCT_DEEPSEEK_R1_1_5b)));
-      cbModel.Items.AddObject('deepseek-r1:7b', TObject(Pointer(VCT_DEEPSEEK_R1_7b)));
-      cbModel.Items.AddObject('deepseek-r1:8b', TObject(Pointer(VCT_DEEPSEEK_R1_8B)));
-      cbModel.Items.AddObject('deepseek-r1:14b', TObject(Pointer(VCT_DEEPSEEK_R1_14B)));
-      cbModel.Items.AddObject('deepseek-r1:70b', TObject(Pointer(VCT_DEEPSEEK_R1_70B)));
-      cbModel.Items.AddObject('local-model', TObject(Pointer(VCT_CUSTOM)));
-      cbModel.ItemIndex := 0; // llama3.2
       edtEndpoint.Text := 'http://localhost:11434';
       edtEndpoint.Enabled := True;
     end;
@@ -306,7 +274,7 @@ begin
     
     if cbProvider.ItemIndex <> -1 then
     begin
-      LProv := TAIProvider(Pointer(cbProvider.Items.Objects[cbProvider.ItemIndex]));
+      LProv := TAIProvider(PtrInt(cbProvider.Items.Objects[cbProvider.ItemIndex]));
       FAICodeAssistant.ChatGPT.Provider := LProv;
     end;
     
@@ -320,7 +288,7 @@ begin
     end
     else if cbModel.ItemIndex <> -1 then
     begin
-      FAICodeAssistant.ChatGPT.TipoChat := TVersionChat(Pointer(cbModel.Items.Objects[cbModel.ItemIndex]));
+      FAICodeAssistant.ChatGPT.TipoChat := VCT_CUSTOM;
       FAICodeAssistant.ChatGPT.CustomModel := cbModel.Text;
     end;
     

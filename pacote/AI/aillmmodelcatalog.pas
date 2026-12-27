@@ -8,7 +8,7 @@ uses
   Classes, SysUtils;
 
 const
-  AI_LLM_CATALOG_VERIFIED_DATE = '2026-10-25';
+  AI_LLM_CATALOG_VERIFIED_DATE = '2026-12-27';
   { Nome no catalogo para "o modelo que a conta do ChatGPT usa". }
   CODEX_ACCOUNT_MODEL = 'padrao-da-conta';
 
@@ -59,7 +59,7 @@ end;
 
 function AILLMModelCount: Integer;
 begin
-  Result := 125;
+  Result := 134;
 end;
 
 function GetAILLMModelInfo(AIndex: Integer;
@@ -164,10 +164,10 @@ begin
     60: SetInfo(AInfo, 'Gemini', 'gemini-4-argon', 'Gemini 4 Argon', '', 8192, 0.7, True, True, True, False, False);
     61: SetInfo(AInfo, 'Gemini', 'gemini-3.5-flash-lite', 'Gemini 3.5 Flash-Lite', '', 8192, 0.7, True, True, True, False, False);
     62: SetInfo(AInfo, 'Gemini', 'gemini-3.1-pro-preview', 'Gemini 3.1 Pro (Preview)', '', 8192, 0.7, True, True, True, False, False);
-    63: SetInfo(AInfo, 'Claude', 'claude-sonnet-5-5', 'Claude Sonnet 5.5', ClaudeEndpoint, 8192, 1.0, True, True, True, False, False);
-    64: SetInfo(AInfo, 'Claude', 'claude-opus-5-5', 'Claude Opus 5.5', ClaudeEndpoint, 8192, 1.0, True, True, True, False, False);
+    63: SetInfo(AInfo, 'Claude', 'claude-sonnet-5-6', 'Claude Sonnet 5.6', ClaudeEndpoint, 8192, 1.0, True, True, True, False, False);
+    64: SetInfo(AInfo, 'Claude', 'claude-opus-5-6', 'Claude Opus 5.6', ClaudeEndpoint, 8192, 1.0, True, True, True, False, False);
     65: SetInfo(AInfo, 'Claude', 'claude-haiku-5-5', 'Claude Haiku 5.5', ClaudeEndpoint, 8192, 1.0, True, True, True, False, False);
-    66: SetInfo(AInfo, 'Claude', 'claude-fable-5-1', 'Claude Fable 5.1', ClaudeEndpoint, 8192, 1.0, True, True, True, False, False);
+    66: SetInfo(AInfo, 'Claude', 'claude-fable-5-2', 'Claude Fable 5.2', ClaudeEndpoint, 8192, 1.0, True, True, True, False, False);
     67: SetInfo(AInfo, 'DeepSeek', 'deepseek-flash', 'DeepSeek Flash (V4.1)', DeepSeekEndpoint, 8192, 1.0, True, True, True, True, False);
     68: SetInfo(AInfo, 'DeepSeek', 'deepseek-v4-pro', 'DeepSeek V4 Pro', DeepSeekEndpoint, 8192, 1.0, True, False, True, True, False);
     69: SetInfo(AInfo, 'Groq', 'openai/gpt-oss-120b', 'GPT-OSS 120B (Groq)', GroqEndpoint, 8192, 0.7, True, False, True, True, False);
@@ -176,9 +176,9 @@ begin
     72: SetInfo(AInfo, 'Groq', 'llama-3.1-8b-instant', 'Llama 3.1 8B (Groq)', GroqEndpoint, 8192, 0.7, True, False, True, True, False);
     73: SetInfo(AInfo, 'Mistral', 'mistral-small-2603', 'Mistral Small 4', MistralEndpoint, 8192, 0.7, True, True, True, True, False);
     74: SetInfo(AInfo, 'Mistral', 'mistral-medium-3-5', 'Mistral Medium 3.5', MistralEndpoint, 8192, 0.7, True, True, True, True, False);
-    75: SetInfo(AInfo, 'Mistral', 'mistral-large-4', 'Mistral Large 4 (Public Preview)', MistralEndpoint, 8192, 0.7, True, True, True, True, False);
+    75: SetInfo(AInfo, 'Mistral', 'mistral-large-4', 'Mistral Large 4', MistralEndpoint, 8192, 0.7, True, True, True, True, False);
     76: SetInfo(AInfo, 'xAI', 'grok-4.7', 'Grok 4.7 (xAI)', XAIEndpoint, 8192, 0.7, True, True, True, True, False);
-    77: SetInfo(AInfo, 'Qwen', 'qwen3.8-max', 'Qwen 3.8 Max', QwenEndpoint, 8192, 0.7, True, True, True, True, False);
+    77: SetInfo(AInfo, 'Qwen', 'qwen4-max', 'Qwen 4 Max', QwenEndpoint, 8192, 0.7, True, True, True, True, False);
     78: SetInfo(AInfo, 'Qwen', 'qwen3.7-plus', 'Qwen 3.7 Plus', QwenEndpoint, 8192, 0.7, True, True, True, True, False);
     79: SetInfo(AInfo, 'Qwen', 'qwen3.8-flash', 'Qwen 3.8 Flash', QwenEndpoint, 8192, 0.7, True, True, True, True, False);
     80: SetInfo(AInfo, 'Cerebras', 'gpt-oss-120b', 'GPT-OSS 120B (Cerebras)', CerebrasEndpoint, 8192, 0.7, True, False, True, True, False);
@@ -228,12 +228,25 @@ begin
     122: SetInfo(AInfo, 'GLM', 'glm-5.4', 'GLM 5.4', GLMEndpoint, 8192, 1.0, True, False, True, True, False);
     123: SetInfo(AInfo, 'GLM', 'glm-5.3', 'GLM 5.3', GLMEndpoint, 8192, 1.0, True, False, True, True, False);
     124: SetInfo(AInfo, 'GLM', 'glm-5.3-flash', 'GLM 5.3 Flash', GLMEndpoint, 8192, 1.0, True, True, True, True, False);
+    // Revisao de 27/12/2026, pelas paginas oficiais de cada empresa.
+    125: SetInfo(AInfo, 'OpenAI', 'gpt-6.3-astra', 'GPT-6.3 Astra (OpenAI)', OpenAIEndpoint, 8192, 1.0, True, True, True, True, False);
+    126: SetInfo(AInfo, 'OpenAI', 'gpt-6.1-terra', 'GPT-6.1 Terra (OpenAI)', OpenAIEndpoint, 8192, 1.0, True, True, True, True, False);
+    127: SetInfo(AInfo, 'Gemini', 'gemini-4-neon', 'Gemini 4 Neon', '', 8192, 0.7, True, True, True, False, False);
+    128: SetInfo(AInfo, 'Gemini', 'gemini-4-carbon', 'Gemini 4 Carbon', '', 8192, 0.7, True, True, True, False, False);
+    129: SetInfo(AInfo, 'Groq', 'qwen/qwen3.8-27b', 'Qwen 3.8 27B (Groq, Preview)', GroqEndpoint, 8192, 0.7, True, False, True, True, False);
+    130: SetInfo(AInfo, 'Qwen', 'qwen3.8-max', 'Qwen 3.8 Max', QwenEndpoint, 8192, 0.7, True, True, True, True, False);
+    // Ainda aceitos pelo nome, fora da lista sugerida.
+    131: SetInfo(AInfo, 'Claude', 'claude-sonnet-5-5', 'Claude Sonnet 5.5', ClaudeEndpoint, 8192, 1.0, True, True, True, False, False);
+    132: SetInfo(AInfo, 'Claude', 'claude-opus-5-5', 'Claude Opus 5.5', ClaudeEndpoint, 8192, 1.0, True, True, True, False, False);
+    133: SetInfo(AInfo, 'Claude', 'claude-fable-5-1', 'Claude Fable 5.1', ClaudeEndpoint, 8192, 1.0, True, True, True, False, False);
     95: SetInfo(AInfo, 'Local', 'deepseek_r1:7b', 'DeepSeek R1 7B (legacy local tag)', OllamaEndpoint, 4096, 0.6, False, False, False, True, False);
   else
     Result := False;
   end;
   // Historical entries remain addressable but are hidden from suggested lists.
-  AInfo.IsLegacy := AIndex in [3..25, 35..50, 92..95];
+  // 1, 2 e 97: versoes ja substituidas. 60: Gemini 4 Argon, fechado a projetos novos.
+  // 90 e 91: GPT-4.1, que a OpenAI desliga em 14/01/2027.
+  AInfo.IsLegacy := AIndex in [1..25, 35..50, 60, 90..95, 97, 131..133];
 end;
 
 function FindAILLMModel(const AProvider, AModel: string;

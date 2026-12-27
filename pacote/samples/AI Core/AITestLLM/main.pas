@@ -221,71 +221,19 @@ begin
       AIP_GEMINI: S := 'Google Gemini';
       AIP_CLAUDE: S := 'Anthropic Claude';
     else
-      S := GetEnumName(TypeInfo(TAIProvider), Ord(Prov));
+      S := GetAIProviderName(Prov);
     end;
-    cbProvider.Items.AddObject(S, TObject(Pointer(Prov)));
+    cbProvider.Items.AddObject(S, TObject(PtrInt(Ord(Prov))));
   end;
 end;
 
 procedure TfrmMain.PopulateModels(AProvider: TAIProvider);
 begin
-  cbModel.Items.Clear;
-  case AProvider of
-    AIP_OPENAI:
-    begin
-      cbModel.Items.AddObject('gpt-4o', TObject(Pointer(VCT_GPT4o)));
-      cbModel.Items.AddObject('gpt-4o-mini', TObject(Pointer(VCT_GPT4O_MINI)));
-      cbModel.Items.AddObject('o3-mini', TObject(Pointer(VCT_GPTo3_mini)));
-      cbModel.Items.AddObject('gpt-4', TObject(Pointer(VCT_GPT40)));
-      cbModel.Items.AddObject('gpt-4-turbo', TObject(Pointer(VCT_GPT40_TURBO)));
-      cbModel.Items.AddObject('o1', TObject(Pointer(VCT_GPTo1)));
-      cbModel.Items.AddObject('o1-mini', TObject(Pointer(VCT_GPTo1_mini)));
-      cbModel.Items.AddObject('o1-preview', TObject(Pointer(VCT_GPTo1_preview)));
-      cbModel.Items.AddObject('gpt-3.5-turbo', TObject(Pointer(VCT_GPT35TURBO)));
-      cbModel.Items.AddObject('[Customizado]', TObject(Pointer(VCT_CUSTOM)));
-      cbModel.ItemIndex := 1; // gpt-4o-mini
-    end;
-    AIP_GEMINI:
-    begin
-      cbModel.Items.AddObject('gemini-2.5-flash', TObject(Pointer(VCT_GEMINI_25_FLASH)));
-      cbModel.Items.AddObject('gemini-2.5-pro', TObject(Pointer(VCT_GEMINI_25_PRO)));
-      cbModel.Items.AddObject('gemini-2.0-flash', TObject(Pointer(VCT_GEMINI_20_FLASH)));
-      cbModel.Items.AddObject('[Customizado]', TObject(Pointer(VCT_CUSTOM)));
-      cbModel.ItemIndex := 0; // gemini-2.5-flash
-    end;
-    AIP_CLAUDE:
-    begin
-      cbModel.Items.AddObject('claude-3-5-sonnet', TObject(Pointer(VCT_CLAUDE_35_SONNET)));
-      cbModel.Items.AddObject('claude-3-5-haiku', TObject(Pointer(VCT_CLAUDE_35_HAIKU)));
-      cbModel.Items.AddObject('claude-3-opus', TObject(Pointer(VCT_CLAUDE_3_OPUS)));
-      cbModel.Items.AddObject('[Customizado]', TObject(Pointer(VCT_CUSTOM)));
-      cbModel.ItemIndex := 0; // claude-3-5-sonnet
-    end;
-    AIP_OPENROUTER:
-    begin
-      cbModel.Items.AddObject('deepseek/deepseek-r1:free', TObject(Pointer(VCT_OPENROUTER_DEEPSEEK_R1_FREE)));
-      cbModel.Items.AddObject('meta-llama/llama-3.2-3b-instruct:free', TObject(Pointer(VCT_OPENROUTER_LLAMA32_3B_FREE)));
-      cbModel.Items.AddObject('meta-llama/llama-3-8b-instruct:free', TObject(Pointer(VCT_OPENROUTER_LLAMA3_8B_FREE)));
-      cbModel.Items.AddObject('google/gemma-2-9b-it:free', TObject(Pointer(VCT_OPENROUTER_GEMMA2_9B_FREE)));
-      cbModel.Items.AddObject('[Customizado]', TObject(Pointer(VCT_CUSTOM)));
-      cbModel.ItemIndex := 0; // deepseek r1 free
-    end;
-    AIP_CEREBRAS:
-    begin
-      cbModel.Items.AddObject('qwen-3-235b-instruct', TObject(Pointer(VCT_CUSTOM)));
-      cbModel.ItemIndex := 0;
-    end;
-    AIP_LOCAL:
-    begin
-      cbModel.Items.AddObject('deepseek-r1:1.5b', TObject(Pointer(VCT_DEEPSEEK_R1_1_5b)));
-      cbModel.Items.AddObject('deepseek-r1:7b', TObject(Pointer(VCT_DEEPSEEK_R1_7b)));
-      cbModel.Items.AddObject('deepseek-r1:8b', TObject(Pointer(VCT_DEEPSEEK_R1_8B)));
-      cbModel.Items.AddObject('llama3.2:3b', TObject(Pointer(VCT_LLAMA32_3B)));
-      cbModel.Items.AddObject('qwen2.5:1.5b', TObject(Pointer(VCT_QWEN25_15B)));
-      cbModel.Items.AddObject('[Customizado]', TObject(Pointer(VCT_CUSTOM)));
-      cbModel.ItemIndex := 0;
-    end;
-  end;
+  { a lista vem do catalogo da biblioteca, e nao daqui }
+  GetAIModelListForProvider(AProvider, cbModel.Items);
+  { o campo ao lado, quando preenchido, vence }
+  cbModel.Items.Add('[Customizado]');
+  cbModel.ItemIndex := 0;
 end;
 
 procedure TfrmMain.cbProviderChange(Sender: TObject);
@@ -293,7 +241,7 @@ var
   Prov: TAIProvider;
 begin
   if cbProvider.ItemIndex = -1 then Exit;
-  Prov := TAIProvider(Pointer(cbProvider.Items.Objects[cbProvider.ItemIndex]));
+  Prov := TAIProvider(PtrInt(cbProvider.Items.Objects[cbProvider.ItemIndex]));
   PopulateModels(Prov);
 end;
 
@@ -309,7 +257,7 @@ begin
   Ini := TIniFile.Create(GetConfigFilename);
   try
     Ini.WriteInteger('LLM', 'Provider', cbProvider.ItemIndex);
-    Ini.WriteInteger('LLM', 'ModelIndex', cbModel.ItemIndex);
+    Ini.WriteString('LLM', 'Model', cbModel.Text);
     Ini.WriteString('LLM', 'CustomModel', edtCustomModel.Text);
     Ini.WriteString('LLM', 'URL', edtURL.Text);
     Ini.WriteString('LLM', 'LocalIP', edtLocalIP.Text);
@@ -342,7 +290,9 @@ begin
     cbProvider.ItemIndex := Ini.ReadInteger('LLM', 'Provider', 0);
     cbProviderChange(nil); // popula os modelos da engine correspondente
 
-    cbModel.ItemIndex := Ini.ReadInteger('LLM', 'ModelIndex', 0);
+    { pelo nome: a posicao muda quando o catalogo e atualizado }
+    cbModel.ItemIndex := cbModel.Items.IndexOf(Ini.ReadString('LLM', 'Model', ''));
+    if cbModel.ItemIndex < 0 then cbModel.ItemIndex := 0;
     edtCustomModel.Text := Ini.ReadString('LLM', 'CustomModel', '');
     edtURL.Text := Ini.ReadString('LLM', 'URL', '');
     edtLocalIP.Text := Ini.ReadString('LLM', 'LocalIP', 'http://localhost:11434');
@@ -638,7 +588,7 @@ var
 
   // Credenciais
   SelectedProv: TAIProvider;
-  SelectedModel: TVersionChat;
+  SelectedModel: string;
 begin
   if gridTests.RowCount <= 1 then
   begin
@@ -675,8 +625,10 @@ begin
     gridResults.Cells[4, I] := '';
   end;
 
-  SelectedProv := TAIProvider(Pointer(cbProvider.Items.Objects[cbProvider.ItemIndex]));
-  SelectedModel := TVersionChat(Pointer(cbModel.Items.Objects[cbModel.ItemIndex]));
+  SelectedProv := TAIProvider(PtrInt(cbProvider.Items.Objects[cbProvider.ItemIndex]));
+  SelectedModel := Trim(edtCustomModel.Text);
+  if (SelectedModel = '') and (cbModel.ItemIndex < cbModel.Items.Count - 1) then
+    SelectedModel := cbModel.Text;
 
   AddLog('=== Iniciando Execução Bateria de Testes (' + IntToStr(TotalTests) + ') ===');
 
@@ -718,8 +670,8 @@ begin
 
       // Configurar o componente ChatGPT1
       ChatGPT1.Provider := SelectedProv;
-      ChatGPT1.TipoChat := SelectedModel;
-      ChatGPT1.CustomModel := edtCustomModel.Text;
+      ChatGPT1.TipoChat := VCT_CUSTOM;
+      ChatGPT1.CustomModel := SelectedModel;
       ChatGPT1.URL := edtURL.Text;
       ChatGPT1.LocalIP := edtLocalIP.Text;
       ChatGPT1.TOKEN := edtToken.Text;

@@ -11,6 +11,7 @@ Os exemplos a seguir são projetos visuais prontos para compilação e execuçã
 | Exemplo | Caminho | Descrição |
 |---|---|---|
 | **[async_chat_demo](AI/async_chat_demo/)** | `pacote/samples/AI/async_chat_demo` | Chat visual assincrono com streaming, estados, Temperature e cancelamento. |
+| **[ai_access_demo](AI/ai_access_demo/)** | `pacote/samples/AI/ai_access_demo` | Testa a IA pela conta (ChatGPT, Google), por chave de API ou por modelo local. |
 | **[llm_provider_demo](AI/llm_provider_demo/)** | `pacote/samples/AI/llm_provider_demo` | Factory de providers, payload configuravel e catalogo central de modelos. |
 | **[cnn_demo](AI/cnn_demo/)**<br><br>![cnn_demo](../../screenshots/cnn_demo.jpg) | `pacote/samples/AI/cnn_demo` | Classificação de imagens usando redes convolucionais com TensorFlow e Python. |
 | **[face_detection_demo](AI/face_detection_demo/)** | `pacote/samples/AI/face_detection_demo` | Detecção e rastreamento facial em tempo real com OpenCV. |

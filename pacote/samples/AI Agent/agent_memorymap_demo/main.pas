@@ -576,20 +576,35 @@ begin
   RunContractTests;
 end;
 
+{ O primeiro modelo sugerido pelo catalogo da biblioteca. }
+function FirstModel(AProvider: TAIProvider): string;
+var
+  L: TStringList;
+begin
+  Result := '';
+  L := TStringList.Create;
+  try
+    GetAIModelListForProvider(AProvider, L);
+    if L.Count > 0 then Result := L[0];
+  finally
+    L.Free;
+  end;
+end;
+
 procedure TfrmAgentMemoryMapDemo.cbProviderChange(Sender: TObject);
 begin
   case cbProvider.ItemIndex of
     0: begin // OpenAI
          edtBaseURL.Text := 'https://api.openai.com/v1';
-         edtModel.Text := 'gpt-4o-mini';
+         edtModel.Text := FirstModel(AIP_OPENAI);
        end;
     1: begin // OpenRouter
          edtBaseURL.Text := 'https://openrouter.ai/api/v1';
-         edtModel.Text := 'google/gemma-2-9b-it:free';
+         edtModel.Text := FirstModel(AIP_OPENROUTER);
        end;
     2: begin // Cerebras
          edtBaseURL.Text := 'https://api.cerebras.ai/v1';
-         edtModel.Text := 'qwen-3-235b-a22b-instruct-2507';
+         edtModel.Text := FirstModel(AIP_CEREBRAS);
        end;
     3: begin // Local
          edtBaseURL.Text := 'http://localhost:8095';
@@ -597,11 +612,11 @@ begin
        end;
     4: begin // Gemini
          edtBaseURL.Text := 'https://generativelanguage.googleapis.com';
-         edtModel.Text := 'gemini-2.5-flash';
+         edtModel.Text := FirstModel(AIP_GEMINI);
        end;
     5: begin // Claude
          edtBaseURL.Text := 'https://api.anthropic.com/v1';
-         edtModel.Text := 'claude-3-5-sonnet-20241022';
+         edtModel.Text := FirstModel(AIP_CLAUDE);
        end;
   end;
 end;

@@ -242,8 +242,8 @@ begin
   FcbModel.SetBounds(20, 112, 200, 25);
   FcbModel.Items.Add('llama3.2');
   FcbModel.Items.Add('deepseek-r1:8b');
-  FcbModel.Items.Add('gpt-4o-mini');
-  FcbModel.Items.Add('gemini-2.5-flash');
+  FcbModel.Items.Add('gpt-6-luna');
+  FcbModel.Items.Add('gemini-3.8-flash');
   FcbModel.ItemIndex := 0;
 
   with TLabel.Create(Self) do begin Parent := FTabConfig; SetBounds(20,140,200,18); Caption := 'Model Version:'; end;

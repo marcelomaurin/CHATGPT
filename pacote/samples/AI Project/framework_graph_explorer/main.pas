@@ -1511,6 +1511,21 @@ begin
   end;
 end;
 
+{ O primeiro modelo sugerido pelo catalogo da biblioteca. }
+function FirstModel(AProvider: TAIProvider): string;
+var
+  L: TStringList;
+begin
+  Result := '';
+  L := TStringList.Create;
+  try
+    GetAIModelListForProvider(AProvider, L);
+    if L.Count > 0 then Result := L[0];
+  finally
+    L.Free;
+  end;
+end;
+
 procedure TfrmMain.cbProviderChange(Sender: TObject);
 begin
   edtToken.Enabled := cbProvider.ItemIndex <> 0;
@@ -1518,12 +1533,12 @@ begin
   edtEndpoint.Enabled := cbProvider.ItemIndex <> 0;
   case cbProvider.ItemIndex of
     0: begin edtModel.Text := ''; edtEndpoint.Text := ''; end;
-    1: begin edtModel.Text := 'gpt-4o-mini'; edtEndpoint.Text := 'https://api.openai.com/v1/chat/completions'; end;
-    2: begin edtModel.Text := 'google/gemma-2-9b-it:free'; edtEndpoint.Text := 'https://openrouter.ai/api/v1/chat/completions'; end;
-    3: begin edtModel.Text := 'qwen-3-235b-a22b-instruct-2507'; edtEndpoint.Text := 'https://api.cerebras.ai/v1/chat/completions'; end;
+    1: begin edtModel.Text := FirstModel(AIP_OPENAI); edtEndpoint.Text := 'https://api.openai.com/v1/chat/completions'; end;
+    2: begin edtModel.Text := FirstModel(AIP_OPENROUTER); edtEndpoint.Text := 'https://openrouter.ai/api/v1/chat/completions'; end;
+    3: begin edtModel.Text := FirstModel(AIP_CEREBRAS); edtEndpoint.Text := 'https://api.cerebras.ai/v1/chat/completions'; end;
     4: begin edtModel.Text := 'llama3.2:3b'; edtEndpoint.Text := 'http://localhost:11434'; end;
-    5: begin edtModel.Text := 'gemini-2.5-flash'; edtEndpoint.Text := ''; end;
-    6: begin edtModel.Text := 'claude-3-5-sonnet-20241022'; edtEndpoint.Text := 'https://api.anthropic.com/v1/messages'; end;
+    5: begin edtModel.Text := FirstModel(AIP_GEMINI); edtEndpoint.Text := ''; end;
+    6: begin edtModel.Text := FirstModel(AIP_CLAUDE); edtEndpoint.Text := 'https://api.anthropic.com/v1/messages'; end;
   end;
 end;
 
