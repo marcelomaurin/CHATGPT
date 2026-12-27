@@ -5,6 +5,8 @@ Todas as alterações relevantes para a suíte de componentes Lazarus AI Suite s
 ## [Não lançado]
 
 ### Adicionado
+- **AI Project Core**: `TAIApprovalLog` (`aiapprovallog.pas`), aprovação opcional de um documento por versão, com regras, pedidos,
+  respostas informadas por outra pessoa ou dadas pelo aprovador, e histórico. Usado pelo MultiProject. Teste `test_aiapprovallog`.
 - **AI Project Core**: `TAIDocLog` (`aidocversions.pas`), documento em capítulos com versões, impressão digital SHA-256
   do conteúdo, confirmação e comparação do que entrou e saiu. Teste `test_aidocversions`.
 - **AI Project**: `TAIDocView` (`aidocview.pas`), leitura desse documento numa folha, com índice, tabelas, imagens, ações
