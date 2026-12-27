@@ -33,6 +33,7 @@ Fornecer uma camada agnóstica de UI (sem dependência de formulários LCL) capa
 | [`aireviewcycle.pas`](aireviewcycle.pas) | `TAIReviewLog` | Ciclos de revisão em cascata: motivo, revisão anterior e nova, conferência de cada item com impacto e texto, aprovação e histórico. |
 | [`aifeasibilitylog.pas`](aifeasibilitylog.pas) | `TAIFeasibilityLog` | Pareceres de viabilidade: conclusão, razões, limites, alternativas e aceite, válidos só para o escopo avaliado. |
 | [`aitextpack.pas`](aitextpack.pas) | `AIPackText`, `AITryUnpackText` | Texto compactado com impressão SHA-1 conferida, para guardar cópias dentro de um JSON. |
+| [`aichattranscript.pas`](aichattranscript.pas) | `TAIChatTranscript` | Conversa guardada entre pessoa e assistente, com o trecho final limitado por tamanho. |
 | [`aijsonutils.pas`](aijsonutils.pas) | [`TAIJsonUtils`](aijsonutils.pas) | Helpers para serialização de documentos de projetos, cronogramas e grafos em JSON. |
 | [`aiproject_core.pas`](aiproject_core.pas) | `openai_project_core` | Unit de registro do pacote. |
 
@@ -49,4 +50,5 @@ Fornecer uma camada agnóstica de UI (sem dependência de formulários LCL) capa
 - [**`tests/test_aireviewcycle.lpr`**](../../tests/test_aireviewcycle.lpr): 19 verificações dos ciclos de revisão.
 - [**`tests/test_aifeasibilitylog.lpr`**](../../tests/test_aifeasibilitylog.lpr): 15 verificações dos pareceres de viabilidade.
 - [**`tests/test_aitextpack.lpr`**](../../tests/test_aitextpack.lpr): 7 verificações do texto compactado.
+- [**`tests/test_aichattranscript.lpr`**](../../tests/test_aichattranscript.lpr): 8 verificações da conversa guardada.
 - [**`tests/test_aicostmodel.lpr`**](../../tests/test_aicostmodel.lpr): 22 verificações de custo, acumulação e valores em R$.

@@ -15,7 +15,7 @@
     </CompilerOptions>
     <Description Value="Lazarus AI Suite: lightweight serializable project, task, revision and action core; durations, task dependency graph, work calendar, CPM scheduler, resource load and leveling, task types (work = duration x units), costs with accrual, undo history and JSON document utilities."/>
     <License Value="OPEN SOURCE GPL3"/>
-    <Files Count="14">
+    <Files Count="15">
       <Item1>
         <Filename Value="..\AI Project Core\aiproject_core.pas"/>
         <UnitName Value="aiproject_core"/>
@@ -72,6 +72,10 @@
         <Filename Value="..\AI Project Core\aitextpack.pas"/>
         <UnitName Value="aitextpack"/>
       </Item14>
+      <Item15>
+        <Filename Value="..\AI Project Core\aichattranscript.pas"/>
+        <UnitName Value="aichattranscript"/>
+      </Item15>
     </Files>
     <RequiredPkgs Count="1">
       <Item1>
