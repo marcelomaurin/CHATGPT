@@ -6,6 +6,9 @@ Todas as alterações relevantes para a suíte de componentes Lazarus AI Suite s
 
 ### Adicionado
 - **AI Industrial**: `aimotionaxis.pas` / `TAIMotionAxis`, simulação determinística de eixo de passo em malha aberta (fuso/correia, perfil triangular/trapezoidal, curva torque × velocidade, posição comandada e real, estol e limites, histórico SI); sem I/O físico. Teste `test_aimotionaxis`. Cancelamento cooperativo opcional de `RunMotionAxis`, sem resultado parcial; teste de interrupção e reexecução. Validação de compilação da extensão pendente.
+- **AI Project Core**: `TAIBackgroundAsk` (`aibackgroundask.pas`), pedido demorado fora da linha principal, com andamento,
+  cancelar e descarte da resposta atrasada. Sem LCL. Teste `test_aibackgroundask`.
+- **AI**: os provedores de LLM põem o código HTTP no erro (`HTTP 401: ...`) quando o servidor recusa o pedido.
 - **AI Project Core**: `TAIDecisionLog` (`aidecisionlog.pas`), registro de dúvidas e decisões com resposta,
   evidência, aprovador e datas, gravado em JSON. Usado pelo MultiProject. Teste `test_aidecisionlog`.
 - **AI Project Core**: `TAIReviewLog` (`aireviewcycle.pas`), ciclos de revisão em cascata com impacto por item,

@@ -608,6 +608,9 @@ begin
           FLastError := ParseAPIError(FLastRawResponse);
           if FLastError = '' then
             FLastError := 'Resposta vazia da API.';
+          { o codigo diz a causa: chave (401), limite (429), servidor (5xx) }
+          if LHTTP.ResponseStatusCode >= 400 then
+            FLastError := Format('HTTP %d: %s', [LHTTP.ResponseStatusCode, FLastError]);
         end;
         Break;
       except
