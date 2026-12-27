@@ -26,7 +26,7 @@ unit aiantigravitybridge;
 interface
 
 uses
-  Classes, SysUtils, process, pipes, aillmproviders;
+  Classes, SysUtils, process, pipes, aillmproviders, aillmlocalcli;
 
 const
   ANTIGRAVITY_DEFAULT_TIMEOUT = 600000;
@@ -38,30 +38,17 @@ type
 
   { TAILLMAntigravityProvider }
 
-  TAILLMAntigravityProvider = class(TAILLMProviderBase)
+  TAILLMAntigravityProvider = class(TAILLMLocalCLIProvider)
   private
-    FCancelFlag: Boolean;
-    FCancelLock: TRTLCriticalSection;
-    FProcess: TProcess;
-    function CancelRequested: Boolean;
     function ResolveWorkingDir(const AConfig: TAILLMProviderConfig): string;
     function BuildPrompt(const AConfig: TAILLMProviderConfig): string;
-    function RunCLI(const ACLIPath, AWorkDir: string; AArgs: TStrings;
-      ATimeoutMs: Integer; out AStdOut, AStdErr: string; out AExitCode: Integer;
-      out ATimedOut: Boolean): Boolean;
   public
     constructor Create; override;
-    destructor Destroy; override;
-    function SupportsStreaming: Boolean; override;
-    function SupportsTemperature: Boolean; override;
     function BuildEndpoint(const AConfig: TAILLMProviderConfig): string; override;
     function BuildRequest(const AConfig: TAILLMProviderConfig): string; override;
-    procedure BuildHeaders(const AConfig: TAILLMProviderConfig;
-      AHeaders: TStrings); override;
     function ParseResponse(const ARawResponse: string): string; override;
     function Send(const AConfig: TAILLMProviderConfig;
       const AOnStreamData: TAILLMStreamDataEvent; out AAnswer: string): Boolean; override;
-    procedure Cancel; override;
   end;
 
 { Procura o CLI agy: %USERPROFILE%\.gemini\bin e depois o PATH. '' se nao achar. }
@@ -117,75 +104,10 @@ end;
 
 {$IFDEF WINDOWS}
 function QuoteWindowsArg(const AArg: string): string;
-var
-  I, J, LSlashes: Integer;
 begin
-  Result := '"';
-  I := 1;
-  while I <= Length(AArg) do
-  begin
-    LSlashes := 0;
-    while (I <= Length(AArg)) and (AArg[I] = '\') do
-    begin
-      Inc(LSlashes);
-      Inc(I);
-    end;
-    if I > Length(AArg) then
-    begin
-      // Barras no fim: dobrar para nao escaparem a aspa de fechamento.
-      for J := 1 to LSlashes * 2 do
-        Result := Result + '\';
-      Break;
-    end;
-    if AArg[I] = '"' then
-    begin
-      for J := 1 to LSlashes * 2 + 1 do
-        Result := Result + '\';
-      Result := Result + '"';
-    end
-    else
-    begin
-      for J := 1 to LSlashes do
-        Result := Result + '\';
-      Result := Result + AArg[I];
-    end;
-    Inc(I);
-  end;
-  Result := Result + '"';
+  Result := QuoteCLIArg(AArg);
 end;
 {$ENDIF}
-
-procedure DrainPipe(AStream: TInputPipeStream; var AText: string);
-var
-  LBuf: array[0..8191] of Char;
-  LAvail, LRead: LongInt;
-begin
-  if AStream = nil then
-    Exit;
-  LAvail := AStream.NumBytesAvailable;
-  while LAvail > 0 do
-  begin
-    if LAvail > SizeOf(LBuf) then
-      LAvail := SizeOf(LBuf);
-    LRead := AStream.Read(LBuf, LAvail);
-    if LRead <= 0 then
-      Break;
-    SetLength(AText, Length(AText) + LRead);
-    Move(LBuf[0], AText[Length(AText) - LRead + 1], LRead);
-    LAvail := AStream.NumBytesAvailable;
-  end;
-end;
-
-procedure AddArg(AProc: TProcess; const AArg: string);
-begin
-  {$IFDEF WINDOWS}
-  // TProcess do FPC 3.2 so poe aspas quando ha espaco e nao ha aspas;
-  // com o argumento ja citado ele e repassado sem alteracao.
-  AProc.Parameters.Add(QuoteWindowsArg(AArg));
-  {$ELSE}
-  AProc.Parameters.Add(AArg);
-  {$ENDIF}
-end;
 
 function ListAntigravityModels(AList: TStrings; const ACLIPath: string): Boolean;
 var
@@ -210,7 +132,7 @@ begin
   LLines := TStringList.Create;
   try
     LProc.Executable := LCLI;
-    AddArg(LProc, 'models');
+    AddCLIArg(LProc, 'models');
     LProc.Options := [poUsePipes, poNoConsole];
     try
       LProc.Execute;
@@ -220,13 +142,13 @@ begin
     LStart := GetTickCount64;
     while LProc.Running and (GetTickCount64 - LStart < 60000) do
     begin
-      DrainPipe(LProc.Output, LOut);
-      DrainPipe(LProc.Stderr, LErr);
+      DrainCLIPipe(LProc.Output, LOut);
+      DrainCLIPipe(LProc.Stderr, LErr);
       Sleep(50);
     end;
     if LProc.Running then
       LProc.Terminate(1);
-    DrainPipe(LProc.Output, LOut);
+    DrainCLIPipe(LProc.Output, LOut);
     LLines.Text := LOut;
     for I := 0 to LLines.Count - 1 do
     begin
@@ -247,47 +169,7 @@ end;
 constructor TAILLMAntigravityProvider.Create;
 begin
   inherited Create;
-  InitCriticalSection(FCancelLock);
   SetProviderIdentity('antigravity', 'Google Antigravity', '');
-end;
-
-destructor TAILLMAntigravityProvider.Destroy;
-begin
-  inherited Destroy;
-  DoneCriticalSection(FCancelLock);
-end;
-
-function TAILLMAntigravityProvider.CancelRequested: Boolean;
-begin
-  EnterCriticalSection(FCancelLock);
-  try
-    Result := FCancelFlag;
-  finally
-    LeaveCriticalSection(FCancelLock);
-  end;
-end;
-
-procedure TAILLMAntigravityProvider.Cancel;
-begin
-  EnterCriticalSection(FCancelLock);
-  try
-    FCancelFlag := True;
-    if (FProcess <> nil) and FProcess.Running then
-      FProcess.Terminate(1);
-  finally
-    LeaveCriticalSection(FCancelLock);
-  end;
-  inherited Cancel;
-end;
-
-function TAILLMAntigravityProvider.SupportsStreaming: Boolean;
-begin
-  Result := False;
-end;
-
-function TAILLMAntigravityProvider.SupportsTemperature: Boolean;
-begin
-  Result := False;
 end;
 
 function TAILLMAntigravityProvider.ResolveWorkingDir(
@@ -337,13 +219,6 @@ begin
   end;
 end;
 
-procedure TAILLMAntigravityProvider.BuildHeaders(
-  const AConfig: TAILLMProviderConfig; AHeaders: TStrings);
-begin
-  if AHeaders <> nil then
-    AHeaders.Clear;
-end;
-
 function TAILLMAntigravityProvider.ParseResponse(
   const ARawResponse: string): string;
 var
@@ -364,77 +239,6 @@ begin
   end;
 end;
 
-function TAILLMAntigravityProvider.RunCLI(const ACLIPath, AWorkDir: string;
-  AArgs: TStrings; ATimeoutMs: Integer; out AStdOut, AStdErr: string;
-  out AExitCode: Integer; out ATimedOut: Boolean): Boolean;
-var
-  LProc: TProcess;
-  LStart: QWord;
-  I: Integer;
-begin
-  Result := False;
-  AStdOut := '';
-  AStdErr := '';
-  AExitCode := -1;
-  ATimedOut := False;
-  LProc := TProcess.Create(nil);
-  try
-    LProc.Executable := ACLIPath;
-    LProc.CurrentDirectory := AWorkDir;
-    for I := 0 to AArgs.Count - 1 do
-      AddArg(LProc, AArgs[I]);
-    LProc.Options := [poUsePipes, poNoConsole];
-    EnterCriticalSection(FCancelLock);
-    try
-      if FCancelFlag then
-        Exit;
-      FProcess := LProc;
-    finally
-      LeaveCriticalSection(FCancelLock);
-    end;
-    try
-      LProc.Execute;
-    except
-      on E: Exception do
-      begin
-        AStdErr := E.Message;
-        Exit;
-      end;
-    end;
-    LProc.CloseInput;
-    LStart := GetTickCount64;
-    // Le so o que ja esta disponivel: processos filhos do agy podem herdar os
-    // pipes, entao nao esperamos EOF, e sim o termino do proprio agy.
-    while LProc.Running do
-    begin
-      DrainPipe(LProc.Output, AStdOut);
-      DrainPipe(LProc.Stderr, AStdErr);
-      if CancelRequested then
-        Break;
-      if GetTickCount64 - LStart >= QWord(ATimeoutMs) then
-      begin
-        ATimedOut := True;
-        Break;
-      end;
-      Sleep(50);
-    end;
-    if LProc.Running then
-      LProc.Terminate(1);
-    DrainPipe(LProc.Output, AStdOut);
-    DrainPipe(LProc.Stderr, AStdErr);
-    AExitCode := LProc.ExitCode;
-    Result := not ATimedOut and not CancelRequested;
-  finally
-    EnterCriticalSection(FCancelLock);
-    try
-      FProcess := nil;
-    finally
-      LeaveCriticalSection(FCancelLock);
-    end;
-    LProc.Free;
-  end;
-end;
-
 function TAILLMAntigravityProvider.Send(const AConfig: TAILLMProviderConfig;
   const AOnStreamData: TAILLMStreamDataEvent; out AAnswer: string): Boolean;
 var
@@ -449,12 +253,7 @@ begin
   AAnswer := '';
   SetLastError('');
   SetLastRawResponse('');
-  EnterCriticalSection(FCancelLock);
-  try
-    FCancelFlag := False;
-  finally
-    LeaveCriticalSection(FCancelLock);
-  end;
+  ResetCancel;
 
   LCLI := BuildEndpoint(AConfig);
   if (LCLI = '') or not FileExists(LCLI) then
@@ -524,7 +323,7 @@ begin
       LArgs.Add('--dangerously-skip-permissions');
 
     // Margem para o agy encerrar sozinho pelo --print-timeout.
-    RunCLI(LCLI, LWorkDir, LArgs, LTimeout + 15000, LOut, LErr, LExitCode,
+    RunCLI(LCLI, LWorkDir, LArgs, '', LTimeout + 15000, LOut, LErr, LExitCode,
       LTimedOut);
   finally
     LArgs.Free;

@@ -24,7 +24,8 @@ type
     llmMistral,
     llmXAI,
     llmQwen,
-    llmAntigravity
+    llmAntigravity,
+    llmCodex
   );
 
   TAILLMProviderConfig = record
@@ -39,7 +40,8 @@ type
     MaxTokens: Integer;
     Temperature: Double;
     Stream: Boolean;
-    // Usados pelo provider Antigravity, que executa o CLI local agy.
+    // Usados pelos providers de conta (Antigravity e ChatGPT), que executam o
+    // programa oficial instalado. O do ChatGPT so usa WorkingDir.
     WorkingDir: string;
     AgentMode: string;
     SkipPermissions: Boolean;
@@ -186,7 +188,7 @@ function AILLMProviderKindName(AKind: TAILLMProviderKind): string;
 implementation
 
 uses
-  fpjson, jsonparser, opensslsockets, aiantigravitybridge;
+  fpjson, jsonparser, opensslsockets, aiantigravitybridge, aicodexbridge;
 
 type
   TAILLMStreamingResponseStream = class(TMemoryStream)
@@ -233,6 +235,7 @@ begin
     llmXAI: Result := 'xAI';
     llmQwen: Result := 'Qwen';
     llmAntigravity: Result := 'Google Antigravity';
+    llmCodex: Result := 'ChatGPT (conta)';
   end;
 end;
 
@@ -939,6 +942,7 @@ begin
     llmQwen: Result := TAILLMHostedCompatibleProvider.CreateHosted('qwen', 'Qwen',
       'https://WORKSPACE_ID.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1/chat/completions');
     llmAntigravity: Result := TAILLMAntigravityProvider.Create;
+    llmCodex: Result := TAILLMCodexProvider.Create;
   else
     Result := TAILLMOpenAIProvider.Create;
   end;
@@ -974,6 +978,7 @@ begin
   else if (LName = 'xai') or (LName = 'grok') then Result := llmXAI
   else if (LName = 'qwen') or (LName = 'alibaba') or (LName = 'dashscope') then Result := llmQwen
   else if (LName = 'antigravity') or (LName = 'google antigravity') then Result := llmAntigravity
+  else if (LName = 'codex') or (LName = 'chatgpt (conta)') then Result := llmCodex
   else
     Result := llmOpenAI;
 end;

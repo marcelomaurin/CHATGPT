@@ -9,7 +9,7 @@ interface
 
 uses
   funcoes, aibase, airagbridge, aitracebridge, aillmproviders, 
-  aiantigravitybridge, aillmmodelcatalog, aicapabilities, aimodelrouter, 
+  aillmlocalcli, aicodexbridge, aiantigravitybridge, aillmmodelcatalog, aicapabilities, aimodelrouter, 
   aiunifiedllm, aiplatform, airuntimepaths, ailibraryloader, aiprocessrunner, 
   aimodelmanager, chatgpt, tokenizer, aicodeassistant, aipromptbuilder, 
   aimodelregistry, DBTokenList, GroupResponse, iaschedule, LazarusPackageIntf;

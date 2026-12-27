@@ -9,6 +9,8 @@ uses
 
 const
   AI_LLM_CATALOG_VERIFIED_DATE = '2026-10-25';
+  { Nome no catalogo para "o modelo que a conta do ChatGPT usa". }
+  CODEX_ACCOUNT_MODEL = 'padrao-da-conta';
 
 type
   TAILLMModelInfo = record
@@ -57,7 +59,7 @@ end;
 
 function AILLMModelCount: Integer;
 begin
-  Result := 118;
+  Result := 119;
 end;
 
 function GetAILLMModelInfo(AIndex: Integer;
@@ -215,6 +217,8 @@ begin
     115: SetInfo(AInfo, 'Antigravity', 'claude-sonnet-5-5-low', 'Claude Sonnet 5.5 (Low) - Antigravity', AntigravityEndpoint, 8192, 0.7, False, True, True, False, False);
     116: SetInfo(AInfo, 'Antigravity', 'claude-sonnet-5-5-medium', 'Claude Sonnet 5.5 (Medium) - Antigravity', AntigravityEndpoint, 8192, 0.7, False, True, True, False, False);
     117: SetInfo(AInfo, 'Antigravity', 'claude-sonnet-5-5-high', 'Claude Sonnet 5.5 (High) - Antigravity', AntigravityEndpoint, 8192, 0.7, False, True, True, False, False);
+    // Conta do ChatGPT (programa Codex): os modelos dependem do plano da pessoa.
+    118: SetInfo(AInfo, 'Codex', CODEX_ACCOUNT_MODEL, 'Modelo padrao da conta - ChatGPT', '', 8192, 0.7, False, True, True, False, False);
     95: SetInfo(AInfo, 'Local', 'deepseek_r1:7b', 'DeepSeek R1 7B (legacy local tag)', OllamaEndpoint, 4096, 0.6, False, False, False, True, False);
   else
     Result := False;

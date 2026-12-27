@@ -18,6 +18,7 @@ TESTS = (
     'test_airobot_driver',
     'test_aimotionaxis',
     'test_aimcp_stdio',
+    'test_aicodexbridge',
 )
 
 

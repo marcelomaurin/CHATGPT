@@ -37,6 +37,14 @@
         <UnitName Value="aillmproviders"/>
       </Item>
       <Item>
+        <Filename Value="..\AI\aillmlocalcli.pas"/>
+        <UnitName Value="aillmlocalcli"/>
+      </Item>
+      <Item>
+        <Filename Value="..\AI\aicodexbridge.pas"/>
+        <UnitName Value="aicodexbridge"/>
+      </Item>
+      <Item>
         <Filename Value="..\AI\aiantigravitybridge.pas"/>
         <UnitName Value="aiantigravitybridge"/>
       </Item>

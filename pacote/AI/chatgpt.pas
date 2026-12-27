@@ -7,7 +7,7 @@ interface
 uses
   Classes, SysUtils, LazUTF8, IniFiles, fpjson, jsonparser,
   fphttpclient, opensslsockets, LResources, aibase, aillmproviders,
-  aillmmodelcatalog, aitracebridge, aiantigravitybridge;
+  aillmmodelcatalog, aitracebridge, aiantigravitybridge, aicodexbridge;
 
 const
   CHATGPT_LIB_VERSION = '1.8';
@@ -97,7 +97,15 @@ type
     AIP_MISTRAL,    // 12
     AIP_XAI,        // 13
     AIP_QWEN,       // 14 - Alibaba Cloud Model Studio
-    AIP_ANTIGRAVITY // 15 - agente do Google Antigravity IDE (ponte via CLI)
+    AIP_ANTIGRAVITY, // 15 - agente do Google Antigravity IDE (ponte via CLI)
+    AIP_CODEX       // 16 - conta do ChatGPT, pelo programa oficial Codex
+  );
+
+  { Como o provedor e usado, para a tela separar o que cobra por uso do que nao. }
+  TAIProviderAccess = (
+    paKey,      { chave de API: cobra por uso }
+    paAccount,  { conta que a pessoa ja tem: gasta o limite do plano }
+    paLocal     { modelo na maquina ou na rede da pessoa }
   );
 
   TAILLMRequestState = (
@@ -242,6 +250,7 @@ type
 function GetAIProviderName(AProvider: TAIProvider): string;
 function GetAIProviderCatalogName(AProvider: TAIProvider): string;
 function TryGetAIProviderFromName(const AName: string; out AProvider: TAIProvider): Boolean;
+function GetAIProviderAccess(AProvider: TAIProvider): TAIProviderAccess;
 function GetAIProviderFromIndex(AIndex: Integer): TAIProvider;
 function GetDefaultEndpointForProvider(AProvider: TAIProvider): string;
 procedure GetAIProviderList(AOutList: TStrings);
@@ -387,6 +396,7 @@ begin
     AIP_XAI:        Result := 'xAI';
     AIP_QWEN:       Result := 'Qwen';
     AIP_ANTIGRAVITY: Result := 'Google Antigravity';
+    AIP_CODEX:      Result := 'ChatGPT (conta)';
   else
     Result := 'OpenAI';
   end;
@@ -400,8 +410,19 @@ begin
     AIP_CLAUDE: Result := 'Claude';
     AIP_DEEPSEEK: Result := 'DeepSeek';
     AIP_ANTIGRAVITY: Result := 'Antigravity';
+    AIP_CODEX: Result := 'Codex';
   else
     Result := GetAIProviderName(AProvider);
+  end;
+end;
+
+function GetAIProviderAccess(AProvider: TAIProvider): TAIProviderAccess;
+begin
+  case AProvider of
+    AIP_ANTIGRAVITY, AIP_CODEX: Result := paAccount;
+    AIP_LOCAL, AIP_LLAMA_CPP, AIP_NEURAL_API: Result := paLocal;
+  else
+    Result := paKey;
   end;
 end;
 
@@ -447,6 +468,7 @@ begin
     AIP_QWEN: Result := 'https://WORKSPACE_ID.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1/chat/completions';
     // Nao e HTTP: caminho do CLI agy do Antigravity ('' se nao estiver instalado).
     AIP_ANTIGRAVITY: Result := FindAntigravityCLI;
+    AIP_CODEX: Result := FindCodexCLI;
   else
     Result := 'https://api.openai.com/v1/chat/completions';
   end;
@@ -647,6 +669,7 @@ begin
     AIP_XAI: Result := llmXAI;
     AIP_QWEN: Result := llmQwen;
     AIP_ANTIGRAVITY: Result := llmAntigravity;
+    AIP_CODEX: Result := llmCodex;
   else
     Result := llmOpenAI;
   end;
@@ -669,7 +692,9 @@ begin
   AConfig.MaxTokens := FMaxTokens;
   AConfig.Temperature := FTemperature;
   AConfig.Stream := FStreaming;
-  AConfig.WorkingDir := UTF8Encode(FAntigravityWorkDir);
+  // a conta do ChatGPT roda numa pasta vazia: nao le arquivo da pessoa
+  if FProvider = AIP_ANTIGRAVITY then
+    AConfig.WorkingDir := UTF8Encode(FAntigravityWorkDir);
   AConfig.AgentMode := UTF8Encode(FAntigravityMode);
   AConfig.SkipPermissions := FAntigravitySkipPermissions;
 end;
@@ -927,6 +952,8 @@ begin
 
   if FProvider = AIP_ANTIGRAVITY then
     Exit(GetAILLMDefaultModel('Antigravity'));
+  if FProvider = AIP_CODEX then
+    Exit(GetAILLMDefaultModel('Codex'));
 
   case FTipoChat of
     VCT_GPT61_SOL: Exit('gpt-6.1-sol');

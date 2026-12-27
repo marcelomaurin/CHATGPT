@@ -5,6 +5,14 @@ Todas as alterações relevantes para a suíte de componentes Lazarus AI Suite s
 ## [Não lançado]
 
 ### Adicionado
+- **AI**: provedor `AIP_CODEX`, **ChatGPT pela conta** (`aicodexbridge.pas`): usa o plano do ChatGPT da pessoa, pelo
+  programa oficial Codex, sem chave paga por uso. Recusa o pedido se o Codex estiver com chave de API, não repassa
+  `OPENAI_API_KEY` nem `CODEX_API_KEY`, e roda só de leitura numa pasta vazia. `CodexLoginState` diz se há conta
+  conectada e `StartCodexLogin` abre o login oficial. Teste `test_aicodexbridge`. A resposta com conta de verdade e o
+  Windows ainda não foram ensaiados.
+- **AI**: `GetAIProviderAccess`, que separa os provedores por **chave** (`paKey`, cobra por uso), **conta** (`paAccount`,
+  gasta o limite do plano: ChatGPT e Google Antigravity) e **local** (`paLocal`).
+- **AI**: `aillmlocalcli.pas`, base dos provedores por conta; o do Antigravity passou a usá-la, sem mudar o resultado.
 - **AI MCP**: `aimcp_stdio.pas` (`AIMCPServeStdio`), servidor MCP por entrada e saída padrão: aplicativos de IA usam as
   funções de um programa Lazarus. Conferido com o cliente oficial. `TAIMCPServer` ganhou `ping`, `Instructions`,
   avisos de risco por ferramenta (`AnnounceRisk`) e negociação de versão. Testes `test_aimcp_stdio` (`.lpr` e `.py`).
