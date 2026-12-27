@@ -14,6 +14,10 @@ Todas as alterações relevantes para a suíte de componentes Lazarus AI Suite s
   avaliado, com alternativas e aceite. Teste `test_aifeasibilitylog`.
 - **AI Project Core**: `aitextpack.pas`, texto compactado com SHA-1; `TAIReviewLog` guarda a cópia da versão
   anterior. Teste `test_aitextpack`.
+- **AI Project**: `TAIGanttView` e `TAIResourceView` aceitam nomes de meses e dias em outro idioma (`MonthNames`,
+  `WeekdayLetters`), e `TAIGanttView.ColumnCaptions` troca só o título da coluna; em
+  `TAIResourceView`, `ResourceCaption`. Vazio continua em português.
+  Teste `test_aiprojectviews`.
 - **AI Project Core**: `TAIChatTranscript` (`aichattranscript.pas`), conversa guardada em JSON. Teste
   `test_aichattranscript`.
 - **Robótica (AI Industrial)**: núcleo sem interface para braços e outros robôs, base do MultiArm.

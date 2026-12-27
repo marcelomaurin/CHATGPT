@@ -67,6 +67,7 @@ type
     FCollapsed: array of Boolean;
     FVisible: array of Integer;     // indices das linhas visiveis
     FColumns: array of TAIGanttColumn;
+    FMonthNames, FWeekdayLetters: string;
     FLinks: array of TAIGanttLink;
     FUpdating: Integer;
     FTreeColumn: Integer;
@@ -104,6 +105,10 @@ type
     function AreaWidth: Integer;
     function AreaHeight: Integer;
     function VisibleRowCount: Integer;
+    procedure SetMonthNames(const AValue: string);
+    procedure SetWeekdayLetters(const AValue: string);
+    function GetColumnCaption(I: Integer): string;
+    procedure SetColumnCaption(I: Integer; const AValue: string);
     function ColumnLeft(ACol: Integer): Integer;
     function HasChildren(ARow: Integer): Boolean;
     function HasDates(ARow: Integer): Boolean;
@@ -160,10 +165,16 @@ type
     function Editing: Boolean;
     property Editor: TEdit read FEditor;
     property Selected: Integer read FSelected write SetSelected;
+    { troca so o titulo da coluna, sem mexer na largura }
+    property ColumnCaptions[I: Integer]: string read GetColumnCaption write SetColumnCaption;
     property Origin: TDateTime read FOrigin write FOrigin;
     property ScrollX: Integer read FScrollX;
     property TopRow: Integer read FTopRow;
   published
+    { doze nomes separados por virgula; vazio = portugues }
+    property MonthNames: string read FMonthNames write SetMonthNames;
+    { sete letras a partir do domingo, separadas por virgula; vazio = portugues }
+    property WeekdayLetters: string read FWeekdayLetters write SetWeekdayLetters;
     property Align;
     property Anchors;
     property Font;
@@ -216,6 +227,50 @@ const
     'jul', 'ago', 'set', 'out', 'nov', 'dez');
   WEEKDAY_LETTER: array[1..7] of string = ('D', 'S', 'T', 'Q', 'Q', 'S', 'S');
   TREE_INDENT = 14;
+
+{ Item I (de 1) de uma lista separada por virgulas; vazio = ADefault. }
+function NameAt(const AList: string; I: Integer; const ADefault: string): string;
+var P, Q: Integer;
+begin
+  Result := ADefault;
+  P := 1;
+  while I > 1 do
+  begin
+    Q := Pos(',', AList, P);
+    if Q = 0 then Exit;
+    P := Q + 1; Dec(I);
+  end;
+  Q := Pos(',', AList, P);
+  if Q = 0 then Q := Length(AList) + 1;
+  if Q > P then Result := Trim(Copy(AList, P, Q - P));
+end;
+
+procedure TAIGanttView.SetMonthNames(const AValue: string);
+begin
+  if FMonthNames = AValue then Exit;
+  FMonthNames := AValue;
+  Invalidate;
+end;
+
+procedure TAIGanttView.SetWeekdayLetters(const AValue: string);
+begin
+  if FWeekdayLetters = AValue then Exit;
+  FWeekdayLetters := AValue;
+  Invalidate;
+end;
+
+function TAIGanttView.GetColumnCaption(I: Integer): string;
+begin
+  if (I < 0) or (I > High(FColumns)) then Exit('');
+  Result := FColumns[I].Caption;
+end;
+
+procedure TAIGanttView.SetColumnCaption(I: Integer; const AValue: string);
+begin
+  if (I < 0) or (I > High(FColumns)) or (FColumns[I].Caption = AValue) then Exit;
+  FColumns[I].Caption := AValue;
+  Invalidate;
+end;
 
 procedure Register;
 begin
@@ -989,7 +1044,7 @@ begin
           Canvas.Line(X, 2, X, Mid);
           Canvas.Font.Color := FColorHeaderText;
           Canvas.TextOut(X + 4, (Mid - Canvas.TextHeight('A')) div 2,
-            Format('%.2d/%.2d', [Da, Mo]) + ' ' + MONTHS[Mo] + ' ' + IntToStr(Yr));
+            Format('%.2d/%.2d', [Da, Mo]) + ' ' + NameAt(FMonthNames, Mo, MONTHS[Mo]) + ' ' + IntToStr(Yr));
         end;
       end
       else if Da = 1 then
@@ -997,14 +1052,14 @@ begin
         Canvas.Pen.Color := FColorGrid;
         Canvas.Line(X, 2, X, Mid);
         Canvas.Font.Color := FColorHeaderText;
-        Canvas.TextOut(X + 4, (Mid - Canvas.TextHeight('A')) div 2, MONTHS[Mo] + ' ' + IntToStr(Yr));
+        Canvas.TextOut(X + 4, (Mid - Canvas.TextHeight('A')) div 2, NameAt(FMonthNames, Mo, MONTHS[Mo]) + ' ' + IntToStr(Yr));
       end;
       { faixa de baixo }
       X2 := DateToX(D + 1);
       Canvas.Font.Color := FColorMuted;
       if FPixelsPerDay >= 18 then
       begin
-        S := WEEKDAY_LETTER[DayOfWeek(D)] + ' ' + IntToStr(Da);
+        S := NameAt(FWeekdayLetters, DayOfWeek(D), WEEKDAY_LETTER[DayOfWeek(D)]) + ' ' + IntToStr(Da);
         if Canvas.TextWidth(S) > X2 - X - 2 then S := IntToStr(Da);
         Canvas.TextOut(X + (X2 - X - Canvas.TextWidth(S)) div 2, Mid + (Mid - Canvas.TextHeight('A')) div 2, S);
         Canvas.Pen.Color := FColorGrid;
@@ -1018,7 +1073,7 @@ begin
       end
       else if (FPixelsPerDay < 3) and (Da = 1) then
       begin
-        Canvas.TextOut(X + 3, Mid + (Mid - Canvas.TextHeight('A')) div 2, MONTHS[Mo]);
+        Canvas.TextOut(X + 3, Mid + (Mid - Canvas.TextHeight('A')) div 2, NameAt(FMonthNames, Mo, MONTHS[Mo]));
         Canvas.Pen.Color := FColorGrid;
         Canvas.Line(X, Mid, X, FHeaderHeight);
       end;

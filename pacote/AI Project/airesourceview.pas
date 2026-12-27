@@ -55,6 +55,8 @@ type
 
   TAIResourceView = class(TCustomControl)
   private
+    FMonthNames: string;
+    FResourceCaption: string;
     FRows: array of TAIResourceRow;
     FBars: array of TAIResourceBar;
     FBands: array of TAIResourceOverloadBand;
@@ -81,6 +83,8 @@ type
     FOnBarDblClick: TAIResourceBarEvent;
     FOnReassign: TAIResourceReassignEvent;
     FOnIsWorkingDay: TAIResourceWorkingDayEvent;
+    procedure SetMonthNames(const AValue: string);
+    procedure SetResourceCaption(const AValue: string);
     procedure Layout;
     procedure UpdateScrollBars;
     procedure ScrollChanged(Sender: TObject);
@@ -143,6 +147,10 @@ type
     property StatusDate: TDateTime read FStatusDate write FStatusDate;
     property Message: string read FMessage write FMessage;
   published
+    { doze nomes separados por virgula; vazio = portugues }
+    property MonthNames: string read FMonthNames write SetMonthNames;
+    { titulo da coluna dos nomes }
+    property ResourceCaption: string read FResourceCaption write SetResourceCaption;
     property Align;
     property Anchors;
     property Font;
@@ -181,6 +189,37 @@ const
     'jul', 'ago', 'set', 'out', 'nov', 'dez');
   ROW_PAD = 4;
 
+{ Item I (de 1) de uma lista separada por virgulas; vazio = ADefault. }
+function NameAt(const AList: string; I: Integer; const ADefault: string): string;
+var P, Q: Integer;
+begin
+  Result := ADefault;
+  P := 1;
+  while I > 1 do
+  begin
+    Q := Pos(',', AList, P);
+    if Q = 0 then Exit;
+    P := Q + 1; Dec(I);
+  end;
+  Q := Pos(',', AList, P);
+  if Q = 0 then Q := Length(AList) + 1;
+  if Q > P then Result := Trim(Copy(AList, P, Q - P));
+end;
+
+procedure TAIResourceView.SetResourceCaption(const AValue: string);
+begin
+  if FResourceCaption = AValue then Exit;
+  FResourceCaption := AValue;
+  Invalidate;
+end;
+
+procedure TAIResourceView.SetMonthNames(const AValue: string);
+begin
+  if FMonthNames = AValue then Exit;
+  FMonthNames := AValue;
+  Invalidate;
+end;
+
 procedure Register;
 begin
   RegisterComponents('AI Project', [TAIResourceView]);
@@ -215,6 +254,7 @@ end;
 constructor TAIResourceView.Create(AOwner: TComponent);
 begin
   inherited Create(AOwner);
+  FResourceCaption := 'Recurso';
   ControlStyle := ControlStyle + [csOpaque];
   Width := 760; Height := 360;
   FLabelWidth := 210;
@@ -892,7 +932,7 @@ begin
   Canvas.Font.Style := [fsBold];
   Canvas.Font.Color := FColorHeaderText;
   Canvas.Brush.Style := bsClear;
-  Canvas.TextOut(10, (FHeaderHeight - Canvas.TextHeight('Ag')) div 2, 'Recurso');
+  Canvas.TextOut(10, (FHeaderHeight - Canvas.TextHeight('Ag')) div 2, FResourceCaption);
   Canvas.Font.Style := [];
   Canvas.ClipRect := Rect(FLabelWidth, 0, AreaWidth, FHeaderHeight);
   Canvas.Clipping := True;
@@ -912,7 +952,7 @@ begin
           Canvas.Line(X, 2, X, Mid);
           Canvas.Font.Color := FColorHeaderText;
           Canvas.TextOut(X + 4, (Mid - Canvas.TextHeight('A')) div 2,
-            Format('%.2d/%.2d', [Da, Mo]) + ' ' + MONTHS[Mo] + ' ' + IntToStr(Yr));
+            Format('%.2d/%.2d', [Da, Mo]) + ' ' + NameAt(FMonthNames, Mo, MONTHS[Mo]) + ' ' + IntToStr(Yr));
         end;
       end
       else if Da = 1 then
@@ -920,7 +960,7 @@ begin
         Canvas.Pen.Color := FColorGrid;
         Canvas.Line(X, 2, X, Mid);
         Canvas.Font.Color := FColorHeaderText;
-        Canvas.TextOut(X + 4, (Mid - Canvas.TextHeight('A')) div 2, MONTHS[Mo] + ' ' + IntToStr(Yr));
+        Canvas.TextOut(X + 4, (Mid - Canvas.TextHeight('A')) div 2, NameAt(FMonthNames, Mo, MONTHS[Mo]) + ' ' + IntToStr(Yr));
       end;
       Canvas.Font.Color := FColorMuted;
       if FPixelsPerDay >= 18 then

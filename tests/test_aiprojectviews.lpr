@@ -137,6 +137,12 @@ begin
   Application.ProcessMessages;
   G.Repaint;
   Check(G.RowCount = 4, 'gantt: 4 linhas');
+  G.MonthNames := 'jan,feb,mar,apr,may,jun,jul,aug,sep,oct,nov,dec';
+  G.WeekdayLetters := 'S,M,T,W,T,F';
+  Check(G.ColumnCaptions[1] = 'Nome', 'titulo da coluna lido');
+  G.ColumnCaptions[1] := 'Name'; G.ColumnCaptions[99] := 'x';
+  Check((G.ColumnCaptions[1] = 'Name') and (G.ColumnCaptions[99] = '') and (G.ColumnAtX(60) = 1), 'troca so o titulo, sem mexer na largura');
+  G.Repaint; Application.ProcessMessages;   { nomes de menos ou de mais nao derrubam o desenho }
   Check(G.DateToX(EncodeDate(2026, 10, 25)) = G.TableWidth, 'origem no inicio do grafico');
   Check(Abs(G.XToDate(G.DateToX(D(10, 27, 12))) - D(10, 27, 12)) < 1 / 24, 'X <-> data');
   B0 := G.BarRect(1);
@@ -317,6 +323,9 @@ begin
   Application.ProcessMessages;
   V.Repaint;
   Check(V.RowCount = 3, 'tres recursos');
+  Check(V.ResourceCaption = 'Recurso', 'titulo dos nomes em portugues por padrao');
+  V.ResourceCaption := 'Resource'; V.MonthNames := 'jan,feb'; V.Repaint;
+  Check((V.ResourceCaption = 'Resource') and (V.RowCount = 3), 'titulo dos nomes trocado');
   Check(V.BarsInRow(0) = 2, 'duas barras na Ender-3');
   Check((V.LanesOf(0) = 2) and (V.LaneOf(A) = 0) and (V.LaneOf(B) = 1), 'sobrepostas em faixas');
   Check(V.LanesOf(1) = 1, 'uma faixa no laser');

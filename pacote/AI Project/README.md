@@ -8,6 +8,7 @@ A pasta **`pacote/AI Project/`** reúne os componentes visuais avançados para i
 
 Permitir que sistemas Lazarus desktop exibam e manipulem projetos complexos com renderização suave e direta em Canvas:
 - **Diagrama de Gantt Interativo:** Visualização de barras de tarefas, progresso percentual, caminho crítico em destaque e vínculos de dependência com setas direcionais.
+- **Outros idiomas:** `MonthNames`, `WeekdayLetters`, `ColumnCaptions[I]` (Gantt) e `MonthNames`, `ResourceCaption` (equipe) trocam os textos desenhados. Vazio fica em português.
 - **Diagrama de Rede (PERT / CPM):** Nodos de atividades em blocos contendo datas mais cedo/tarde, folga e identificação de rotas críticas.
 - **Quadro de Tarefas (Kanban / Board):** Colunas categorizadas por status (A Fazer, Em Andamento, Concluído) com cartões arrastáveis e rolagem horizontal.
 - **Visão de Recursos e Planejador de Equipe:** Histograma de alocação de equipe por período com alertas visuais de sobrecarga de horas.
