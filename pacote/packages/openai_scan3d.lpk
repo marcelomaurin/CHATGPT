@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CONFIG>
+  <Package Version="5">
+    <Name Value="openai_scan3d"/>
+    <Type Value="RunAndDesignTime"/>
+    <CompilerOptions>
+      <Version Value="11"/>
+      <SearchPaths>
+        <OtherUnitFiles Value="../AI Vision"/>
+        <UnitOutputDirectory Value="lib/$(TargetCPU)-$(TargetOS)"/>
+      </SearchPaths>
+    </CompilerOptions>
+    <Files Count="3">
+      <Item1><Filename Value="../AI Vision/airgbdscan.pas"/><UnitName Value="airgbdscan"/></Item1>
+      <Item2><Filename Value="../AI Vision/aikinect360.pas"/><UnitName Value="aikinect360"/></Item2>
+      <Item3><Filename Value="../AI Vision/aiscan3d_register.pas"/><HasRegisterProc Value="True"/><UnitName Value="aiscan3d_register"/></Item3>
+    </Files>
+    <RequiredPkgs Count="1"><Item1><PackageName Value="LCL"/></Item1></RequiredPkgs>
+    <UsageOptions><UnitPath Value="$(PkgOutDir)"/></UsageOptions>
+  </Package>
+</CONFIG>
