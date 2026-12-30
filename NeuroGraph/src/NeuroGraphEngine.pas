@@ -70,6 +70,30 @@ type
   TNGTrainProgressEvent = procedure(const Epoch, TotalEpochs: Integer;
     const Loss, Accuracy: Single; var AbortTraining: Boolean) of object;
 
+  TNGTrainTelemetry = record
+    DeviceName: string;
+    UsingGPU: Boolean;
+    UsingCPU: Boolean;
+    GPUDispatches: QWord;
+    InputTokens: Int64;
+    OutputTokens: Int64;
+    InputFeatures: Integer;
+    OutputVocab: Integer;
+    TotalDocs: Integer;
+    ProcessedDocs: Integer;
+    TotalSteps: Integer;
+    ProcessedSteps: Integer;
+    Epoch: Integer;
+    TotalEpochs: Integer;
+    Loss: Single;
+    ValLoss: Single;
+    Accuracy: Single;
+    ElapsedMs: QWord;
+  end;
+
+  TNGTrainTelemetryEvent = procedure(const Telemetry: TNGTrainTelemetry;
+    var AbortTraining: Boolean) of object;
+
   TNGEvalItemResult = record
     ID: Integer;
     Category: string;
@@ -123,6 +147,8 @@ type
     FHiddenDim1: Integer;
     FHiddenDim2: Integer;
     FUseOpenGL: Boolean;
+    FUseCPU: Boolean;
+    FLiveHardwareSync: Boolean;
     FLastOpenGLStatus: string;
 
     { Tecnicas de treino & inferencia estilo Machadinho (retrocompativeis) }
@@ -166,7 +192,18 @@ type
     FWOut: array of Single; // [FHiddenDim2 * NumTokens]
     FBOut: array of Single; // [NumTokens]
 
+    FCheckpointFile: string;
+    FResumeFromCheckpoint: Boolean;
+    FWasInterrupted: Boolean;
+    FLastCompletedEpoch: Integer;
+    FTotalInputTokens: Int64;
+    FTotalOutputTokens: Int64;
+    FTotalDocsCount: Integer;
+    FLastTotalSteps: Integer;
+    FLastProcessedSteps: Integer;
+
     FOnProgress: TNGTrainProgressEvent;
+    FOnTelemetry: TNGTrainTelemetryEvent;
 
     function EnsureToken(const AToken: string): Integer;
     function FindToken(const AToken: string): Integer;
@@ -252,6 +289,8 @@ type
     property HiddenDim1: Integer read FHiddenDim1 write FHiddenDim1;
     property HiddenDim2: Integer read FHiddenDim2 write FHiddenDim2;
     property UseOpenGL: Boolean read FUseOpenGL write FUseOpenGL;
+    property UseCPU: Boolean read FUseCPU write FUseCPU;
+    property LiveHardwareSync: Boolean read FLiveHardwareSync write FLiveHardwareSync;
     property LastOpenGLStatus: string read FLastOpenGLStatus;
     property UseCosineDecay: Boolean read FUseCosineDecay write FUseCosineDecay;
     property WarmupEpochs: Integer read FWarmupEpochs write FWarmupEpochs;
@@ -269,7 +308,17 @@ type
     property EarlyStopPatience: Integer read FEarlyStopPatience write FEarlyStopPatience;
     property AutoBalanceWeights: Boolean read FAutoBalanceWeights write FAutoBalanceWeights;
     property NumThreads: Integer read FNumThreads write FNumThreads;
+    property CheckpointFile: string read FCheckpointFile write FCheckpointFile;
+    property ResumeFromCheckpoint: Boolean read FResumeFromCheckpoint write FResumeFromCheckpoint;
+    property WasInterrupted: Boolean read FWasInterrupted;
+    property LastCompletedEpoch: Integer read FLastCompletedEpoch;
+    property TotalInputTokens: Int64 read FTotalInputTokens;
+    property TotalOutputTokens: Int64 read FTotalOutputTokens;
+    property TotalDocsCount: Integer read FTotalDocsCount;
+    property LastTotalSteps: Integer read FLastTotalSteps;
+    property LastProcessedSteps: Integer read FLastProcessedSteps;
     property OnProgress: TNGTrainProgressEvent read FOnProgress write FOnProgress;
+    property OnTelemetry: TNGTrainTelemetryEvent read FOnTelemetry write FOnTelemetry;
   end;
 
 { Funções utilitárias de tokenização UTF-8 em Português }
@@ -279,10 +328,14 @@ function NGLowerUTF8(const S: string): string;
 
 implementation
 
+uses
+  fsetmain;
+
 const
   MAGIC_V7: array[0..7] of AnsiChar = ('N','G','C','T','X','0','0','7');
   MAGIC_NGM: array[0..7] of AnsiChar = ('N','G','M','A','P','0','0','1');
   MAGIC_NGQ8: array[0..7] of AnsiChar = ('N','G','Q','8','0','0','0','1');
+  MAGIC_CKPT: array[0..7] of AnsiChar = ('N','G','C','K','P','T','0','1');
 
 function NGLowerUTF8(const S: string): string;
 var
@@ -506,6 +559,17 @@ begin
   FEarlyStopPatience := 4;
   FAutoBalanceWeights := True;
   FNumThreads := 0; // 0 = auto CPU count (max 4)
+  FCheckpointFile := '';
+  FResumeFromCheckpoint := False;
+  FWasInterrupted := False;
+  FUseCPU := True;
+  FLiveHardwareSync := True;
+  FLastCompletedEpoch := 0;
+  FTotalInputTokens := 0;
+  FTotalOutputTokens := 0;
+  FTotalDocsCount := 0;
+  FLastTotalSteps := 0;
+  FLastProcessedSteps := 0;
 
   Clear;
 end;
@@ -1443,14 +1507,161 @@ var
   RandState: Cardinal;
   Perm: TNGIntArray;
   SwapTmp, SIdx, FID, TID, RowOff, EdgeCnt, WIdx, NumWorkers, SliceStart, SliceEnd, SliceSize: Integer;
-  EpochStartTime: QWord;
-  AbortFlag, EffUseGraph, EffUseDeep, UseGLNow: Boolean;
+  EpochStartTime, FitStartTime, LastTelemetryTick, LastHwCheckTick: QWord;
+  AbortFlag, EffUseGraph, EffUseDeep, UseGLNow, UseHybridNow, GLBuffersReady, AbortedMidEpoch: Boolean;
+  CurUseGPU, CurUseCPU, NewG, NewC: Boolean;
+  LastCfgAge: LongInt;
+  StartEpoch, GLBatchLen, CPUStart, CPULen: Integer;
+  Telem: TNGTrainTelemetry;
   SharedCtx: TSharedFitCtx;
   Workers: array of TNGMiniBatchWorker;
   GLAcc: TNGOpenGLAccelerator;
   BH1Pre, BH1Act, BH2Pre, BH2Act, BLogits, BProbs, BGradH2, BGradH2Pre, BGradH1, BGradH1Pre: TNGSingleArr;
   BI, BestTokGL, OffH1, OffH2, OffTok: Integer;
   MaxLGL, SumExpGL, SWGL, SmoothGL, SmoothUniGL: Single;
+
+  procedure SaveFitCheckpoint(const ACurEpoch: Integer);
+  var
+    FS: TFileStream;
+    Magic: array[0..7] of AnsiChar;
+    FlagsByte: Byte;
+    procedure WriteArr(const A: TNGSingleArr);
+    var
+      L: LongInt;
+    begin
+      L := Length(A);
+      FS.WriteBuffer(L, SizeOf(L));
+      if L > 0 then FS.WriteBuffer(A[0], L * SizeOf(Single));
+    end;
+  begin
+    if FCheckpointFile = '' then Exit;
+    try
+      ForceDirectories(ExtractFileDir(ExpandFileName(FCheckpointFile)));
+      FS := TFileStream.Create(FCheckpointFile, fmCreate);
+      try
+        Magic := MAGIC_CKPT;
+        FS.WriteBuffer(Magic[0], 8);
+        FS.WriteBuffer(NumFeats, SizeOf(NumFeats));
+        FS.WriteBuffer(NumToks, SizeOf(NumToks));
+        FS.WriteBuffer(H1, SizeOf(H1));
+        FS.WriteBuffer(H2, SizeOf(H2));
+        FS.WriteBuffer(NNZ, SizeOf(NNZ));
+        FS.WriteBuffer(ACurEpoch, SizeOf(ACurEpoch));
+        FS.WriteBuffer(StepNum, SizeOf(StepNum));
+        FS.WriteBuffer(BestValLoss, SizeOf(BestValLoss));
+        FlagsByte := 0;
+        if EffUseGraph then FlagsByte := FlagsByte or 1;
+        if EffUseDeep then FlagsByte := FlagsByte or 2;
+        if HasBestCheckpoint then FlagsByte := FlagsByte or 4;
+        FS.WriteBuffer(FlagsByte, 1);
+
+        WriteArr(W_Sp); WriteArr(M_Sp); WriteArr(V_Sp);
+        WriteArr(FBOut); WriteArr(M_BOut); WriteArr(V_BOut);
+        if EffUseDeep then
+        begin
+          WriteArr(FW1); WriteArr(M_W1); WriteArr(V_W1);
+          WriteArr(FB1); WriteArr(M_B1); WriteArr(V_B1);
+          WriteArr(FW2); WriteArr(M_W2); WriteArr(V_W2);
+          WriteArr(FB2); WriteArr(M_B2); WriteArr(V_B2);
+          WriteArr(FWOut); WriteArr(M_WOut); WriteArr(V_WOut);
+        end;
+        if HasBestCheckpoint then
+        begin
+          WriteArr(BestW_Sp); WriteArr(BestFBOut);
+          if EffUseDeep then
+          begin
+            WriteArr(BestFW1); WriteArr(BestFB1);
+            WriteArr(BestFW2); WriteArr(BestFB2);
+            WriteArr(BestFWOut);
+          end;
+        end;
+      finally
+        FS.Free;
+      end;
+    except
+    end;
+  end;
+
+  function TryLoadFitCheckpoint(out ALoadedEpoch: Integer): Boolean;
+  var
+    FS: TFileStream;
+    Magic: array[0..7] of AnsiChar;
+    CkFeats, CkToks, CkH1, CkH2, CkNNZ, CkEpoch, CkStep: Integer;
+    CkBestVal: Single;
+    FlagsByte: Byte;
+    function ReadArr(var A: TNGSingleArr; ExpectedLen: Integer): Boolean;
+    var
+      L: LongInt;
+    begin
+      Result := False;
+      if FS.Position + SizeOf(L) > FS.Size then Exit;
+      FS.ReadBuffer(L, SizeOf(L));
+      if (ExpectedLen >= 0) and (L <> ExpectedLen) then Exit;
+      SetLength(A, L);
+      if L > 0 then
+      begin
+        if FS.Position + Int64(L) * SizeOf(Single) > FS.Size then Exit;
+        FS.ReadBuffer(A[0], L * SizeOf(Single));
+      end;
+      Result := True;
+    end;
+  begin
+    Result := False;
+    ALoadedEpoch := 0;
+    if (not FResumeFromCheckpoint) or (FCheckpointFile = '') or (not FileExists(FCheckpointFile)) then Exit;
+    try
+      FS := TFileStream.Create(FCheckpointFile, fmOpenRead or fmShareDenyNone);
+      try
+        if FS.Size < 41 then Exit;
+        FS.ReadBuffer(Magic[0], 8);
+        if not CompareMem(@Magic[0], @MAGIC_CKPT[0], 8) then Exit;
+        FS.ReadBuffer(CkFeats, SizeOf(CkFeats));
+        FS.ReadBuffer(CkToks, SizeOf(CkToks));
+        FS.ReadBuffer(CkH1, SizeOf(CkH1));
+        FS.ReadBuffer(CkH2, SizeOf(CkH2));
+        FS.ReadBuffer(CkNNZ, SizeOf(CkNNZ));
+        FS.ReadBuffer(CkEpoch, SizeOf(CkEpoch));
+        FS.ReadBuffer(CkStep, SizeOf(CkStep));
+        FS.ReadBuffer(CkBestVal, SizeOf(CkBestVal));
+        FS.ReadBuffer(FlagsByte, 1);
+
+        if (CkFeats <> NumFeats) or (CkToks <> NumToks) or (CkH1 <> H1) or
+           (CkH2 <> H2) or (CkNNZ <> NNZ) then Exit;
+        if ((FlagsByte and 1) <> 0) <> EffUseGraph then Exit;
+        if ((FlagsByte and 2) <> 0) <> EffUseDeep then Exit;
+
+        if not (ReadArr(W_Sp, NNZ) and ReadArr(M_Sp, NNZ) and ReadArr(V_Sp, NNZ) and
+                ReadArr(FBOut, NumToks) and ReadArr(M_BOut, NumToks) and ReadArr(V_BOut, NumToks)) then Exit;
+        if EffUseDeep then
+          if not (ReadArr(FW1, Length(FW1)) and ReadArr(M_W1, Length(FW1)) and ReadArr(V_W1, Length(FW1)) and
+                  ReadArr(FB1, H1) and ReadArr(M_B1, H1) and ReadArr(V_B1, H1) and
+                  ReadArr(FW2, Length(FW2)) and ReadArr(M_W2, Length(FW2)) and ReadArr(V_W2, Length(FW2)) and
+                  ReadArr(FB2, H2) and ReadArr(M_B2, H2) and ReadArr(V_B2, H2) and
+                  ReadArr(FWOut, Length(FWOut)) and ReadArr(M_WOut, Length(FWOut)) and ReadArr(V_WOut, Length(FWOut))) then Exit;
+
+        HasBestCheckpoint := (FlagsByte and 4) <> 0;
+        if HasBestCheckpoint then
+        begin
+          if not (ReadArr(BestW_Sp, NNZ) and ReadArr(BestFBOut, NumToks)) then
+            HasBestCheckpoint := False
+          else if EffUseDeep then
+            if not (ReadArr(BestFW1, Length(FW1)) and ReadArr(BestFB1, H1) and
+                    ReadArr(BestFW2, Length(FW2)) and ReadArr(BestFB2, H2) and
+                    ReadArr(BestFWOut, Length(FWOut))) then
+              HasBestCheckpoint := False;
+        end;
+
+        ALoadedEpoch := CkEpoch;
+        StepNum := CkStep;
+        BestValLoss := CkBestVal;
+        Result := True;
+      finally
+        FS.Free;
+      end;
+    except
+      Result := False;
+    end;
+  end;
 
   {$PUSH}{$Q-}{$R-}
   function NextRandFloat: Single;
@@ -1625,11 +1836,21 @@ begin
   PairCount := 0;
   SetLength(PairKeys, 1024);
   SetLength(ExTokIDs, 64);
+  FTotalInputTokens := 0;
+  FTotalOutputTokens := 0;
+  FTotalDocsCount := 0;
+  FWasInterrupted := False;
+  FLastCompletedEpoch := 0;
 
   { 1. Constroi amostras de transicao token a token (Teacher Forcing) }
   for ExIdx := 0 to High(Examples) do
   begin
-    if Length(NGTokenize(Examples[ExIdx].Question)) = 0 then Continue;
+    I := Length(NGTokenize(Examples[ExIdx].Question));
+    if I = 0 then Continue;
+    Inc(FTotalDocsCount);
+    Inc(FTotalInputTokens, I);
+    for K := 0 to High(Examples[ExIdx].Context) do
+      Inc(FTotalInputTokens, Length(NGTokenize(Examples[ExIdx].Context[K])));
     ExWeight := ComputeExampleBaseWeight(Examples[ExIdx]);
     if (ExWeight < 0.8) and (NoisyScale < 1.0) then
       ExWeight := NoisyScale;
@@ -1645,6 +1866,8 @@ begin
       if Length(AnsTokens) = 0 then Continue;
       if Length(AnsTokens) > 62 then SetLength(AnsTokens, 62);
     end;
+
+    Inc(FTotalOutputTokens, Length(AnsTokens));
 
     SetLength(AnsTokens, Length(AnsTokens) + 1);
     AnsTokens[High(AnsTokens)] := NG_EOS;
@@ -1900,7 +2123,7 @@ begin
     NumWorkers := Min(8, FNumThreads)
   else
     NumWorkers := Min(4, Max(1, Integer(TThread.ProcessorCount)));
-  if EffBatchSize < 32 then NumWorkers := 1;
+  if EffBatchSize < 4 then NumWorkers := 1;
 
   SharedCtx.Samples := @Samples;
   SharedCtx.Perm := @Perm;
@@ -1923,11 +2146,17 @@ begin
   SharedCtx.DropoutRate := EnsureRange(FDropoutRate, 0.0, 0.5);
 
   GLAcc := nil;
-  if FUseOpenGL and EffUseDeep then
+  GLBuffersReady := False;
+  CurUseGPU := FUseOpenGL;
+  CurUseCPU := FUseCPU;
+  if (not CurUseGPU) and (not CurUseCPU) then CurUseCPU := True;
+  LastHwCheckTick := GetTickCount64;
+  LastCfgAge := FileAge(EnsureSetMain.ConfigFilePath);
+
+  if CurUseGPU and EffUseDeep then
   begin
     GLAcc := TNGOpenGLAccelerator.Create;
     GLAcc.Initialize;
-    FLastOpenGLStatus := GLAcc.SummaryText;
     if GLAcc.Available then
     begin
       SetLength(BH1Pre, EffBatchSize * H1);
@@ -1940,8 +2169,14 @@ begin
       SetLength(BGradH2Pre, EffBatchSize * H2);
       SetLength(BGradH1, EffBatchSize * H1);
       SetLength(BGradH1Pre, EffBatchSize * H1);
+      GLBuffersReady := True;
     end;
-  end
+  end;
+
+  if CurUseGPU and CurUseCPU and Assigned(GLAcc) and GLAcc.Available then
+    FLastOpenGLStatus := 'Híbrido GPU+CPU (' + GLAcc.SummaryText + ')'
+  else if CurUseGPU and Assigned(GLAcc) and GLAcc.Available then
+    FLastOpenGLStatus := GLAcc.SummaryText
   else
     FLastOpenGLStatus := 'CPU Multi-Thread';
 
@@ -1954,11 +2189,23 @@ begin
   NoImproveCount := 0;
   EvalEvery := Max(1, Min(10, Epochs div 6));
   StepNum := 0;
+  StartEpoch := 1;
   AbortFlag := False;
+  FitStartTime := GetTickCount64;
+  LastTelemetryTick := 0;
+  FLastTotalSteps := TotalSteps;
+  FLastProcessedSteps := 0;
+
+  if TryLoadFitCheckpoint(I) and (I >= 1) and (I < Epochs) then
+  begin
+    StartEpoch := I + 1;
+    FLastCompletedEpoch := I;
+    FLastProcessedSteps := StepNum;
+  end;
 
   try
     { 4. Loop Principal de Epocas com Mini-Batch Shuffled AdamW Multi-Thread }
-    for Epoch := 1 to Epochs do
+    for Epoch := StartEpoch to Epochs do
     begin
       EpochStartTime := GetTickCount64;
 
@@ -1987,10 +2234,60 @@ begin
       EpochLossSum := 0.0;
       EpochAccSum := 0.0;
       EpochWeightSum := 0.0;
+      AbortedMidEpoch := False;
 
       BatchStart := 0;
       while BatchStart < SampleCount do
       begin
+        { Sincronização ao vivo de GPU/CPU (permite ligar/desligar GPU ou CPU em tempo real) }
+        CurUseGPU := FUseOpenGL;
+        CurUseCPU := FUseCPU;
+        if FLiveHardwareSync and ((GetTickCount64 - LastHwCheckTick) >= 250) then
+        begin
+          LastHwCheckTick := GetTickCount64;
+          if EnsureSetMain.ReloadLiveHardware(LastCfgAge, NewG, NewC) then
+          begin
+            CurUseGPU := NewG;
+            CurUseCPU := NewC;
+            FUseOpenGL := CurUseGPU;
+            FUseCPU := CurUseCPU;
+          end;
+        end;
+        if (not CurUseGPU) and (not CurUseCPU) then
+        begin
+          AbortFlag := True;
+          AbortedMidEpoch := True;
+          Break;
+        end;
+        if CurUseGPU and EffUseDeep and (not GLBuffersReady) then
+        begin
+          if GLAcc = nil then
+          begin
+            GLAcc := TNGOpenGLAccelerator.Create;
+            GLAcc.Initialize;
+          end;
+          if Assigned(GLAcc) and GLAcc.Available then
+          begin
+            SetLength(BH1Pre, EffBatchSize * H1);
+            SetLength(BH1Act, EffBatchSize * H1);
+            SetLength(BH2Pre, EffBatchSize * H2);
+            SetLength(BH2Act, EffBatchSize * H2);
+            SetLength(BLogits, EffBatchSize * NumToks);
+            SetLength(BProbs, EffBatchSize * NumToks);
+            SetLength(BGradH2, EffBatchSize * H2);
+            SetLength(BGradH2Pre, EffBatchSize * H2);
+            SetLength(BGradH1, EffBatchSize * H1);
+            SetLength(BGradH1Pre, EffBatchSize * H1);
+            GLBuffersReady := True;
+          end;
+        end;
+        if CurUseGPU and CurUseCPU and Assigned(GLAcc) and GLAcc.Available then
+          FLastOpenGLStatus := 'Híbrido GPU+CPU (' + GLAcc.SummaryText + ')'
+        else if CurUseGPU and Assigned(GLAcc) and GLAcc.Available then
+          FLastOpenGLStatus := GLAcc.SummaryText
+        else
+          FLastOpenGLStatus := 'CPU Multi-Thread';
+
         BatchEnd := Min(SampleCount - 1, BatchStart + EffBatchSize - 1);
         BatchLen := BatchEnd - BatchStart + 1;
         Inc(StepNum);
@@ -2035,18 +2332,42 @@ begin
           FillChar(GradWOut[0], Length(GradWOut) * SizeOf(Single), 0);
         end;
 
-        UseGLNow := Assigned(GLAcc) and GLAcc.Available and EffUseDeep and (DeepScale > 0.0) and
-                    (BatchLen >= 16) and (NumToks >= 64);
+        UseGLNow := CurUseGPU and Assigned(GLAcc) and GLAcc.Available and GLBuffersReady and
+                    EffUseDeep and (DeepScale > 0.0) and (BatchLen >= 1) and (NumToks >= 2);
+        UseHybridNow := UseGLNow and CurUseCPU and (NumWorkers >= 1) and (BatchLen >= 4);
 
         if UseGLNow then
         begin
+          if UseHybridNow then
+          begin
+            { Modo Híbrido Real: 60% do mini-batch na GPU OpenGL ENQUANTO 40% roda em paralelo nas threads da CPU! }
+            GLBatchLen := Max(2, (BatchLen * 6) div 10);
+            CPUStart := BatchStart + GLBatchLen;
+            CPULen := BatchEnd - CPUStart + 1;
+            SliceSize := (CPULen + NumWorkers - 1) div NumWorkers;
+            for WIdx := 0 to NumWorkers - 1 do
+            begin
+              SliceStart := CPUStart + WIdx * SliceSize;
+              SliceEnd := Min(BatchEnd, SliceStart + SliceSize - 1);
+              if SliceStart <= SliceEnd then
+                Workers[WIdx].RunSlice(SliceStart, SliceEnd);
+            end;
+          end
+          else
+          begin
+            GLBatchLen := BatchLen;
+            CPUStart := BatchEnd + 1;
+            CPULen := 0;
+            SliceSize := 1;
+          end;
+
           { Caminho acelerado por GPU OpenGL 4.3+ Compute Shaders }
           SmoothGL := SharedCtx.LabelSmooth;
           if NumToks > 0 then SmoothUniGL := SmoothGL / NumToks else SmoothUniGL := 0.0;
           BatchWeightSum := 0.0;
 
-          { 1. Gather esparso (CPU): FBOut + Ramo Wide (se EffUseGraph) e Feats -> H1 }
-          for BI := 0 to BatchLen - 1 do
+          { 1. Gather esparso: FBOut + Ramo Wide (se EffUseGraph) e Feats -> H1 }
+          for BI := 0 to GLBatchLen - 1 do
           begin
             SIdx := Perm[BatchStart + BI];
             OffTok := BI * NumToks;
@@ -2073,8 +2394,8 @@ begin
           end;
 
           { 2. Forward H1 -> H2 na GPU OpenGL }
-          GLAcc.MatMul(BH1Act, FW2, BH2Pre, BatchLen, H1, H2, False, 1.0);
-          for BI := 0 to BatchLen - 1 do
+          GLAcc.MatMul(BH1Act, FW2, BH2Pre, GLBatchLen, H1, H2, False, 1.0);
+          for BI := 0 to GLBatchLen - 1 do
           begin
             OffH2 := BI * H2;
             for J := 0 to H2 - 1 do
@@ -2085,10 +2406,10 @@ begin
           end;
 
           { 3. Forward H2 -> Logits (acumulando sobre BLogits) na GPU OpenGL }
-          GLAcc.MatMul(BH2Act, FWOut, BLogits, BatchLen, H2, NumToks, True, DeepScale);
+          GLAcc.MatMul(BH2Act, FWOut, BLogits, GLBatchLen, H2, NumToks, True, DeepScale);
 
           { 4. Softmax, Loss, Label Smoothing, GradBOut e Grad Wide (se EffUseGraph) }
-          for BI := 0 to BatchLen - 1 do
+          for BI := 0 to GLBatchLen - 1 do
           begin
             SIdx := Perm[BatchStart + BI];
             TID := Samples[SIdx].TargetID;
@@ -2149,10 +2470,10 @@ begin
           end;
 
           { 5. Backward WOut e dH2 na GPU OpenGL }
-          GLAcc.MatMulATB(BH2Act, BProbs, GradWOut, BatchLen, H2, NumToks, False, DeepScale);
-          GLAcc.MatMulABT(BProbs, FWOut, BGradH2, BatchLen, NumToks, H2, False, DeepScale);
+          GLAcc.MatMulATB(BH2Act, BProbs, GradWOut, GLBatchLen, H2, NumToks, False, DeepScale);
+          GLAcc.MatMulABT(BProbs, FWOut, BGradH2, GLBatchLen, NumToks, H2, False, DeepScale);
 
-          for BI := 0 to BatchLen - 1 do
+          for BI := 0 to GLBatchLen - 1 do
           begin
             OffH2 := BI * H2;
             for J := 0 to H2 - 1 do
@@ -2163,11 +2484,11 @@ begin
           end;
 
           { 6. Backward W2 e dH1 na GPU OpenGL }
-          GLAcc.MatMulATB(BH1Act, BGradH2Pre, GradW2, BatchLen, H1, H2, False, 1.0);
-          GLAcc.MatMulABT(BGradH2Pre, FW2, BGradH1, BatchLen, H2, H1, False, 1.0);
+          GLAcc.MatMulATB(BH1Act, BGradH2Pre, GradW2, GLBatchLen, H1, H2, False, 1.0);
+          GLAcc.MatMulABT(BGradH2Pre, FW2, BGradH1, GLBatchLen, H2, H1, False, 1.0);
 
           { 7. Derivada H1 e scatter esparso em GradW1 }
-          for BI := 0 to BatchLen - 1 do
+          for BI := 0 to GLBatchLen - 1 do
           begin
             SIdx := Perm[BatchStart + BI];
             OffH1 := BI * H1;
@@ -2186,6 +2507,54 @@ begin
                 GradW1[RowOff + J] := GradW1[RowOff + J] + Val * BGradH1Pre[OffH1 + J];
             end;
           end;
+
+          { 8. Se Híbrido (GPU+CPU), reduz gradientes das threads da CPU que rodaram em paralelo }
+          if UseHybridNow then
+          begin
+            for WIdx := 0 to NumWorkers - 1 do
+            begin
+              SliceStart := CPUStart + WIdx * SliceSize;
+              SliceEnd := Min(BatchEnd, SliceStart + SliceSize - 1);
+              if SliceStart > SliceEnd then Continue;
+              Workers[WIdx].WaitDone;
+
+              EpochLossSum := EpochLossSum + Workers[WIdx].LossSum;
+              EpochAccSum := EpochAccSum + Workers[WIdx].AccCount;
+              EpochWeightSum := EpochWeightSum + Workers[WIdx].WeightSum;
+              BatchWeightSum := BatchWeightSum + Workers[WIdx].WeightSum;
+
+              for J := 0 to NumToks - 1 do
+                GradBOut[J] := GradBOut[J] + Workers[WIdx].LocalGradBOut[J];
+
+              for K := 0 to BatchFeatCount - 1 do
+              begin
+                FID := ActiveFeatList[K];
+                if EffUseGraph then
+                begin
+                  EOff := LocalEdgeOff[K] - RowStart[FID];
+                  for EIdx := RowStart[FID] to RowStart[FID + 1] - 1 do
+                    G_Sp[EIdx] := G_Sp[EIdx] + Workers[WIdx].LocalG_Sp[EOff + EIdx];
+                end;
+                if EffUseDeep and (not FeatIsWithPrev[FID]) then
+                begin
+                  RowOff := FID * H1;
+                  LFID := K * H1;
+                  for J := 0 to H1 - 1 do
+                    GradW1[RowOff + J] := GradW1[RowOff + J] + Workers[WIdx].LocalGradW1[LFID + J];
+                end;
+              end;
+
+              if EffUseDeep then
+              begin
+                for I := 0 to H1 - 1 do GradB1[I] := GradB1[I] + Workers[WIdx].LocalGradB1[I];
+                for I := 0 to High(FW2) do GradW2[I] := GradW2[I] + Workers[WIdx].LocalGradW2[I];
+                for I := 0 to H2 - 1 do GradB2[I] := GradB2[I] + Workers[WIdx].LocalGradB2[I];
+                for I := 0 to High(FWOut) do GradWOut[I] := GradWOut[I] + Workers[WIdx].LocalGradWOut[I];
+              end;
+            end;
+          end
+          else if not CurUseCPU then
+            Sleep(1); { Modo Somente GPU: libera folga de CPU entre lotes }
         end
         else
         begin
@@ -2400,7 +2769,48 @@ begin
         end;
 
         Inc(BatchStart, EffBatchSize);
+        FLastProcessedSteps := StepNum;
+
+        if Assigned(FOnTelemetry) and ((GetTickCount64 - LastTelemetryTick) >= 180) then
+        begin
+          LastTelemetryTick := GetTickCount64;
+          Telem.DeviceName := FLastOpenGLStatus;
+          Telem.UsingGPU := CurUseGPU and Assigned(GLAcc) and GLAcc.Available;
+          Telem.UsingCPU := CurUseCPU;
+          if Assigned(GLAcc) then Telem.GPUDispatches := GLAcc.Dispatches else Telem.GPUDispatches := 0;
+          Telem.InputTokens := FTotalInputTokens;
+          Telem.OutputTokens := FTotalOutputTokens;
+          Telem.InputFeatures := NumFeats;
+          Telem.OutputVocab := NumToks;
+          Telem.TotalDocs := FTotalDocsCount;
+          Telem.ProcessedDocs := Min(FTotalDocsCount, Round((BatchEnd + 1) * FTotalDocsCount / Max(1, SampleCount)));
+          Telem.TotalSteps := TotalSteps;
+          Telem.ProcessedSteps := StepNum;
+          Telem.Epoch := Epoch;
+          Telem.TotalEpochs := Epochs;
+          Telem.Loss := EpochLossSum / Max(1e-6, EpochWeightSum);
+          Telem.ValLoss := -1.0;
+          Telem.Accuracy := EpochAccSum / Max(1e-6, EpochWeightSum);
+          Telem.ElapsedMs := GetTickCount64 - FitStartTime;
+          FOnTelemetry(Telem, AbortFlag);
+        end;
+
+        if AbortFlag then
+        begin
+          AbortedMidEpoch := True;
+          Break;
+        end;
       end;
+
+      if AbortedMidEpoch or AbortFlag then
+      begin
+        FWasInterrupted := True;
+        FLastCompletedEpoch := Max(0, Epoch - 1);
+        SaveFitCheckpoint(FLastCompletedEpoch);
+        Break;
+      end;
+
+      FLastCompletedEpoch := Epoch;
 
       { Avaliacao de validacao + Best-Checkpoint + Early Stopping }
       CurValLoss := -1.0;
@@ -2436,11 +2846,41 @@ begin
         Result[K].ValCrossEntropyLoss := CurValLoss;
       end;
 
+      if Assigned(FOnTelemetry) then
+      begin
+        LastTelemetryTick := GetTickCount64;
+        Telem.DeviceName := FLastOpenGLStatus;
+        Telem.UsingGPU := CurUseGPU and Assigned(GLAcc) and GLAcc.Available;
+        Telem.UsingCPU := CurUseCPU;
+        if Assigned(GLAcc) then Telem.GPUDispatches := GLAcc.Dispatches else Telem.GPUDispatches := 0;
+        Telem.InputTokens := FTotalInputTokens;
+        Telem.OutputTokens := FTotalOutputTokens;
+        Telem.InputFeatures := NumFeats;
+        Telem.OutputVocab := NumToks;
+        Telem.TotalDocs := FTotalDocsCount;
+        Telem.ProcessedDocs := FTotalDocsCount;
+        Telem.TotalSteps := TotalSteps;
+        Telem.ProcessedSteps := StepNum;
+        Telem.Epoch := Epoch;
+        Telem.TotalEpochs := Epochs;
+        Telem.Loss := EpochLossSum / Max(1e-6, EpochWeightSum);
+        Telem.ValLoss := CurValLoss;
+        Telem.Accuracy := EpochAccSum / Max(1e-6, EpochWeightSum);
+        Telem.ElapsedMs := GetTickCount64 - FitStartTime;
+        FOnTelemetry(Telem, AbortFlag);
+      end;
+
       if Assigned(FOnProgress) then
       begin
         FOnProgress(Epoch, Epochs, EpochLossSum / Max(1e-6, EpochWeightSum),
           EpochAccSum / Max(1e-6, EpochWeightSum), AbortFlag);
-        if AbortFlag then Break;
+      end;
+
+      if AbortFlag then
+      begin
+        FWasInterrupted := True;
+        SaveFitCheckpoint(Epoch);
+        Break;
       end;
 
       if (ValSampleCount > 0) and (FEarlyStopPatience > 0) and (NoImproveCount >= FEarlyStopPatience) and (Epoch >= Max(20, FDeepWarmupEpochs)) then
@@ -2457,8 +2897,12 @@ begin
       Workers[WIdx].Free;
   end;
 
-  { Restaura o melhor checkpoint da validacao (estilo melhor.pkl do Machadinho) }
-  if HasBestCheckpoint then
+  { Se concluiu sem interrupcao, limpa arquivo temporario de checkpoint bin }
+  if (not FWasInterrupted) and (FCheckpointFile <> '') and FileExists(FCheckpointFile) then
+    DeleteFile(FCheckpointFile);
+
+  { Restaura o melhor checkpoint da validacao (somente se nao foi pausado para retomada) }
+  if HasBestCheckpoint and (not FWasInterrupted) then
   begin
     W_Sp := BestW_Sp;
     FBOut := BestFBOut;

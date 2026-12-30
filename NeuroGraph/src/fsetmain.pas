@@ -17,6 +17,7 @@ const
 
   NG_DEVICE_CPU = 0;
   NG_DEVICE_GPU_OPENGL = 1;
+  NG_DEVICE_HYBRID_GPU_CPU = 2;
 
 type
   { TSetMain — Gerenciador central de Setup do NeuroGraph (padrão MNote2) }
@@ -29,11 +30,13 @@ type
     FWidth: Integer;
     FHeight: Integer;
 
-    // ===== Dispositivo de Treinamento (CPU vs. Placa Gráfica OpenGL) =====
-    // 0 = CPU (Multi-Thread)
-    // 1 = GPU (OpenGL 4.3+ Compute Shaders)
+    // ===== Dispositivo de Treinamento (CPU, GPU OpenGL ou Híbrido GPU+CPU) =====
+    // 0 = Somente CPU (Multi-Thread)
+    // 1 = Somente GPU (OpenGL 4.3+ Compute Shaders)
+    // 2 = Híbrido GPU (OpenGL) + CPU (Multi-Thread — Usar tudo que tiver)
     FTrainingDevice: Integer;
     FUseOpenGL: Boolean;
+    FUseCPU: Boolean;
     FCPUThreads: Integer;
 
     // ===== Arquitetura & Treino NeuroGraph =====
@@ -53,6 +56,9 @@ type
 
     procedure SetTrainingDevice(const AValue: Integer);
     procedure SetUseOpenGL(const AValue: Boolean);
+    procedure SetUseCPU(const AValue: Boolean);
+    function GetUseHybrid: Boolean;
+    procedure SyncDeviceEnumFromFlags;
     function BuscaChave(ALista: TStringList; const AChave: string; out APosicao: Integer): Boolean;
     function RetiraInfo(const ALinha: string): string;
     function BoolToFlag(const AVal: Boolean): string;
@@ -65,6 +71,9 @@ type
     procedure CarregaContexto;
     procedure SalvaContexto(flag: Boolean);
 
+    procedure SetHardwareModes(const AUseGPU, AUseCPU: Boolean);
+    function ReloadLiveHardware(var ALastAge: LongInt; out AUseGPU, AUseCPU: Boolean): Boolean;
+
     function ConfigFilePath: string;
     function DeviceDisplayName: string;
 
@@ -75,6 +84,9 @@ type
 
     property TrainingDevice: Integer read FTrainingDevice write SetTrainingDevice;
     property UseOpenGL: Boolean read FUseOpenGL write SetUseOpenGL;
+    property UseGPU: Boolean read FUseOpenGL write SetUseOpenGL;
+    property UseCPU: Boolean read FUseCPU write SetUseCPU;
+    property UseHybrid: Boolean read GetUseHybrid;
     property CPUThreads: Integer read FCPUThreads write FCPUThreads;
 
     property UseGraph: Boolean read FUseGraph write FUseGraph;
@@ -142,27 +154,116 @@ begin
   if AVal then Result := '1' else Result := '0';
 end;
 
+procedure TSetMain.SyncDeviceEnumFromFlags;
+begin
+  if FUseOpenGL and FUseCPU then
+    FTrainingDevice := NG_DEVICE_HYBRID_GPU_CPU
+  else if FUseOpenGL then
+    FTrainingDevice := NG_DEVICE_GPU_OPENGL
+  else
+    FTrainingDevice := NG_DEVICE_CPU;
+end;
+
 procedure TSetMain.SetTrainingDevice(const AValue: Integer);
 begin
-  if AValue = NG_DEVICE_GPU_OPENGL then
+  if AValue = NG_DEVICE_HYBRID_GPU_CPU then
+  begin
+    FTrainingDevice := NG_DEVICE_HYBRID_GPU_CPU;
+    FUseOpenGL := True;
+    FUseCPU := True;
+  end
+  else if AValue = NG_DEVICE_GPU_OPENGL then
   begin
     FTrainingDevice := NG_DEVICE_GPU_OPENGL;
     FUseOpenGL := True;
+    FUseCPU := False;
   end
   else
   begin
     FTrainingDevice := NG_DEVICE_CPU;
     FUseOpenGL := False;
+    FUseCPU := True;
   end;
 end;
 
 procedure TSetMain.SetUseOpenGL(const AValue: Boolean);
 begin
   FUseOpenGL := AValue;
-  if AValue then
-    FTrainingDevice := NG_DEVICE_GPU_OPENGL
-  else
-    FTrainingDevice := NG_DEVICE_CPU;
+  SyncDeviceEnumFromFlags;
+end;
+
+procedure TSetMain.SetUseCPU(const AValue: Boolean);
+begin
+  FUseCPU := AValue;
+  SyncDeviceEnumFromFlags;
+end;
+
+function TSetMain.GetUseHybrid: Boolean;
+begin
+  Result := FUseOpenGL and FUseCPU;
+end;
+
+procedure TSetMain.SetHardwareModes(const AUseGPU, AUseCPU: Boolean);
+begin
+  FUseOpenGL := AUseGPU;
+  FUseCPU := AUseCPU;
+  SyncDeviceEnumFromFlags;
+end;
+
+function TSetMain.ReloadLiveHardware(var ALastAge: LongInt; out AUseGPU, AUseCPU: Boolean): Boolean;
+var
+  CfgPath, ValStr: string;
+  SL: TStringList;
+  Posicao: Integer;
+  DevCode: Integer;
+  HasGPU, HasCPU, OldG, OldC: Boolean;
+begin
+  Result := False;
+  OldG := FUseOpenGL;
+  OldC := FUseCPU;
+  AUseGPU := OldG;
+  AUseCPU := OldC;
+  CfgPath := ConfigFilePath;
+  if not FileExists(CfgPath) then Exit;
+
+  { Leitura direta leve (~350 bytes em cache do SO, sem depender da granularidade de 2s de FileAge) }
+  SL := TStringList.Create;
+  try
+    try
+      SL.LoadFromFile(CfgPath);
+    except
+      Exit;
+    end;
+    ALastAge := FileAge(CfgPath);
+    DevCode := FTrainingDevice;
+    HasGPU := False;
+    HasCPU := False;
+    if BuscaChave(SL, 'TRAININGDEVICE:', Posicao) then
+      DevCode := StrToIntDef(RetiraInfo(SL[Posicao]), DevCode);
+    if BuscaChave(SL, 'USEOPENGL:', Posicao) then
+    begin
+      HasGPU := True;
+      ValStr := RetiraInfo(SL[Posicao]);
+      AUseGPU := (ValStr = '1') or SameText(ValStr, 'true');
+    end;
+    if BuscaChave(SL, 'USECPU:', Posicao) then
+    begin
+      HasCPU := True;
+      ValStr := RetiraInfo(SL[Posicao]);
+      AUseCPU := (ValStr = '1') or SameText(ValStr, 'true');
+    end;
+    if not HasGPU then
+      AUseGPU := (DevCode = NG_DEVICE_GPU_OPENGL) or (DevCode = NG_DEVICE_HYBRID_GPU_CPU);
+    if not HasCPU then
+      AUseCPU := (DevCode = NG_DEVICE_CPU) or (DevCode = NG_DEVICE_HYBRID_GPU_CPU);
+
+    FUseOpenGL := AUseGPU;
+    FUseCPU := AUseCPU;
+    SyncDeviceEnumFromFlags;
+    Result := (AUseGPU <> OldG) or (AUseCPU <> OldC);
+  finally
+    SL.Free;
+  end;
 end;
 
 procedure TSetMain.Default;
@@ -174,6 +275,7 @@ begin
 
   FTrainingDevice := NG_DEVICE_CPU;
   FUseOpenGL := False;
+  FUseCPU := True;
   FCPUThreads := 0;
 
   FUseGraph := True;
@@ -263,8 +365,14 @@ begin
   if BuscaChave(arquivo, 'USEOPENGL:', Posicao) then
   begin
     ValStr := RetiraInfo(arquivo[Posicao]);
-    SetUseOpenGL((ValStr = '1') or SameText(ValStr, 'true'));
+    FUseOpenGL := (ValStr = '1') or SameText(ValStr, 'true');
   end;
+  if BuscaChave(arquivo, 'USECPU:', Posicao) then
+  begin
+    ValStr := RetiraInfo(arquivo[Posicao]);
+    FUseCPU := (ValStr = '1') or SameText(ValStr, 'true');
+  end;
+  SyncDeviceEnumFromFlags;
   if BuscaChave(arquivo, 'CPUTHREADS:', Posicao) then
     FCPUThreads := StrToIntDef(RetiraInfo(arquivo[Posicao]), 0);
 
@@ -305,6 +413,8 @@ begin
 end;
 
 procedure TSetMain.SalvaContexto(flag: Boolean);
+var
+  DestPath, TmpPath: string;
 begin
   if flag then
     IdentificaArquivo(False);
@@ -318,9 +428,10 @@ begin
   arquivo.Append('WIDTH:' + IntToStr(FWidth));
   arquivo.Append('HEIGHT:' + IntToStr(FHeight));
 
-  // ===== Dispositivo de Treinamento (CPU ou Placa Gráfica OpenGL) =====
+  // ===== Dispositivo de Treinamento (CPU, Placa Gráfica OpenGL ou Híbrido GPU+CPU) =====
   arquivo.Append('TRAININGDEVICE:' + IntToStr(FTrainingDevice));
   arquivo.Append('USEOPENGL:' + BoolToFlag(FUseOpenGL));
+  arquivo.Append('USECPU:' + BoolToFlag(FUseCPU));
   arquivo.Append('CPUTHREADS:' + IntToStr(FCPUThreads));
 
   // ===== Arquitetura & Treino NeuroGraph =====
@@ -338,7 +449,20 @@ begin
   arquivo.Append('DOCSREFERENCIADIR:' + FDocsReferenciaDir);
   arquivo.Append('BASEATIVA:' + FBaseAtiva);
 
-  arquivo.SaveToFile(FPath + NG_CFG_FILENAME);
+  DestPath := FPath + NG_CFG_FILENAME;
+  TmpPath := DestPath + '.tmp';
+  try
+    arquivo.SaveToFile(TmpPath);
+    if FileExists(DestPath) then
+      DeleteFile(DestPath);
+    if not RenameFile(TmpPath, DestPath) then
+      arquivo.SaveToFile(DestPath);
+  except
+    try
+      arquivo.SaveToFile(DestPath);
+    except
+    end;
+  end;
 end;
 
 function TSetMain.ConfigFilePath: string;
@@ -348,10 +472,14 @@ end;
 
 function TSetMain.DeviceDisplayName: string;
 begin
-  if FUseOpenGL then
+  if FUseOpenGL and FUseCPU then
+    Result := 'Híbrido — GPU (OpenGL) + CPU (Usar Tudo)'
+  else if FUseOpenGL then
     Result := 'Placa Gráfica — GPU (OpenGL 4.3+)'
+  else if FUseCPU then
+    Result := 'CPU (Processador Multi-Thread)'
   else
-    Result := 'CPU (Processador Multi-Thread)';
+    Result := 'Pausado (GPU e CPU desativados)';
 end;
 
 initialization

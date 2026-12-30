@@ -896,8 +896,133 @@ def executar_pretreino(
     print(f"Épocas: {epochs} | LR: {learning_rate} | Destino: {alvo_ngs}")
     print("=" * 72, flush=True)
 
+    from monitor_treino import emitir_monitor, ler_hardware_vivo, limpar_checkpoint, parada_solicitada, salvar_checkpoint
+    import time as _time
+    t0_pre = _time.perf_counter()
+    setup_pre = ler_hardware_vivo(force=True)
+    usar_gpu_pre = bool(setup_pre.get("use_gpu", False))
+    usar_cpu_pre = bool(setup_pre.get("use_cpu", True))
+    if (not usar_gpu_pre) and (not usar_cpu_pre):
+        usar_cpu_pre = True
+    dev_pre = str(setup_pre.get("device_name", "CPU (Processador Multi-Thread)"))
+    tot_in_tok = sum(len(tokenize(ex.question)) for ex in exemplos_treino)
+    tot_out_tok = sum(len(tokenize(ex.answer)) if ex.answer else 1 for ex in exemplos_treino)
+    n_docs_ref = len(json.loads((pasta_dados / "documentos_index.json").read_text(encoding="utf-8"))) if (pasta_dados / "documentos_index.json").exists() else len(exemplos_treino)
+
     modelo = TokenGraph(decay=0.65, confidence=0.10)
-    modelo.fit(exemplos_treino, epochs=epochs, learning_rate=learning_rate)
+    emitir_monitor(
+        status="treinando",
+        task=f"Pré-Treino Limpo ({nome_base})",
+        current_item=f"Treinando {len(exemplos_treino)} pares de {n_docs_ref} documentos",
+        model_path=str(alvo_ngs),
+        dataset_path=str(arq_treino),
+        mode="pretreino",
+        device=dev_pre,
+        using_gpu=usar_gpu_pre,
+        using_cpu=usar_cpu_pre,
+        use_graph=True,
+        input_tokens=tot_in_tok,
+        output_tokens=tot_out_tok,
+        total_docs=n_docs_ref,
+        done_docs=0,
+        total_steps=epochs,
+        done_steps=0,
+        epoch=0,
+        total_epochs=epochs,
+    )
+    ep_feitas = 0
+    passo_ep = max(10, min(20, (epochs + 3) // 4))
+    ult_loss, ult_acc = 0.0, 0.0
+    pausado_pre = False
+    while ep_feitas < epochs:
+        if parada_solicitada():
+            pausado_pre = True
+            break
+        hw_now = ler_hardware_vivo()
+        usar_gpu_pre = bool(hw_now.get("use_gpu", usar_gpu_pre))
+        usar_cpu_pre = bool(hw_now.get("use_cpu", usar_cpu_pre))
+        dev_pre = str(hw_now.get("device_name", dev_pre))
+        if (not usar_gpu_pre) and (not usar_cpu_pre):
+            pausado_pre = True
+            break
+        bloco = min(passo_ep, epochs - ep_feitas)
+        rep = modelo.fit(
+            exemplos_treino,
+            epochs=bloco,
+            learning_rate=learning_rate,
+            use_opengl=usar_gpu_pre,
+            use_cpu=usar_cpu_pre,
+            live_hw_sync=True,
+        )
+        if getattr(modelo, "last_opengl_status", ""):
+            dev_pre = modelo.last_opengl_status
+        ep_feitas += int(getattr(modelo, "last_completed_epoch", bloco))
+        if getattr(modelo, "was_interrupted", False):
+            pausado_pre = True
+            break
+        for r in rep:
+            if "cross_entropy" in r:
+                ult_loss = float(r["cross_entropy"])
+            if "teacher_forced_token_accuracy" in r:
+                ult_acc = float(r["teacher_forced_token_accuracy"])
+        emitir_monitor(
+            status="treinando",
+            task=f"Pré-Treino Limpo ({nome_base})",
+            current_item=f"Época {ep_feitas}/{epochs} ({n_docs_ref} documentos)",
+            model_path=str(alvo_ngs),
+            dataset_path=str(arq_treino),
+            mode="pretreino",
+            device=dev_pre,
+            using_gpu=usar_gpu_pre,
+            use_graph=True,
+            gpu_dispatches=getattr(modelo, "gpu_dispatches", 0),
+            input_tokens=tot_in_tok,
+            output_tokens=tot_out_tok,
+            input_features=len(modelo.features),
+            output_vocab=len(modelo.tokens),
+            total_docs=n_docs_ref,
+            done_docs=n_docs_ref,
+            total_steps=epochs,
+            done_steps=ep_feitas,
+            epoch=ep_feitas,
+            total_epochs=epochs,
+            loss=ult_loss,
+            acc=ult_acc,
+            elapsed_ms=int((_time.perf_counter() - t0_pre) * 1000),
+        )
+    if pausado_pre and ep_feitas < epochs:
+        alvo_ngs.parent.mkdir(parents=True, exist_ok=True)
+        modelo.save(alvo_ngs)
+        ckpt_pre = emitir_monitor(
+            status="pausado",
+            task=f"Pré-Treino Limpo ({nome_base})",
+            current_item=f"Pausado na época {ep_feitas}/{epochs}",
+            model_path=str(alvo_ngs),
+            dataset_path=str(arq_treino),
+            mode="pretreino",
+            device=dev_pre,
+            using_gpu=usar_gpu_pre,
+            use_graph=True,
+            gpu_dispatches=getattr(modelo, "gpu_dispatches", 0),
+            input_tokens=tot_in_tok,
+            output_tokens=tot_out_tok,
+            input_features=len(modelo.features),
+            output_vocab=len(modelo.tokens),
+            total_docs=n_docs_ref,
+            done_docs=n_docs_ref,
+            total_steps=epochs,
+            done_steps=ep_feitas,
+            epoch=ep_feitas,
+            total_epochs=epochs,
+            loss=ult_loss,
+            acc=ult_acc,
+            elapsed_ms=int((_time.perf_counter() - t0_pre) * 1000),
+            command_args=json.dumps({"action": "treinar", "epochs": epochs}),
+            gravar_live=True,
+        )
+        salvar_checkpoint(ckpt_pre)
+        return {"status": "pausado", "epoch": ep_feitas, "total_epochs": epochs, "modelo_ngs": str(alvo_ngs)}
+    limpar_checkpoint()
 
     # Calibra limiar de confiança nos exemplos de validação (paráfrases + abstenção)
     ex_calib = [ex for ex in exemplos_val if ex.answer is None or any(d.get("question") == ex.question and d.get("category") == "paraphrase" for d in itens_val)]

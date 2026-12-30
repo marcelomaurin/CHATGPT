@@ -386,17 +386,62 @@ def main():
     parser.add_argument("--com-grafo", action="store_true", help="Inclui o grafo associativo no treinamento (padrão)")
     parser.add_argument("--sem-grafo", action="store_true", help="Treina SOMENTE a rede neural (sem grafo associativo)")
     parser.add_argument("--usar-opengl", action="store_true", help="Força aceleração GPU via OpenGL 4.3+ Compute Shaders")
+    parser.add_argument("--usar-hibrido", action="store_true", help="Usa GPU OpenGL + CPU Multi-Thread simultaneamente")
     parser.add_argument("--usar-cpu", action="store_true", help="Força treinamento em CPU (ignora GPU do fsetmain.pas)")
     parser.add_argument("--usar-llm", action="store_true", help="Ativa curadoria via LLM configurado no INI ao processar todos os documentos")
     parser.add_argument("--pares-por-doc", type=int, default=3, help="Quantidade alvo de pares por documento em --treinar-todos-docs")
     parser.add_argument("--bench-opengl", action="store_true", help="Testa e mede a aceleração GPU OpenGL 4.3+ disponível na máquina")
+    parser.add_argument("--retomar-checkpoint", action="store_true", help="Retoma o treinamento pausado a partir do checkpoint salvo")
 
     parser.add_argument("--professora-dataset", type=Path, help="JSON revisado com train e validation para IA professora")
     parser.add_argument("--professora-epocas", type=int, default=60)
 
     args = parser.parse_args()
 
-    if args.bench_opengl:
+    if args.retomar_checkpoint:
+        from monitor_treino import carregar_checkpoint, limpar_checkpoint
+        ckpt = carregar_checkpoint()
+        if not ckpt or ckpt.get("status") != "pausado":
+            print("[AVISO] Nenhum checkpoint pausado encontrado para retomar.")
+            return
+        cmd_meta: dict = {}
+        raw_cmd = ckpt.get("command_args")
+        if isinstance(raw_cmd, str) and raw_cmd.strip().startswith("{"):
+            try:
+                cmd_meta = json.loads(raw_cmd)
+            except Exception:
+                cmd_meta = {}
+        action = cmd_meta.get("action") or ("treinar_todos_docs" if "todos" in str(ckpt.get("dataset_path", "")).lower() or ckpt.get("mode") in ("com_grafo", "sem_grafo", "comparar") else "treinar")
+        print(
+            f"[RETOMADA] Continuando '{ckpt.get('task')}' a partir da época "
+            f"{ckpt.get('epoch', 0)}/{ckpt.get('total_epochs', 0)} "
+            f"(etapa {ckpt.get('done_steps', 0)}/{ckpt.get('total_steps', 0)})...",
+            flush=True,
+        )
+        if action == "treinar_todos_docs":
+            from treino_documentos import executar_comparativo_ou_treino
+            usar_gl_retomar = True if args.usar_opengl else (False if args.usar_cpu else None)
+            executar_comparativo_ou_treino(
+                nome_base="base_pretreino",
+                docs_referencia=cmd_meta.get("docs_referencia") or args.docs_referencia,
+                modo=cmd_meta.get("modo") or ckpt.get("mode", "com_grafo"),
+                usar_opengl=usar_gl_retomar,
+                epochs=max(10, int(cmd_meta.get("epochs") or ckpt.get("total_epochs") or args.epochs)),
+                api_key=args.api_key,
+                retomar=True,
+            )
+        else:
+            restantes = max(5, int(ckpt.get("total_epochs", 80)) - int(ckpt.get("epoch", 0)))
+            exemplos, _ = preparar_exemplos(incluir_base=None)
+            alvo = Path(ckpt.get("model_path") or args.modelo or (DIR_TREINO / "modelos" / "neurograph_youtube.ngs"))
+            treinar_neurograph(
+                exemplos,
+                epochs=restantes,
+                caminho_saida=alvo,
+                epoca_inicial=int(ckpt.get("epoch", 0)),
+                total_epochs_global=int(ckpt.get("total_epochs", restantes)),
+            )
+    elif args.bench_opengl:
         from opengl_gpu import OpenGLGPUAccelerator
         acc = OpenGLGPUAccelerator()
         print(acc.summary())
@@ -410,7 +455,7 @@ def main():
             modo = "sem_grafo"
         else:
             modo = "com_grafo"
-        if args.usar_opengl:
+        if args.usar_hibrido or args.usar_opengl:
             usar_gl = True
         elif args.usar_cpu:
             usar_gl = False

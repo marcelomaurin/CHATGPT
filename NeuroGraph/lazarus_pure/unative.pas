@@ -9,7 +9,7 @@ uses
   Classes, SysUtils, Math, Forms, Controls, Graphics, Dialogs, StdCtrls,
   ExtCtrls, ComCtrls, Grids, Spin, Menus, IniFiles, fpjson, jsonparser,
   LazUTF8, chatgpt, aillmmodelcatalog, tokenizer, aidatasetgenerator,
-  aineurograph, NeuroGraphEngine, NeuroGraphOpenGL, NeuroGraphPaths, fsetmain;
+  aineurograph, NeuroGraphEngine, NeuroGraphOpenGL, NeuroGraphPaths, fsetmain, NeuroGraphMonitor;
 
 type
   { TfrmNeuroGraphNative — Studio Completo 100% Free Pascal Puro (Componentes CHATGPT: TAINeuroGraph, TTokenList, TAIDatasetGenerator) }
@@ -28,6 +28,12 @@ type
     FConfigLoaded: Boolean;
     FSyncingSetup: Boolean;
     FSetMain: TSetMain;
+    FMonitorTaskName: string;
+    FMonitorMode: string;
+    FMonitorDatasetPath: string;
+    FMonitorTotalDocs: Integer;
+    FResumePending: Boolean;
+    FExitAfterSave: Boolean;
 
     // Painel Superior (Linha 1: OpenAI + Status + Salvar Config; Linha 2: Rede Alvo + Procurar + Regerar NGM; Linha 3: Deep MLP H1/H2/Épocas/LR)
     PnlTop: TPanel;
@@ -62,6 +68,8 @@ type
     FTabBenchmark: TTabSheet;
     FTabMachadinho: TTabSheet;
     FTabSetup: TTabSheet;
+    FTabMonitor: TTabSheet;
+    FMonitorView: TNGTrainingMonitorView;
 
     // Aba 10: Setup (CPU vs. Placa Gráfica OpenGL — persistido via fsetmain.pas)
     FRgDeviceTreino: TRadioGroup;
@@ -228,6 +236,13 @@ type
     procedure ConstruirAbaChatGPT;
     procedure ConstruirAbaMachadinho;
     procedure ConstruirAbaSetup;
+    procedure ConstruirAbaMonitor;
+    procedure OnTrainTelemetry(const Telemetry: TNGTrainTelemetry; var AbortTraining: Boolean);
+    procedure OnMonitorStopAndSaveClick(Sender: TObject);
+    procedure OnMonitorResumeClick(Sender: TObject);
+    procedure OnMonitorSaveAndExitClick(Sender: TObject);
+    procedure OnMonitorHardwareModeChanged(Sender: TObject; const AUseGPU, AUseCPU: Boolean);
+    procedure FormCloseQuery(Sender: TObject; var CanClose: Boolean);
     procedure AplicarSetupNaUI;
     procedure SincronizarUIParaFSetMain(const ASalvarArquivo: Boolean);
     procedure AtualizarPreviewSetupCfg;
@@ -418,9 +433,15 @@ begin
 
   FIsBusy := False;
   FAbortRequested := False;
+  FExitAfterSave := False;
   FConfigLoaded := False;
   FSyncingSetup := False;
   FIsTestingConnection := False;
+  FResumePending := False;
+  FMonitorTaskName := 'Treinamento NeuroGraph Pascal';
+  FMonitorMode := 'com_grafo';
+  FMonitorDatasetPath := '';
+  FMonitorTotalDocs := 0;
   FSetMain := EnsureSetMain;
 
   FTokenizer := TTokenList.Create(Self);
@@ -430,6 +451,7 @@ begin
   FNeuroGraph.DatasetGenerator := FDatasetGen;
   FNeuroGraph.OnTrainProgress := @OnTrainProgress;
   FEngine := FNeuroGraph.Engine;
+  FEngine.OnTelemetry := @OnTrainTelemetry;
   FSession := FNeuroGraph.Session;
 
   FChatGPT := TCHATGPT.Create(Self);
@@ -465,8 +487,44 @@ begin
 
   AtualizarStatusGeral;
   AtualizarIconeRelogio;
+  OnCloseQuery := @FormCloseQuery;
   OnClose := @FormClose;
   OnWindowStateChange := @OnFormWindowStateChange;
+end;
+
+procedure TfrmNeuroGraphNative.FormCloseQuery(Sender: TObject; var CanClose: Boolean);
+var
+  WaitStart: QWord;
+begin
+  if not FIsBusy then
+  begin
+    CanClose := True;
+    Exit;
+  end;
+
+  if not FExitAfterSave then
+  begin
+    if MessageDlg('Salvar Treinamento Antes de Sair',
+      'Há um treinamento em andamento.'#13#10 +
+      'Deseja pausar agora, salvar o checkpoint do ponto atual (para continuar depois) e sair com segurança?',
+      mtConfirmation, [mbYes, mbNo], 0) <> mrYes then
+    begin
+      CanClose := False;
+      Exit;
+    end;
+    FExitAfterSave := True;
+  end;
+
+  if not FAbortRequested then
+    OnMonitorStopAndSaveClick(Self);
+
+  WaitStart := GetTickCount64;
+  while FIsBusy and ((GetTickCount64 - WaitStart) < 18000) do
+  begin
+    Sleep(30);
+    Application.ProcessMessages;
+  end;
+  CanClose := True;
 end;
 
 destructor TfrmNeuroGraphNative.Destroy;
@@ -1234,6 +1292,174 @@ begin
 
   ConstruirAbaMachadinho;
   ConstruirAbaSetup;
+  ConstruirAbaMonitor;
+end;
+
+procedure TfrmNeuroGraphNative.ConstruirAbaMonitor;
+begin
+  FTabMonitor := CriarAba('  📈 Monitor de Treino  ');
+  FMonitorView := TNGTrainingMonitorView.Create(Self);
+  FMonitorView.Parent := FTabMonitor;
+  FMonitorView.OnStopAndSave := @OnMonitorStopAndSaveClick;
+  FMonitorView.OnResumeCheckpoint := @OnMonitorResumeClick;
+  FMonitorView.OnSaveAndExit := @OnMonitorSaveAndExitClick;
+  FMonitorView.OnHardwareModeChanged := @OnMonitorHardwareModeChanged;
+end;
+
+procedure TfrmNeuroGraphNative.OnTrainTelemetry(const Telemetry: TNGTrainTelemetry; var AbortTraining: Boolean);
+var
+  St: TNGMonitorState;
+  EffTotalDocs, EffDoneDocs: Integer;
+begin
+  if Assigned(FProgressBar) then
+    FProgressBar.Position := Round((Telemetry.ProcessedSteps * 100.0) / Max(1, Telemetry.TotalSteps));
+
+  if Assigned(FMonitorView) then
+  begin
+    St := NGDefaultMonitorState;
+    St.Status := 'treinando';
+    St.TaskName := FMonitorTaskName;
+    St.CurrentItem := Format('Época %d/%d — Etapa %d/%d', [Telemetry.Epoch, Telemetry.TotalEpochs, Telemetry.ProcessedSteps, Telemetry.TotalSteps]);
+    St.ModelPath := DefaultModelPath;
+    St.DatasetPath := FMonitorDatasetPath;
+    St.Mode := FMonitorMode;
+    St.DeviceName := Telemetry.DeviceName;
+    St.UsingGPU := Telemetry.UsingGPU;
+    St.UsingCPU := Telemetry.UsingCPU;
+    St.UseGraph := FEngine.UseGraph;
+    St.GPUDispatches := Telemetry.GPUDispatches;
+    St.InputTokens := Telemetry.InputTokens;
+    St.OutputTokens := Telemetry.OutputTokens;
+    St.InputFeatures := Telemetry.InputFeatures;
+    St.OutputVocab := Telemetry.OutputVocab;
+    EffTotalDocs := Max(FMonitorTotalDocs, Telemetry.TotalDocs);
+    if Telemetry.TotalDocs > 0 then
+      EffDoneDocs := Min(EffTotalDocs, Round((Telemetry.ProcessedDocs * Double(EffTotalDocs)) / Telemetry.TotalDocs))
+    else
+      EffDoneDocs := 0;
+    St.TotalDocs := EffTotalDocs;
+    St.ProcessedDocs := EffDoneDocs;
+    St.TotalSteps := Telemetry.TotalSteps;
+    St.ProcessedSteps := Telemetry.ProcessedSteps;
+    St.CurrentEpoch := Telemetry.Epoch;
+    St.TotalEpochs := Telemetry.TotalEpochs;
+    St.Loss := Telemetry.Loss;
+    St.ValLoss := Telemetry.ValLoss;
+    St.TokenAccuracy := Telemetry.Accuracy;
+    St.ElapsedMs := Telemetry.ElapsedMs;
+    FMonitorView.UpdateFromState(St);
+  end;
+
+  Application.ProcessMessages;
+  AbortTraining := FAbortRequested;
+end;
+
+procedure TfrmNeuroGraphNative.OnMonitorStopAndSaveClick(Sender: TObject);
+begin
+  if not FIsBusy then Exit;
+  FAbortRequested := True;
+  if Assigned(FMonitorView) then
+    FMonitorView.AppendFeed('[PAUSANDO] Solicitada parada limpa — salvando checkpoint (pesos + Adam + etapa) e modelo...');
+  LogMsg('[CHECKPOINT] Parada solicitada pelo Monitor Visual! Finalizando etapa atual e salvando ponto de retomada...');
+end;
+
+procedure TfrmNeuroGraphNative.OnMonitorSaveAndExitClick(Sender: TObject);
+begin
+  FExitAfterSave := True;
+  if FIsBusy then
+  begin
+    if Assigned(FMonitorView) then
+      FMonitorView.AppendFeed('[SALVAR E SAIR] Pausando, salvando checkpoint + modelo e encerrando o NeuroGraph Native...');
+    OnMonitorStopAndSaveClick(Sender);
+  end
+  else
+  begin
+    SalvarConfiguracoes;
+    Close;
+  end;
+end;
+
+procedure TfrmNeuroGraphNative.OnMonitorHardwareModeChanged(Sender: TObject; const AUseGPU, AUseCPU: Boolean);
+begin
+  if not Assigned(FSetMain) then FSetMain := EnsureSetMain;
+  FSetMain.SetHardwareModes(AUseGPU, AUseCPU);
+  FSetMain.SalvaContexto(False);
+  if Assigned(FEngine) then
+  begin
+    FEngine.UseOpenGL := AUseGPU;
+    FEngine.UseCPU := AUseCPU;
+  end;
+  if Assigned(FNeuroGraph) then
+  begin
+    FNeuroGraph.UseOpenGL := AUseGPU;
+    FNeuroGraph.UseCPU := AUseCPU;
+  end;
+  AplicarSetupNaUI;
+  AtualizarStatusGeral;
+  LogMsg(Format('[HARDWARE AO VIVO] Aplicado em tempo real -> GPU=%s | CPU=%s (%s)',
+    [BoolToStr(AUseGPU, 'ON', 'OFF'), BoolToStr(AUseCPU, 'ON', 'OFF'), FSetMain.DeviceDisplayName]));
+end;
+
+procedure TfrmNeuroGraphNative.OnMonitorResumeClick(Sender: TObject);
+var
+  Ckpt: TNGMonitorState;
+  T0: QWord;
+begin
+  if FIsBusy then Exit;
+  if not NGHasPendingCheckpoint(Ckpt) then
+  begin
+    ShowMessage('Nenhum ponto de treinamento pausado (checkpoint) encontrado.');
+    Exit;
+  end;
+
+  if (Ckpt.DatasetPath <> '') and FileExists(Ckpt.DatasetPath) then
+  begin
+    FTrainExamples := TNGDeepEngine.LoadExamplesFromJSONFile(Ckpt.DatasetPath, 'train');
+    FValExamples := TNGDeepEngine.LoadExamplesFromJSONFile(Ckpt.DatasetPath, 'validation');
+    FTestExamples := TNGDeepEngine.LoadExamplesFromJSONFile(Ckpt.DatasetPath, 'test');
+    RefreshDatasetGrid;
+  end;
+  if Length(FTrainExamples) = 0 then
+  begin
+    ShowMessage('Dataset vazio para retomada. Carregue o dataset primeiro.');
+    Exit;
+  end;
+
+  if Ckpt.ModelPath <> '' then
+    SelecionarRedeAlvo(Ckpt.ModelPath);
+  if (not FSetMain.UseOpenGL) and (not FSetMain.UseCPU) then
+    FSetMain.SetHardwareModes(Ckpt.UsingGPU, Ckpt.UsingCPU or (not Ckpt.UsingGPU));
+  FSetMain.UseGraph := Ckpt.UseGraph;
+  FSetMain.SalvaContexto(False);
+  AplicarSetupNaUI;
+  if Ckpt.TotalEpochs >= 5 then
+    FSpinEpochs.Value := Ckpt.TotalEpochs;
+
+  FMonitorTaskName := Ckpt.TaskName + ' (Retomado)';
+  FMonitorMode := Ckpt.Mode;
+  FMonitorDatasetPath := Ckpt.DatasetPath;
+  FMonitorTotalDocs := Ckpt.TotalDocs;
+  FResumePending := True;
+  FAbortRequested := False;
+  FPageControl.ActivePage := FTabMonitor;
+  if Assigned(FMonitorView) then
+  begin
+    FMonitorView.SetTrainingActive(True);
+    FMonitorView.AppendFeed(Format('=== RETOMANDO CHECKPOINT: Época %d/%d | Etapa %d/%d ===',
+      [Ckpt.CurrentEpoch + 1, Ckpt.TotalEpochs, Ckpt.ProcessedSteps, Ckpt.TotalSteps]));
+  end;
+
+  SetBusy(True);
+  try
+    T0 := GetTickCount64;
+    LogMsg(Format('[RETOMADA CHECKPOINT] Continuando "%s" da época %d/%d...',
+      [Ckpt.TaskName, Ckpt.CurrentEpoch + 1, Ckpt.TotalEpochs]));
+    TreinarESalvarRedeAlvo(Max(5, Ckpt.TotalEpochs), True);
+    LogMsg(Format('[RETOMADA FINALIZADA em %.2f s]', [(GetTickCount64 - T0) / 1000.0]));
+  finally
+    FResumePending := False;
+    SetBusy(False);
+  end;
 end;
 
 procedure TfrmNeuroGraphNative.ConstruirAbaSetup;
@@ -1246,26 +1472,27 @@ begin
   GrpHW := TGroupBox.Create(Self);
   GrpHW.Parent := FTabSetup;
   GrpHW.Align := alTop;
-  GrpHW.Height := 168;
-  GrpHW.Caption := ' Hardware de Treinamento (CPU vs. Placa Gráfica OpenGL) ';
+  GrpHW.Height := 190;
+  GrpHW.Caption := ' Hardware de Treinamento (CPU, Placa Gráfica OpenGL ou Híbrido GPU + CPU) ';
 
   FRgDeviceTreino := TRadioGroup.Create(Self);
   FRgDeviceTreino.Parent := GrpHW;
-  FRgDeviceTreino.Caption := ' Selecione o Processador de Treinamento ';
-  FRgDeviceTreino.SetBounds(14, 18, 540, 82);
-  FRgDeviceTreino.Items.Add('💻 CPU — Processador Multi-Thread (Compatibilidade Universal)');
-  FRgDeviceTreino.Items.Add('🎮 Placa Gráfica — GPU (OpenGL 4.3+ Compute Shaders — NVIDIA / AMD / Intel)');
+  FRgDeviceTreino.Caption := ' Selecione o Processador de Treinamento (também alternável AO VIVO no Monitor) ';
+  FRgDeviceTreino.SetBounds(14, 18, 548, 106);
+  FRgDeviceTreino.Items.Add('💻 Somente CPU — Processador Multi-Thread (Compatibilidade Universal)');
+  FRgDeviceTreino.Items.Add('🎮 Somente GPU — Placa Gráfica (OpenGL 4.3+ Compute Shaders)');
+  FRgDeviceTreino.Items.Add('⚡ Híbrido — GPU + CPU (Usar tudo que tiver ao mesmo tempo)');
   FRgDeviceTreino.ItemIndex := NG_DEVICE_CPU;
   FRgDeviceTreino.OnClick := @OnSetupDeviceChange;
 
   Lbl := TLabel.Create(Self);
   Lbl.Parent := GrpHW;
   Lbl.Caption := 'Threads CPU (0 = Automático):';
-  Lbl.SetBounds(572, 28, 185, 18);
+  Lbl.SetBounds(576, 28, 185, 18);
 
   FSpinSetupThreads := TSpinEdit.Create(Self);
   FSpinSetupThreads.Parent := GrpHW;
-  FSpinSetupThreads.SetBounds(762, 24, 72, 24);
+  FSpinSetupThreads.SetBounds(766, 24, 72, 24);
   FSpinSetupThreads.MinValue := 0;
   FSpinSetupThreads.MaxValue := 64;
   FSpinSetupThreads.Value := 0;
@@ -1274,13 +1501,13 @@ begin
   FBtnTestarGPU := TButton.Create(Self);
   FBtnTestarGPU.Parent := GrpHW;
   FBtnTestarGPU.Caption := '🧪 Testar Placa Gráfica (OpenGL)';
-  FBtnTestarGPU.SetBounds(572, 60, 262, 34);
+  FBtnTestarGPU.SetBounds(576, 62, 262, 34);
   FBtnTestarGPU.Font.Style := [fsBold];
   FBtnTestarGPU.OnClick := @OnTestarGPUClick;
 
   FLblGPUInfo := TLabel.Create(Self);
   FLblGPUInfo.Parent := GrpHW;
-  FLblGPUInfo.SetBounds(14, 112, 1040, 38);
+  FLblGPUInfo.SetBounds(14, 134, 1040, 38);
   FLblGPUInfo.WordWrap := True;
   FLblGPUInfo.Font.Style := [fsBold];
   FLblGPUInfo.Font.Color := clNavy;
@@ -1362,11 +1589,15 @@ begin
   try
     if Assigned(FRgDeviceTreino) then
     begin
-      if FSetMain.UseOpenGL then
+      if FSetMain.UseOpenGL and FSetMain.UseCPU then
+        FRgDeviceTreino.ItemIndex := NG_DEVICE_HYBRID_GPU_CPU
+      else if FSetMain.UseOpenGL then
         FRgDeviceTreino.ItemIndex := NG_DEVICE_GPU_OPENGL
       else
         FRgDeviceTreino.ItemIndex := NG_DEVICE_CPU;
     end;
+    if Assigned(FMonitorView) then
+      FMonitorView.SetHardwareToggles(FSetMain.UseOpenGL, FSetMain.UseCPU);
     if Assigned(FChkUseOpenGL) then
       FChkUseOpenGL.Checked := FSetMain.UseOpenGL;
     if Assigned(FSpinSetupThreads) then
@@ -1385,6 +1616,7 @@ begin
     if Assigned(FEngine) then
     begin
       FEngine.UseOpenGL := FSetMain.UseOpenGL;
+      FEngine.UseCPU := FSetMain.UseCPU;
       FEngine.UseGraph := FSetMain.UseGraph;
       FEngine.NumThreads := FSetMain.CPUThreads;
     end;
@@ -1440,6 +1672,7 @@ begin
   if Assigned(FEngine) then
   begin
     FEngine.UseOpenGL := FSetMain.UseOpenGL;
+    FEngine.UseCPU := FSetMain.UseCPU;
     FEngine.UseGraph := FSetMain.UseGraph;
     FEngine.NumThreads := FSetMain.CPUThreads;
   end;
@@ -1481,11 +1714,13 @@ begin
   FSyncingSetup := True;
   try
     if Assigned(FChkUseOpenGL) and Assigned(FRgDeviceTreino) then
-      FChkUseOpenGL.Checked := (FRgDeviceTreino.ItemIndex = NG_DEVICE_GPU_OPENGL);
+      FChkUseOpenGL.Checked := (FRgDeviceTreino.ItemIndex in [NG_DEVICE_GPU_OPENGL, NG_DEVICE_HYBRID_GPU_CPU]);
   finally
     FSyncingSetup := False;
   end;
   SincronizarUIParaFSetMain(FConfigLoaded);
+  if Assigned(FMonitorView) then
+    FMonitorView.SetHardwareToggles(FSetMain.UseOpenGL, FSetMain.UseCPU);
   AtualizarStatusGeral;
   if FConfigLoaded then
     LogMsg('[SETUP fsetmain.pas] Dispositivo de treinamento salvo: ' + FSetMain.DeviceDisplayName);
@@ -1795,6 +2030,10 @@ procedure TfrmNeuroGraphNative.OnTreinarCorpusMachadoClick(Sender: TObject);
 var
   Reports: TNGEpochReportArray;
 begin
+  FNeuroGraph.UseOpenGL := EnsureSetMain.UseOpenGL;
+  FNeuroGraph.UseCPU := EnsureSetMain.UseCPU;
+  FNeuroGraph.UseGraph := EnsureSetMain.UseGraph;
+  FNeuroGraph.NumThreads := EnsureSetMain.CPUThreads;
   FNeuroGraph.UseCosineDecay := FChkCosineDecay.Checked;
   FNeuroGraph.UseGELU := FChkUseGELU.Checked;
   FNeuroGraph.AutoBalanceWeights := FChkAutoBalance.Checked;
@@ -1802,12 +2041,15 @@ begin
   FNeuroGraph.LabelSmoothing := StrToFloatDef(StringReplace(FEditLabelSmooth.Text, ',', '.', [rfReplaceAll]), 0.05);
   FNeuroGraph.UseWordFilter := FChkMachadoTrava.Checked;
   FNeuroGraph.Epochs := FSpinEpochs.Value;
+  FMonitorTaskName := 'Corpus Literário (BPE + NeuroGraph)';
+  FMonitorMode := BoolToStr(FNeuroGraph.UseGraph, 'com_grafo', 'sem_grafo');
+  FPageControl.ActivePage := FTabMonitor;
   SetBusy(True);
   try
     Reports := FNeuroGraph.LoadCorpusAndTrain(Trim(FEditMachadoCorpusDir.Text), 300);
     if Length(Reports) > 0 then
-      FMemoMachadoSaida.Lines.Add(Format('[OK] Corpus treinado! %s | BPE=%d tokens',
-        [FNeuroGraph.LastResult, FTokenizer.BPEVocabCount]))
+      FMemoMachadoSaida.Lines.Add(Format('[OK] Corpus treinado (%s)! %s | BPE=%d tokens',
+        [FEngine.LastOpenGLStatus, FNeuroGraph.LastResult, FTokenizer.BPEVocabCount]))
     else
       FMemoMachadoSaida.Lines.Add('[AVISO] ' + FNeuroGraph.LastError);
   finally
@@ -1822,6 +2064,10 @@ var
   Res: TMachadoTrainResult;
   IsFT: Boolean;
 begin
+  FNeuroGraph.UseOpenGL := EnsureSetMain.UseOpenGL;
+  FNeuroGraph.UseCPU := EnsureSetMain.UseCPU;
+  FNeuroGraph.MachadoGPT.UseOpenGL := EnsureSetMain.UseOpenGL;
+  FNeuroGraph.MachadoGPT.UseCPU := EnsureSetMain.UseCPU;
   SetBusy(True);
   try
     if not FDatasetGen.LoadMachadoCorpusDir(Trim(FEditMachadoCorpusDir.Text), TrainTxt, ValTxt, FileCnt) then
@@ -2427,8 +2673,7 @@ end;
 
 procedure TfrmNeuroGraphNative.OnSairPeloRelogioClick(Sender: TObject);
 begin
-  FAbortRequested := True;
-  Close;
+  OnMonitorSaveAndExitClick(Sender);
 end;
 
 procedure TfrmNeuroGraphNative.OnFormWindowStateChange(Sender: TObject);
@@ -2912,9 +3157,12 @@ procedure TfrmNeuroGraphNative.TreinarESalvarRedeAlvo(const AEpochs: Integer; co
 var
   LR: Single;
   CaminhoAlvo, CaminhoNGS, CaminhoNGM, CaminhoNGMRaiz: string;
+  EffEp: Integer;
+  CkptSt: TNGMonitorState;
 begin
   if Length(FTrainExamples) = 0 then Exit;
 
+  EffEp := Max(5, AEpochs);
   LR := StrToFloatDef(StringReplace(FEditLR.Text, ',', '.', [rfReplaceAll]), 0.04);
   FEngine.Clear;
   if Assigned(FChkUseGraph) then FEngine.UseGraph := FChkUseGraph.Checked else FEngine.UseGraph := True;
@@ -2922,6 +3170,7 @@ begin
   FEngine.HiddenDim1 := FSpinH1.Value;
   FEngine.HiddenDim2 := FSpinH2.Value;
   if Assigned(FChkUseOpenGL) then FEngine.UseOpenGL := FChkUseOpenGL.Checked else FEngine.UseOpenGL := EnsureSetMain.UseOpenGL;
+  FEngine.UseCPU := EnsureSetMain.UseCPU;
   FEngine.NumThreads := EnsureSetMain.CPUThreads;
   if Assigned(FChkCosineDecay) then FEngine.UseCosineDecay := FChkCosineDecay.Checked;
   if Assigned(FChkUseGELU) then FEngine.UseGELU := FChkUseGELU.Checked;
@@ -2930,11 +3179,21 @@ begin
   if Assigned(FEditLabelSmooth) then
     FEngine.LabelSmoothing := StrToFloatDef(StringReplace(FEditLabelSmooth.Text, ',', '.', [rfReplaceAll]), 0.05);
 
+  FEngine.CheckpointFile := NGCheckpointBinPath;
+  FEngine.ResumeFromCheckpoint := FResumePending;
+  FEngine.OnTelemetry := @OnTrainTelemetry;
+
+  if Assigned(FMonitorView) and (not FResumePending) then
+    FMonitorView.ResetForNewRun(
+      FMonitorTaskName, DefaultModelPath, FMonitorMode,
+      EnsureSetMain.DeviceDisplayName, FEngine.UseOpenGL, FEngine.UseGraph,
+      Max(FMonitorTotalDocs, Length(FTrainExamples)), EffEp, EffEp, FEngine.UseCPU);
+
   if Length(FValExamples) > 0 then
-    FEngine.FitWithValidation(FTrainExamples, FValExamples, Max(5, AEpochs), LR, 0.0001)
+    FEngine.FitWithValidation(FTrainExamples, FValExamples, EffEp, LR, 0.0001)
   else
-    FEngine.Fit(FTrainExamples, Max(5, AEpochs), LR, 0.0001);
-  if Length(FValExamples) > 0 then
+    FEngine.Fit(FTrainExamples, EffEp, LR, 0.0001);
+  if (not FEngine.WasInterrupted) and (Length(FValExamples) > 0) then
     FEngine.CalibrateConfidence(FValExamples);
 
   CaminhoAlvo := DefaultModelPath;
@@ -2948,11 +3207,54 @@ begin
   if not SameFileName(CaminhoNGM, CaminhoNGMRaiz) then
     FEngine.SaveMatrixNGM(CaminhoNGMRaiz);
 
-  if ALogDetalhado then
-    LogMsg(Format('[MATRIZ NGM & REDE NGS SALVAS] %s | Grafo: %s | %s | Tokens: %d | Features: %d | Arestas: %d',
-      [ExtractFileName(CaminhoNGS), BoolToStr(FEngine.UseGraph, 'SIM', 'NÃO (MLP Puro)'),
-       FEngine.LastOpenGLStatus, FEngine.TokenCount, FEngine.FeatureCount, FEngine.EdgeCount]));
+  if FEngine.WasInterrupted then
+  begin
+    CkptSt := FMonitorView.State;
+    CkptSt.Status := 'pausado';
+    CkptSt.TaskName := FMonitorTaskName;
+    CkptSt.CurrentItem := Format('Pausado na época %d/%d', [FEngine.LastCompletedEpoch, EffEp]);
+    CkptSt.ModelPath := CaminhoNGS;
+    CkptSt.DatasetPath := FMonitorDatasetPath;
+    CkptSt.Mode := FMonitorMode;
+    CkptSt.UsingGPU := FEngine.UseOpenGL;
+    CkptSt.UsingCPU := FEngine.UseCPU;
+    CkptSt.UseGraph := FEngine.UseGraph;
+    CkptSt.InputTokens := FEngine.TotalInputTokens;
+    CkptSt.OutputTokens := FEngine.TotalOutputTokens;
+    CkptSt.InputFeatures := FEngine.FeatureCount;
+    CkptSt.OutputVocab := FEngine.TokenCount;
+    CkptSt.TotalDocs := Max(FMonitorTotalDocs, FEngine.TotalDocsCount);
+    CkptSt.ProcessedDocs := CkptSt.TotalDocs;
+    CkptSt.TotalSteps := FEngine.LastTotalSteps;
+    CkptSt.ProcessedSteps := FEngine.LastProcessedSteps;
+    CkptSt.CurrentEpoch := FEngine.LastCompletedEpoch;
+    CkptSt.TotalEpochs := EffEp;
+    CkptSt.CheckpointBinPath := NGCheckpointBinPath;
+    NGSaveCheckpointJSON(CkptSt);
+    if Assigned(FMonitorView) then
+    begin
+      FMonitorView.UpdateFromState(CkptSt);
+      FMonitorView.SetTrainingActive(False, 'pausado');
+      FMonitorView.AppendFeed(Format('[CHECKPOINT SALVO] Época %d/%d | Etapa %d/%d salva em disco. Clique em "Retomar de Onde Parou" para continuar.',
+        [CkptSt.CurrentEpoch, CkptSt.TotalEpochs, CkptSt.ProcessedSteps, CkptSt.TotalSteps]));
+    end;
+    LogMsg(Format('[PAUSADO & CHECKPOINT SALVO] %s na época %d/%d (etapa %d/%d) — pronto para retomar!',
+      [ExtractFileName(CaminhoNGS), CkptSt.CurrentEpoch, CkptSt.TotalEpochs, CkptSt.ProcessedSteps, CkptSt.TotalSteps]));
+  end
+  else
+  begin
+    NGClearCheckpointFiles;
+    if Assigned(FMonitorView) then
+      FMonitorView.SetTrainingActive(False, 'concluido');
+    if ALogDetalhado then
+      LogMsg(Format('[MATRIZ NGM & REDE NGS SALVAS] %s | Grafo: %s | %s | Tokens: %d | Features: %d | Arestas: %d',
+        [ExtractFileName(CaminhoNGS), BoolToStr(FEngine.UseGraph, 'SIM', 'NÃO (MLP Puro)'),
+         FEngine.LastOpenGLStatus, FEngine.TokenCount, FEngine.FeatureCount, FEngine.EdgeCount]));
+  end;
+  FResumePending := False;
   AtualizarStatusGeral;
+  if FExitAfterSave then
+    Close;
 end;
 
 procedure TfrmNeuroGraphNative.OnTrainProgress(const Epoch, TotalEpochs: Integer;
@@ -3647,6 +3949,10 @@ begin
   end;
 
   FAbortRequested := False;
+  FResumePending := False;
+  if FMonitorTaskName = '' then FMonitorTaskName := 'Treinamento Pascal Native';
+  if FChkUseGraph.Checked then FMonitorMode := 'com_grafo' else FMonitorMode := 'sem_grafo';
+  FPageControl.ActivePage := FTabMonitor;
   SetBusy(True);
   try
     LogMsg('================================================================');
@@ -3658,7 +3964,10 @@ begin
     TreinarESalvarRedeAlvo(FSpinEpochs.Value, True);
     ElapsedSec := (GetTickCount64 - T0) / 1000.0;
 
-    LogMsg(Format('[CONCLUÍDO EM %.2f s] Rede salva em: %s', [ElapsedSec, DefaultModelPath]));
+    if FEngine.WasInterrupted then
+      LogMsg(Format('[PAUSADO EM %.2f s] Checkpoint salvo para retomada. Rede parcial em: %s', [ElapsedSec, DefaultModelPath]))
+    else
+      LogMsg(Format('[CONCLUÍDO EM %.2f s] Rede salva em: %s', [ElapsedSec, DefaultModelPath]));
   finally
     SetBusy(False);
   end;
@@ -4047,14 +4356,21 @@ begin
     FTrainExamples := TNGDeepEngine.LoadExamplesFromJSONFile(TodosComp, 'train');
     FValExamples := TNGDeepEngine.LoadExamplesFromJSONFile(TodosComp, 'validation');
     FTestExamples := TNGDeepEngine.LoadExamplesFromJSONFile(TodosComp, 'test');
+    FMonitorDatasetPath := TodosComp;
+    FMonitorTotalDocs := 243;
     RefreshDatasetGrid;
     LogMsg(Format('[TODOS OS DOCS] Carregado dataset completo de todos os documentos: %d treino | %d validação.',
       [Length(FTrainExamples), Length(FValExamples)]));
   end
   else
+  begin
     OnCarregarPreTreinoClick(nil);
+    FMonitorDatasetPath := Root + 'treino\bases\base_pretreino\dados\pretreino_completo.json';
+    FMonitorTotalDocs := Length(FTrainExamples);
+  end;
 
   if Length(FTrainExamples) = 0 then Exit;
+  FMonitorTaskName := 'Treino de Todos os Documentos (' + BoolToStr(FChkUseGraph.Checked, 'Com Grafo', 'Sem Grafo') + ')';
   OnTrainPascalClick(nil);
 end;
 
@@ -4077,35 +4393,50 @@ begin
   end;
 
   LR := StrToFloatDef(StringReplace(FEditLR.Text, ',', '.', [rfReplaceAll]), 0.04);
+  FAbortRequested := False;
+  FPageControl.ActivePage := FTabMonitor;
   SetBusy(True);
   EngCom := TNGDeepEngine.Create(True, FSpinH1.Value, FSpinH2.Value, 0.65, 0.10);
   EngSem := TNGDeepEngine.Create(True, FSpinH1.Value, FSpinH2.Value, 0.65, 0.10);
   try
     EngCom.UseGraph := True;
-    EngCom.UseOpenGL := FChkUseOpenGL.Checked;
+    EngCom.UseOpenGL := EnsureSetMain.UseOpenGL;
+    EngCom.UseCPU := EnsureSetMain.UseCPU;
     EngCom.NumThreads := EnsureSetMain.CPUThreads;
     EngCom.BatchSize := FSpinBatchSize.Value;
+    EngCom.OnTelemetry := @OnTrainTelemetry;
     EngSem.UseGraph := False;
-    EngSem.UseOpenGL := FChkUseOpenGL.Checked;
+    EngSem.UseOpenGL := EnsureSetMain.UseOpenGL;
+    EngSem.UseCPU := EnsureSetMain.UseCPU;
     EngSem.NumThreads := EnsureSetMain.CPUThreads;
     EngSem.BatchSize := FSpinBatchSize.Value;
+    EngSem.OnTelemetry := @OnTrainTelemetry;
 
     LogMsg('================================================================');
     LogMsg(Format('[COMPARATIVO A/B] Com Grafo vs. Sem Grafo (%d treino | %d validação | %d épocas | OpenGL=%s)',
       [Length(FTrainExamples), Length(FValExamples), FSpinEpochs.Value,
-       BoolToStr(FChkUseOpenGL.Checked, 'ON', 'OFF')]));
+       BoolToStr(EnsureSetMain.UseOpenGL, 'ON', 'OFF')]));
 
+    FMonitorTaskName := 'Comparativo A/B — [1/2] Com Grafo';
+    FMonitorMode := 'comparar';
+    if Assigned(FMonitorView) then
+      FMonitorView.ResetForNewRun(FMonitorTaskName, DefaultModelPath, 'comparar',
+        EnsureSetMain.DeviceDisplayName, EnsureSetMain.UseOpenGL, True,
+        Max(FMonitorTotalDocs, Length(FTrainExamples)), FSpinEpochs.Value, FSpinEpochs.Value);
     T0 := GetTickCount64;
     RepCom := EngCom.FitWithValidation(FTrainExamples, FValExamples, FSpinEpochs.Value, LR, 0.0001);
     TCom := GetTickCount64 - T0;
     if Length(FValExamples) > 0 then EngCom.CalibrateConfidence(FValExamples);
     SumCom := EngCom.EvaluateDataset(FTestExamples);
 
+    FMonitorTaskName := 'Comparativo A/B — [2/2] Sem Grafo (MLP Puro)';
     T0 := GetTickCount64;
     RepSem := EngSem.FitWithValidation(FTrainExamples, FValExamples, FSpinEpochs.Value, LR, 0.0001);
     TSem := GetTickCount64 - T0;
     if Length(FValExamples) > 0 then EngSem.CalibrateConfidence(FValExamples);
     SumSem := EngSem.EvaluateDataset(FTestExamples);
+    if Assigned(FMonitorView) then
+      FMonitorView.SetTrainingActive(False, 'concluido');
 
     DiffF1 := SumCom.F1ScorePct - SumSem.F1ScorePct;
     if DiffF1 > 1.0 then
@@ -4255,6 +4586,9 @@ begin
   EngLinear := TNGDeepEngine.Create(False, 16, 16, 0.65, 0.05);
   EngDeep := TNGDeepEngine.Create(True, 96, 48, 0.65, 0.05);
   try
+    EngDeep.UseOpenGL := EnsureSetMain.UseOpenGL;
+    EngDeep.UseCPU := EnsureSetMain.UseCPU;
+    EngDeep.NumThreads := EnsureSetMain.CPUThreads;
     T0 := GetTickCount64;
     EngLinear.Fit(XORTrain, 120, 0.04, 0.0001);
     TimeLinMs := GetTickCount64 - T0;
@@ -4266,7 +4600,7 @@ begin
     SumDeep := EngDeep.EvaluateDataset(XORTest);
 
     FMemoBenchReport.Lines.Add('================================================================');
-    FMemoBenchReport.Lines.Add('COMPARATIVO EM PASCAL PURO (CPU): LINEAR vs. CAMADAS OCULTAS (SiLU)');
+    FMemoBenchReport.Lines.Add('COMPARATIVO EM PASCAL PURO (' + EngDeep.LastOpenGLStatus + '): LINEAR vs. CAMADAS OCULTAS (SiLU)');
     FMemoBenchReport.Lines.Add(Format('1. Modelo Linear (0 camadas):   Acertos: %d/%d (%.1f%%) | F1: %.1f%% | Treino: %d ms | Inferência: %.2f ms',
       [SumLinear.CorrectCount, SumLinear.TotalQuestions, SumLinear.ApprovalRatePct,
        SumLinear.F1ScorePct, TimeLinMs, SumLinear.AvgLatencyMs]));
@@ -4589,14 +4923,81 @@ begin
   ShowMessage('Configurações e listas salvas com sucesso em:'#13#10 + ObterCaminhoIni);
 end;
 
+type
+  TCLITelemetrySink = class
+  public
+    TaskName: string;
+    Mode: string;
+    ModelPath: string;
+    DatasetPath: string;
+    TotalDocsOverride: Integer;
+    UseGraph: Boolean;
+    StopFilePath: string;
+    LastState: TNGMonitorState;
+    procedure EmitLine(const S: string);
+    procedure OnTelemetry(const Telemetry: TNGTrainTelemetry; var AbortTraining: Boolean);
+  end;
+
+procedure TCLITelemetrySink.EmitLine(const S: string);
+var
+  Line: AnsiString;
+begin
+  Line := S + LineEnding;
+  if StdOutputHandle <> 0 then
+    FileWrite(StdOutputHandle, Line[1], Length(Line));
+end;
+
+procedure TCLITelemetrySink.OnTelemetry(const Telemetry: TNGTrainTelemetry; var AbortTraining: Boolean);
+var
+  EffDocs, DoneDocs: Integer;
+begin
+  LastState := NGDefaultMonitorState;
+  LastState.Status := 'treinando';
+  LastState.TaskName := TaskName;
+  LastState.CurrentItem := Format('Época %d/%d — Etapa %d/%d',
+    [Telemetry.Epoch, Telemetry.TotalEpochs, Telemetry.ProcessedSteps, Telemetry.TotalSteps]);
+  LastState.ModelPath := ModelPath;
+  LastState.DatasetPath := DatasetPath;
+  LastState.Mode := Mode;
+  LastState.DeviceName := Telemetry.DeviceName;
+  LastState.UsingGPU := Telemetry.UsingGPU;
+  LastState.UsingCPU := Telemetry.UsingCPU;
+  LastState.UseGraph := UseGraph;
+  LastState.GPUDispatches := Telemetry.GPUDispatches;
+  LastState.InputTokens := Telemetry.InputTokens;
+  LastState.OutputTokens := Telemetry.OutputTokens;
+  LastState.InputFeatures := Telemetry.InputFeatures;
+  LastState.OutputVocab := Telemetry.OutputVocab;
+  EffDocs := Max(TotalDocsOverride, Telemetry.TotalDocs);
+  if Telemetry.TotalDocs > 0 then
+    DoneDocs := Min(EffDocs, Round((Telemetry.ProcessedDocs * Double(EffDocs)) / Telemetry.TotalDocs))
+  else
+    DoneDocs := 0;
+  LastState.TotalDocs := EffDocs;
+  LastState.ProcessedDocs := DoneDocs;
+  LastState.TotalSteps := Telemetry.TotalSteps;
+  LastState.ProcessedSteps := Telemetry.ProcessedSteps;
+  LastState.CurrentEpoch := Telemetry.Epoch;
+  LastState.TotalEpochs := Telemetry.TotalEpochs;
+  LastState.Loss := Telemetry.Loss;
+  LastState.ValLoss := Telemetry.ValLoss;
+  LastState.TokenAccuracy := Telemetry.Accuracy;
+  LastState.ElapsedMs := Telemetry.ElapsedMs;
+
+  EmitLine('@@MONITOR|' + NGMonitorStateToJSON(LastState));
+  if (StopFilePath <> '') and FileExists(StopFilePath) then
+    AbortTraining := True;
+end;
+
 function RunCLIMode: Boolean;
 var
   I: Integer;
-  Arg, Root, BenchPath, CuradoPath, OutModelPath, AskQuery, MachadoModelDir, MachadoCorpusDir, SaveGPTDir, CustomDatasetPath: string;
+  Arg, Root, BenchPath, CuradoPath, OutModelPath, AskQuery, MachadoModelDir, MachadoCorpusDir, SaveGPTDir, CustomDatasetPath, CLICheckpointFile: string;
   DoSelfTest, DoTrain, DoEval, DoRegerarNGM, DoQuantInt8, DoTrainGPT, DoFineTuneGPT, DoBenchMachado, DoNoCurado, ExplicitModel: Boolean;
-  DoCompareGraph, DoBenchOpenGL, CLIUseGraph, CLIUseOpenGL: Boolean;
-  CLIBatchSize, CLIThreads, CLIGPTSteps, CLIEpochs: Integer;
+  DoCompareGraph, DoBenchOpenGL, CLIUseGraph, CLIUseOpenGL, CLIUseCPU, CLIResume: Boolean;
+  CLIBatchSize, CLIThreads, CLIGPTSteps, CLIEpochs, CLITotalDocs: Integer;
   CLILabelSmooth: Single;
+  CLISink: TCLITelemetrySink;
   NGComp: TAINeuroGraph;
   TokComp: TTokenList;
   DSComp: TAIDatasetGenerator;
@@ -4659,10 +5060,14 @@ begin
   DoBenchOpenGL := False;
   CLIUseGraph := EnsureSetMain.UseGraph;
   CLIUseOpenGL := EnsureSetMain.UseOpenGL;
+  CLIUseCPU := EnsureSetMain.UseCPU;
+  if (not CLIUseOpenGL) and (not CLIUseCPU) then CLIUseCPU := True;
+  CLIResume := False;
   CLIBatchSize := 64;
   CLIThreads := EnsureSetMain.CPUThreads;
   CLIGPTSteps := 20;
   CLIEpochs := 120;
+  CLITotalDocs := 0;
   CLILabelSmooth := 0.05;
   AskQuery := '';
   OutModelPath := '';
@@ -4670,6 +5075,7 @@ begin
   MachadoCorpusDir := '';
   SaveGPTDir := '';
   CustomDatasetPath := '';
+  CLICheckpointFile := '';
 
   I := 1;
   while I <= ParamCount do
@@ -4686,12 +5092,15 @@ begin
     else if Arg = '--com-grafo' then CLIUseGraph := True
     else if Arg = '--sem-grafo' then CLIUseGraph := False
     else if Arg = '--comparar-grafo' then DoCompareGraph := True
-    else if Arg = '--usar-opengl' then CLIUseOpenGL := True
-    else if Arg = '--usar-cpu' then CLIUseOpenGL := False
+    else if Arg = '--usar-hibrido' then begin CLIUseOpenGL := True; CLIUseCPU := True; end
+    else if Arg = '--usar-opengl' then begin CLIUseOpenGL := True; CLIUseCPU := False; end
+    else if Arg = '--usar-cpu' then begin CLIUseOpenGL := False; CLIUseCPU := True; end
+    else if Arg = '--retomar' then CLIResume := True
     else if Arg = '--bench-opengl' then DoBenchOpenGL := True
     else if Arg = '--eval' then DoEval := True
     else if Copy(Arg, 1, 6) = '--ask=' then AskQuery := Copy(Arg, 7, MaxInt)
     else if Copy(Arg, 1, 9) = '--epochs=' then CLIEpochs := Max(5, StrToIntDef(Copy(Arg, 10, MaxInt), 120))
+    else if Copy(Arg, 1, 13) = '--total-docs=' then CLITotalDocs := StrToIntDef(Copy(Arg, 14, MaxInt), 0)
     else if Copy(Arg, 1, 13) = '--batch-size=' then CLIBatchSize := StrToIntDef(Copy(Arg, 14, MaxInt), 64)
     else if Copy(Arg, 1, 10) = '--threads=' then CLIThreads := StrToIntDef(Copy(Arg, 11, MaxInt), 0)
     else if Copy(Arg, 1, 12) = '--gpt-steps=' then CLIGPTSteps := StrToIntDef(Copy(Arg, 13, MaxInt), 20)
@@ -4720,6 +5129,11 @@ begin
     begin
       Inc(I);
       SaveGPTDir := ParamStr(I);
+    end
+    else if (Arg = '--checkpoint-file') and (I < ParamCount) then
+    begin
+      Inc(I);
+      CLICheckpointFile := ParamStr(I);
     end
     else if ((Arg = '--dataset') or (Arg = '--pretreino-dataset')) and (I < ParamCount) then
     begin
@@ -4801,6 +5215,13 @@ begin
   TokComp := TTokenList.Create(nil);
   DSComp := TAIDatasetGenerator.Create(nil);
   NGComp := TAINeuroGraph.Create(nil);
+  CLISink := TCLITelemetrySink.Create;
+  CLISink.StopFilePath := Root + 'treino' + DirectorySeparator + '.stop_training';
+  CLISink.TotalDocsOverride := CLITotalDocs;
+  CLISink.DatasetPath := BenchPath;
+  CLISink.ModelPath := OutModelPath;
+  CLISink.UseGraph := CLIUseGraph;
+  if CLICheckpointFile = '' then CLICheckpointFile := NGCheckpointBinPath;
   NGComp.Tokenizer := TokComp;
   NGComp.DatasetGenerator := DSComp;
   NGComp.BatchSize := CLIBatchSize;
@@ -4808,12 +5229,17 @@ begin
   NGComp.LabelSmoothing := CLILabelSmooth;
   NGComp.UseGraph := CLIUseGraph;
   NGComp.UseOpenGL := CLIUseOpenGL;
+  NGComp.UseCPU := CLIUseCPU;
   Engine := NGComp.Engine;
   Engine.BatchSize := CLIBatchSize;
   Engine.NumThreads := CLIThreads;
   Engine.LabelSmoothing := CLILabelSmooth;
   Engine.UseGraph := CLIUseGraph;
   Engine.UseOpenGL := CLIUseOpenGL;
+  Engine.UseCPU := CLIUseCPU;
+  Engine.CheckpointFile := CLICheckpointFile;
+  Engine.ResumeFromCheckpoint := CLIResume;
+  Engine.OnTelemetry := @CLISink.OnTelemetry;
   try
     if MachadoModelDir <> '' then
     begin
@@ -4858,9 +5284,10 @@ begin
       if DoTrainGPT or DoFineTuneGPT then
       begin
         GPTRes := NGComp.TrainTinyGPT(TrTxt, VlTxt, CLIGPTSteps, 1.5e-3, 32, DoFineTuneGPT);
-        CLIOut(Format('[TinyGPT %s] Passos=%d | Loss %.4f -> %.4f | Val %.4f | Params=%d | Tempo=%d ms',
+        CLIOut(Format('[TinyGPT %s] Passos=%d | Loss %.4f -> %.4f | Val %.4f | Params=%d | Tempo=%d ms | %s',
           [BoolToStr(DoFineTuneGPT, 'Fine-Tune', 'Do Zero'), GPTRes.StepsCompleted,
-           GPTRes.InitialLoss, GPTRes.FinalLoss, GPTRes.BestValLoss, GPTRes.ParamCount, GPTRes.ElapsedMs]));
+           GPTRes.InitialLoss, GPTRes.FinalLoss, GPTRes.BestValLoss, GPTRes.ParamCount,
+           GPTRes.ElapsedMs, NGComp.MachadoGPT.LastOpenGLStatus]));
         if SaveGPTDir <> '' then
         begin
           NGComp.SaveMachadoModel(SaveGPTDir);
@@ -4912,9 +5339,23 @@ begin
       Engine.UseGraph := True;
       Engine.UseHiddenLayers := True;
       Engine.UseOpenGL := CLIUseOpenGL;
+      CLISink.TaskName := 'Comparativo A/B — [1/2] Com Grafo';
+      CLISink.Mode := 'comparar';
+      CLISink.UseGraph := True;
       T0 := GetTickCount64;
       Reports := Engine.FitWithValidation(TrainEx, ValEx, CLIEpochs, 0.04, 0.0001);
       TCom := GetTickCount64 - T0;
+      if Engine.WasInterrupted then
+      begin
+        CLISink.LastState.Status := 'pausado';
+        CLISink.LastState.CheckpointBinPath := CLICheckpointFile;
+        NGSaveCheckpointJSON(CLISink.LastState);
+        CLISink.EmitLine('@@MONITOR|' + NGMonitorStateToJSON(CLISink.LastState));
+        Engine.SaveToFile(ChangeFileExt(OutModelPath, '.ngs'));
+        CLIOut(Format('[PAUSADO & CHECKPOINT SALVO] Comparativo pausado na epoca %d/%d!',
+          [Engine.LastCompletedEpoch, CLIEpochs]));
+        Exit;
+      end;
       Engine.CalibrateConfidence(ValEx);
       Engine.SaveToFile(ChangeFileExt(OutModelPath, '.ngs'));
       Summary := Engine.EvaluateDataset(TestEx);
@@ -4927,12 +5368,28 @@ begin
         EngSem.UseGraph := False;
         EngSem.UseHiddenLayers := True;
         EngSem.UseOpenGL := CLIUseOpenGL;
+        EngSem.UseCPU := CLIUseCPU;
         EngSem.BatchSize := CLIBatchSize;
         EngSem.NumThreads := CLIThreads;
         EngSem.LabelSmoothing := CLILabelSmooth;
+        EngSem.CheckpointFile := CLICheckpointFile;
+        EngSem.OnTelemetry := @CLISink.OnTelemetry;
+        CLISink.TaskName := 'Comparativo A/B — [2/2] Sem Grafo (MLP Puro)';
+        CLISink.UseGraph := False;
         T0 := GetTickCount64;
         RepSem := EngSem.FitWithValidation(TrainEx, ValEx, CLIEpochs, 0.04, 0.0001);
         TSem := GetTickCount64 - T0;
+        if EngSem.WasInterrupted then
+        begin
+          CLISink.LastState.Status := 'pausado';
+          CLISink.LastState.CheckpointBinPath := CLICheckpointFile;
+          NGSaveCheckpointJSON(CLISink.LastState);
+          CLISink.EmitLine('@@MONITOR|' + NGMonitorStateToJSON(CLISink.LastState));
+          EngSem.SaveToFile(ChangeFileExt(OutModelPath, '_sem_grafo.ngs'));
+          CLIOut(Format('[PAUSADO & CHECKPOINT SALVO] Comparativo (Sem Grafo) pausado na epoca %d/%d!',
+            [EngSem.LastCompletedEpoch, CLIEpochs]));
+          Exit;
+        end;
         EngSem.CalibrateConfidence(ValEx);
         EngSem.SaveToFile(ChangeFileExt(OutModelPath, '_sem_grafo.ngs'));
         SumSem := EngSem.EvaluateDataset(TestEx);
@@ -4978,8 +5435,29 @@ begin
       CLIOut(Format('Exemplos carregados: Treino=%d | Validacao=%d | Teste=%d | Batch=%d | Epocas=%d | Smooth=%.2f',
         [Length(TrainEx), Length(ValEx), Length(TestEx), Engine.BatchSize, CLIEpochs, Engine.LabelSmoothing]));
 
+      CLISink.TaskName := 'Treino NeuroGraph (' + BoolToStr(Engine.UseGraph, 'Com Grafo', 'Sem Grafo') + ')';
+      if Engine.UseGraph then CLISink.Mode := 'com_grafo' else CLISink.Mode := 'sem_grafo';
+      CLISink.UseGraph := Engine.UseGraph;
+
       T0 := GetTickCount64;
       Reports := Engine.FitWithValidation(TrainEx, ValEx, CLIEpochs, 0.04, 0.0001);
+      if Engine.WasInterrupted then
+      begin
+        Engine.SaveToFile(ChangeFileExt(OutModelPath, '.ngs'));
+        Engine.SaveMatrixNGM(ChangeFileExt(OutModelPath, '.ngm'));
+        CLISink.LastState.Status := 'pausado';
+        CLISink.LastState.CurrentItem := Format('Pausado na época %d/%d', [Engine.LastCompletedEpoch, CLIEpochs]);
+        CLISink.LastState.CheckpointBinPath := CLICheckpointFile;
+        NGSaveCheckpointJSON(CLISink.LastState);
+        CLISink.EmitLine('@@MONITOR|' + NGMonitorStateToJSON(CLISink.LastState));
+        CLIOut(Format('[PAUSADO & CHECKPOINT SALVO] Treino pausado na epoca %d/%d (etapa %d/%d) — pronto para retomar!',
+          [Engine.LastCompletedEpoch, CLIEpochs, Engine.LastProcessedSteps, Engine.LastTotalSteps]));
+        Exit;
+      end;
+      NGClearCheckpointFiles;
+      CLISink.LastState.Status := 'concluido';
+      CLISink.LastState.CurrentItem := 'Treinamento concluído';
+      CLISink.EmitLine('@@MONITOR|' + NGMonitorStateToJSON(CLISink.LastState));
       CLIOut(Format('Treinamento concluido em %d ms! (%s)', [GetTickCount64 - T0, Engine.LastOpenGLStatus]));
       if Length(Reports) > 0 then
         CLIOut(Format('Loss Inicial: %.4f -> Loss Final: %.4f | Val Loss: %.4f | Acuracia Tokens: %.2f%%',
@@ -5007,6 +5485,8 @@ begin
       begin
         EngLin := TNGDeepEngine.Create(False, 16, 16, 0.65, 0.10);
         try
+          EngLin.UseOpenGL := CLIUseOpenGL;
+          EngLin.UseCPU := CLIUseCPU;
           EngLin.Fit(TrainEx, 120, 0.04, 0.0001);
           EngLin.CalibrateConfidence(ValEx);
           SumLin := EngLin.EvaluateDataset(TestEx);
@@ -5038,6 +5518,7 @@ begin
       CLIOut(Format('Latencia: %.3f ms | Absteve: %s', [Gen.LatencyMs, BoolToStr(Gen.Abstained, 'Sim', 'Nao')]));
     end;
   finally
+    CLISink.Free;
     NGComp.Free;
     DSComp.Free;
     TokComp.Free;

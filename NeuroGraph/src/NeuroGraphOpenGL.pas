@@ -40,6 +40,9 @@ type
     FProgMatMul: Cardinal;      // C = A[M,K] * B[K,N]  (+ opcional C_out += C)
     FProgMatMulATB: Cardinal;   // C = A^T[K,M] * B[K,N]  (A armazenada [K,M], B [K,N] -> C [M,N])
     FProgMatMulABT: Cardinal;   // C = A[M,K] * B^T[N,K]  (A [M,K], B [N,K] -> C [M,N])
+    FLocMM_M, FLocMM_K, FLocMM_N, FLocMM_Accum, FLocMM_Scale: LongInt;
+    FLocATB_K, FLocATB_M, FLocATB_N, FLocATB_Accum, FLocATB_Scale: LongInt;
+    FLocABT_M, FLocABT_K, FLocABT_N, FLocABT_Accum, FLocABT_Scale: LongInt;
     FBufA, FBufB, FBufC: Cardinal;
     FCapA, FCapB, FCapC: SizeUInt;
     function LoadGLFunctions: Boolean;
@@ -135,6 +138,7 @@ type
 
   TwglCreateContext = function(dc: HDC): HGLRC; stdcall;
   TwglMakeCurrent = function(dc: HDC; rc: HGLRC): BOOL; stdcall;
+  TwglGetCurrentContext = function: HGLRC; stdcall;
   TwglDeleteContext = function(rc: HGLRC): BOOL; stdcall;
   TwglGetProcAddress = function(name: PAnsiChar): Pointer; stdcall;
 
@@ -142,6 +146,7 @@ var
   GLLib: HMODULE = 0;
   p_wglCreateContext: TwglCreateContext = nil;
   p_wglMakeCurrent: TwglMakeCurrent = nil;
+  p_wglGetCurrentContext: TwglGetCurrentContext = nil;
   p_wglDeleteContext: TwglDeleteContext = nil;
   p_wglGetProcAddress: TwglGetProcAddress = nil;
   p_glGetString: TglGetString = nil;
@@ -184,15 +189,25 @@ const
     'uniform int uN;' + #10 +
     'uniform int uAccum;' + #10 +
     'uniform float uScale;' + #10 +
+    'shared float tileA[16][16];' + #10 +
+    'shared float tileB[16][16];' + #10 +
     'void main() {' + #10 +
+    '  int lx = int(gl_LocalInvocationID.x);' + #10 +
+    '  int ly = int(gl_LocalInvocationID.y);' + #10 +
     '  int col = int(gl_GlobalInvocationID.x);' + #10 +
     '  int row = int(gl_GlobalInvocationID.y);' + #10 +
-    '  if (row >= uM || col >= uN) return;' + #10 +
     '  float acc = 0.0;' + #10 +
-    '  int aBase = row * uK;' + #10 +
-    '  for (int k = 0; k < uK; ++k) {' + #10 +
-    '    acc += A[aBase + k] * B[k * uN + col];' + #10 +
+    '  int numTiles = (uK + 15) / 16;' + #10 +
+    '  for (int t = 0; t < numTiles; ++t) {' + #10 +
+    '    int aCol = t * 16 + lx;' + #10 +
+    '    int bRow = t * 16 + ly;' + #10 +
+    '    tileA[ly][lx] = (row < uM && aCol < uK) ? A[row * uK + aCol] : 0.0;' + #10 +
+    '    tileB[ly][lx] = (bRow < uK && col < uN) ? B[bRow * uN + col] : 0.0;' + #10 +
+    '    barrier();' + #10 +
+    '    for (int k = 0; k < 16; ++k) acc += tileA[ly][k] * tileB[k][lx];' + #10 +
+    '    barrier();' + #10 +
     '  }' + #10 +
+    '  if (row >= uM || col >= uN) return;' + #10 +
     '  acc *= uScale;' + #10 +
     '  int idx = row * uN + col;' + #10 +
     '  if (uAccum != 0) C[idx] += acc; else C[idx] = acc;' + #10 +
@@ -209,14 +224,25 @@ const
     'uniform int uN;' + #10 +
     'uniform int uAccum;' + #10 +
     'uniform float uScale;' + #10 +
+    'shared float tileA[16][16];' + #10 +
+    'shared float tileB[16][16];' + #10 +
     'void main() {' + #10 +
+    '  int lx = int(gl_LocalInvocationID.x);' + #10 +
+    '  int ly = int(gl_LocalInvocationID.y);' + #10 +
     '  int col = int(gl_GlobalInvocationID.x);' + #10 +
     '  int row = int(gl_GlobalInvocationID.y);' + #10 +
-    '  if (row >= uM || col >= uN) return;' + #10 +
     '  float acc = 0.0;' + #10 +
-    '  for (int k = 0; k < uK; ++k) {' + #10 +
-    '    acc += A[k * uM + row] * B[k * uN + col];' + #10 +
+    '  int numTiles = (uK + 15) / 16;' + #10 +
+    '  for (int t = 0; t < numTiles; ++t) {' + #10 +
+    '    int kA = t * 16 + lx;' + #10 +
+    '    int kB = t * 16 + ly;' + #10 +
+    '    tileA[ly][lx] = (kA < uK && row < uM) ? A[kA * uM + row] : 0.0;' + #10 +
+    '    tileB[ly][lx] = (kB < uK && col < uN) ? B[kB * uN + col] : 0.0;' + #10 +
+    '    barrier();' + #10 +
+    '    for (int k = 0; k < 16; ++k) acc += tileA[ly][k] * tileB[k][lx];' + #10 +
+    '    barrier();' + #10 +
     '  }' + #10 +
+    '  if (row >= uM || col >= uN) return;' + #10 +
     '  acc *= uScale;' + #10 +
     '  int idx = row * uN + col;' + #10 +
     '  if (uAccum != 0) C[idx] += acc; else C[idx] = acc;' + #10 +
@@ -233,16 +259,25 @@ const
     'uniform int uN;' + #10 +
     'uniform int uAccum;' + #10 +
     'uniform float uScale;' + #10 +
+    'shared float tileA[16][16];' + #10 +
+    'shared float tileB[16][16];' + #10 +
     'void main() {' + #10 +
+    '  int lx = int(gl_LocalInvocationID.x);' + #10 +
+    '  int ly = int(gl_LocalInvocationID.y);' + #10 +
     '  int col = int(gl_GlobalInvocationID.x);' + #10 +
     '  int row = int(gl_GlobalInvocationID.y);' + #10 +
-    '  if (row >= uM || col >= uN) return;' + #10 +
     '  float acc = 0.0;' + #10 +
-    '  int aBase = row * uK;' + #10 +
-    '  int bBase = col * uK;' + #10 +
-    '  for (int k = 0; k < uK; ++k) {' + #10 +
-    '    acc += A[aBase + k] * B[bBase + k];' + #10 +
+    '  int numTiles = (uK + 15) / 16;' + #10 +
+    '  for (int t = 0; t < numTiles; ++t) {' + #10 +
+    '    int kA = t * 16 + lx;' + #10 +
+    '    int kB = t * 16 + ly;' + #10 +
+    '    tileA[ly][lx] = (row < uM && kA < uK) ? A[row * uK + kA] : 0.0;' + #10 +
+    '    tileB[ly][lx] = (col < uN && kB < uK) ? B[col * uK + kB] : 0.0;' + #10 +
+    '    barrier();' + #10 +
+    '    for (int k = 0; k < 16; ++k) acc += tileA[ly][k] * tileB[k][lx];' + #10 +
+    '    barrier();' + #10 +
     '  }' + #10 +
+    '  if (row >= uM || col >= uN) return;' + #10 +
     '  acc *= uScale;' + #10 +
     '  int idx = row * uN + col;' + #10 +
     '  if (uAccum != 0) C[idx] += acc; else C[idx] = acc;' + #10 +
@@ -409,6 +444,7 @@ begin
 
   Pointer(p_wglCreateContext) := GetProcAddress(GLLib, 'wglCreateContext');
   Pointer(p_wglMakeCurrent) := GetProcAddress(GLLib, 'wglMakeCurrent');
+  Pointer(p_wglGetCurrentContext) := GetProcAddress(GLLib, 'wglGetCurrentContext');
   Pointer(p_wglDeleteContext) := GetProcAddress(GLLib, 'wglDeleteContext');
   Pointer(p_wglGetProcAddress) := GetProcAddress(GLLib, 'wglGetProcAddress');
   Pointer(p_glGetString) := GetProcAddress(GLLib, 'glGetString');
@@ -483,6 +519,24 @@ begin
   FBufB := Bufs[1];
   FBufC := Bufs[2];
 
+  FLocMM_M := p_glGetUniformLocation(FProgMatMul, 'uM');
+  FLocMM_K := p_glGetUniformLocation(FProgMatMul, 'uK');
+  FLocMM_N := p_glGetUniformLocation(FProgMatMul, 'uN');
+  FLocMM_Accum := p_glGetUniformLocation(FProgMatMul, 'uAccum');
+  FLocMM_Scale := p_glGetUniformLocation(FProgMatMul, 'uScale');
+
+  FLocATB_K := p_glGetUniformLocation(FProgMatMulATB, 'uK');
+  FLocATB_M := p_glGetUniformLocation(FProgMatMulATB, 'uM');
+  FLocATB_N := p_glGetUniformLocation(FProgMatMulATB, 'uN');
+  FLocATB_Accum := p_glGetUniformLocation(FProgMatMulATB, 'uAccum');
+  FLocATB_Scale := p_glGetUniformLocation(FProgMatMulATB, 'uScale');
+
+  FLocABT_M := p_glGetUniformLocation(FProgMatMulABT, 'uM');
+  FLocABT_K := p_glGetUniformLocation(FProgMatMulABT, 'uK');
+  FLocABT_N := p_glGetUniformLocation(FProgMatMulABT, 'uN');
+  FLocABT_Accum := p_glGetUniformLocation(FProgMatMulABT, 'uAccum');
+  FLocABT_Scale := p_glGetUniformLocation(FProgMatMulABT, 'uScale');
+
   FAvailable := True;
   Result := True;
   {$ELSE}
@@ -532,7 +586,8 @@ begin
   if (not FAvailable) or (M <= 0) or (K <= 0) or (N <= 0) then Exit;
   {$IFDEF MSWINDOWS}
   if (Length(A) < M * K) or (Length(B) < K * N) or (Length(C) < M * N) then Exit;
-  p_wglMakeCurrent(FHDC, FHRC);
+  if (not Assigned(p_wglGetCurrentContext)) or (p_wglGetCurrentContext() <> FHRC) then
+    p_wglMakeCurrent(FHDC, FHRC);
   BytesA := SizeUInt(M) * SizeUInt(K) * SizeOf(Single);
   BytesB := SizeUInt(K) * SizeUInt(N) * SizeOf(Single);
   BytesC := SizeUInt(M) * SizeUInt(N) * SizeOf(Single);
@@ -552,11 +607,11 @@ begin
   p_glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 2, FBufC);
 
   p_glUseProgram(FProgMatMul);
-  p_glUniform1i(p_glGetUniformLocation(FProgMatMul, 'uM'), M);
-  p_glUniform1i(p_glGetUniformLocation(FProgMatMul, 'uK'), K);
-  p_glUniform1i(p_glGetUniformLocation(FProgMatMul, 'uN'), N);
-  p_glUniform1i(p_glGetUniformLocation(FProgMatMul, 'uAccum'), Ord(AAccumulate));
-  p_glUniform1f(p_glGetUniformLocation(FProgMatMul, 'uScale'), AScale);
+  p_glUniform1i(FLocMM_M, M);
+  p_glUniform1i(FLocMM_K, K);
+  p_glUniform1i(FLocMM_N, N);
+  p_glUniform1i(FLocMM_Accum, Ord(AAccumulate));
+  p_glUniform1f(FLocMM_Scale, AScale);
 
   GX := Cardinal((N + 15) div 16);
   GY := Cardinal((M + 15) div 16);
@@ -582,7 +637,8 @@ begin
   if (not FAvailable) or (K <= 0) or (M <= 0) or (N <= 0) then Exit;
   {$IFDEF MSWINDOWS}
   if (Length(A) < K * M) or (Length(B) < K * N) or (Length(C) < M * N) then Exit;
-  p_wglMakeCurrent(FHDC, FHRC);
+  if (not Assigned(p_wglGetCurrentContext)) or (p_wglGetCurrentContext() <> FHRC) then
+    p_wglMakeCurrent(FHDC, FHRC);
   BytesA := SizeUInt(K) * SizeUInt(M) * SizeOf(Single);
   BytesB := SizeUInt(K) * SizeUInt(N) * SizeOf(Single);
   BytesC := SizeUInt(M) * SizeUInt(N) * SizeOf(Single);
@@ -602,11 +658,11 @@ begin
   p_glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 2, FBufC);
 
   p_glUseProgram(FProgMatMulATB);
-  p_glUniform1i(p_glGetUniformLocation(FProgMatMulATB, 'uK'), K);
-  p_glUniform1i(p_glGetUniformLocation(FProgMatMulATB, 'uM'), M);
-  p_glUniform1i(p_glGetUniformLocation(FProgMatMulATB, 'uN'), N);
-  p_glUniform1i(p_glGetUniformLocation(FProgMatMulATB, 'uAccum'), Ord(AAccumulate));
-  p_glUniform1f(p_glGetUniformLocation(FProgMatMulATB, 'uScale'), AScale);
+  p_glUniform1i(FLocATB_K, K);
+  p_glUniform1i(FLocATB_M, M);
+  p_glUniform1i(FLocATB_N, N);
+  p_glUniform1i(FLocATB_Accum, Ord(AAccumulate));
+  p_glUniform1f(FLocATB_Scale, AScale);
 
   GX := Cardinal((N + 15) div 16);
   GY := Cardinal((M + 15) div 16);
@@ -632,7 +688,8 @@ begin
   if (not FAvailable) or (M <= 0) or (K <= 0) or (N <= 0) then Exit;
   {$IFDEF MSWINDOWS}
   if (Length(A) < M * K) or (Length(B) < N * K) or (Length(C) < M * N) then Exit;
-  p_wglMakeCurrent(FHDC, FHRC);
+  if (not Assigned(p_wglGetCurrentContext)) or (p_wglGetCurrentContext() <> FHRC) then
+    p_wglMakeCurrent(FHDC, FHRC);
   BytesA := SizeUInt(M) * SizeUInt(K) * SizeOf(Single);
   BytesB := SizeUInt(N) * SizeUInt(K) * SizeOf(Single);
   BytesC := SizeUInt(M) * SizeUInt(N) * SizeOf(Single);
@@ -652,11 +709,11 @@ begin
   p_glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 2, FBufC);
 
   p_glUseProgram(FProgMatMulABT);
-  p_glUniform1i(p_glGetUniformLocation(FProgMatMulABT, 'uM'), M);
-  p_glUniform1i(p_glGetUniformLocation(FProgMatMulABT, 'uK'), K);
-  p_glUniform1i(p_glGetUniformLocation(FProgMatMulABT, 'uN'), N);
-  p_glUniform1i(p_glGetUniformLocation(FProgMatMulABT, 'uAccum'), Ord(AAccumulate));
-  p_glUniform1f(p_glGetUniformLocation(FProgMatMulABT, 'uScale'), AScale);
+  p_glUniform1i(FLocABT_M, M);
+  p_glUniform1i(FLocABT_K, K);
+  p_glUniform1i(FLocABT_N, N);
+  p_glUniform1i(FLocABT_Accum, Ord(AAccumulate));
+  p_glUniform1f(FLocABT_Scale, AScale);
 
   GX := Cardinal((N + 15) div 16);
   GY := Cardinal((M + 15) div 16);

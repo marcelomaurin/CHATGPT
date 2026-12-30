@@ -210,10 +210,22 @@ def treinar_neurograph(
     caminho_saida: Path | None = None,
     regerar_limpo: bool = False,
     exportar_ngm: bool = True,
+    epoca_inicial: int = 0,
+    total_epochs_global: int | None = None,
 ) -> TokenGraph:
     """Treina os pesos associativos do TokenGraph com o conjunto consolidado de dados."""
+    from monitor_treino import emitir_monitor, ler_hardware_vivo, limpar_checkpoint, salvar_checkpoint
+    import time
+
     if not exemplos:
         raise ValueError("Nenhum exemplo fornecido para treinamento.")
+
+    setup_hw = ler_hardware_vivo(force=True)
+    usar_gpu = bool(setup_hw.get("use_gpu", False))
+    usar_cpu = bool(setup_hw.get("use_cpu", True))
+    if (not usar_gpu) and (not usar_cpu):
+        usar_cpu = True
+    nome_disp = str(setup_hw.get("device_name", "CPU (Processador Multi-Thread)"))
 
     if caminho_saida is None:
         caminho_saida = DIR_TREINO / "modelos" / "neurograph_youtube.ngs"
@@ -257,31 +269,123 @@ def treinar_neurograph(
             modelo = TokenGraph()
 
     stop_file = DIR_TREINO / ".stop_training"
+    tot_in_tok = sum(len(tokenize(ex.question)) + sum(len(tokenize(c)) for c in ex.context) for ex in exemplos)
+    tot_out_tok = sum(len(tokenize(ex.answer)) if ex.answer else 1 for ex in exemplos)
+    total_ep_alvo = total_epochs_global if total_epochs_global else (epoca_inicial + epochs)
+    t0_mon = time.perf_counter()
+    interrompido_ckpt = False
+
     epocas_restantes = epochs
-    passo = max(45, (epochs + 1) // 2)
-    epoca_atual = 0
+    passo = max(15, min(30, (epochs + 3) // 4))
+    epoca_atual = epoca_inicial
     historico = []
+    ultima_loss = 0.0
+    ultima_acc = 0.0
+
+    emitir_monitor(
+        status="treinando",
+        task=f"Treinamento TokenGraph ({caminho_saida.name})",
+        current_item=f"Iniciando época {epoca_atual + 1}/{total_ep_alvo}",
+        model_path=str(caminho_saida),
+        mode="com_grafo",
+        device=nome_disp,
+        using_gpu=usar_gpu,
+        use_graph=True,
+        input_tokens=tot_in_tok,
+        output_tokens=tot_out_tok,
+        total_docs=len(exemplos),
+        done_docs=0,
+        total_steps=total_ep_alvo,
+        done_steps=epoca_atual,
+        epoch=epoca_atual,
+        total_epochs=total_ep_alvo,
+    )
 
     try:
         while epocas_restantes > 0:
             if stop_file.exists():
+                interrompido_ckpt = True
                 print(
-                    f"\n[PARADA DETECTADA] Interrompendo épocas restantes na época {epoca_atual}/{epochs} "
-                    f"e salvando estado atual da rede..."
+                    f"\n[PARADA DETECTADA] Interrompendo épocas restantes na época {epoca_atual}/{total_ep_alvo} "
+                    f"e salvando checkpoint + rede...",
+                    flush=True,
+                )
+                break
+
+            hw_now = ler_hardware_vivo()
+            usar_gpu = bool(hw_now.get("use_gpu", usar_gpu))
+            usar_cpu = bool(hw_now.get("use_cpu", usar_cpu))
+            nome_disp = str(hw_now.get("device_name", nome_disp))
+            if (not usar_gpu) and (not usar_cpu):
+                interrompido_ckpt = True
+                print(
+                    f"\n[HARDWARE DESATIVADO] GPU e CPU desligados na época {epoca_atual}/{total_ep_alvo} — "
+                    f"pausando e salvando checkpoint + rede...",
+                    flush=True,
                 )
                 break
 
             lote_epocas = min(passo, epocas_restantes)
-            epoca_atual += lote_epocas
-            epocas_restantes -= lote_epocas
+            epoca_antes = epoca_atual
 
-            print(f"  -> Treinando épocas {epoca_atual - lote_epocas + 1} a {epoca_atual}/{epochs}...")
-            relatorio = modelo.fit(exemplos, epochs=lote_epocas, learning_rate=learning_rate)
+            print(f"  -> Treinando épocas {epoca_antes + 1} a {epoca_antes + lote_epocas}/{total_ep_alvo} ({nome_disp})...", flush=True)
+            relatorio = modelo.fit(
+                exemplos,
+                epochs=lote_epocas,
+                learning_rate=learning_rate,
+                use_opengl=usar_gpu,
+                use_cpu=usar_cpu,
+                live_hw_sync=True,
+            )
+            ep_feitas = int(getattr(modelo, "last_completed_epoch", lote_epocas))
+            epoca_atual = epoca_antes + ep_feitas
+            epocas_restantes = max(0, epocas_restantes - ep_feitas)
+            if getattr(modelo, "last_opengl_status", ""):
+                nome_disp = modelo.last_opengl_status
             historico.extend(relatorio)
+            for r in relatorio:
+                if "cross_entropy" in r:
+                    ultima_loss = float(r["cross_entropy"])
+                if "teacher_forced_token_accuracy" in r:
+                    ultima_acc = float(r["teacher_forced_token_accuracy"])
 
             modelo.save(caminho_saida)
+            if getattr(modelo, "was_interrupted", False):
+                interrompido_ckpt = True
+                print(
+                    f"\n[PAUSA IMEDIATA] Treino interrompido com segurança na época {epoca_atual}/{total_ep_alvo}!",
+                    flush=True,
+                )
+                break
+
+            emitir_monitor(
+                status="treinando",
+                task=f"Treinamento TokenGraph ({caminho_saida.name})",
+                current_item=f"Época {epoca_atual}/{total_ep_alvo} concluída",
+                model_path=str(caminho_saida),
+                mode="com_grafo",
+                device=nome_disp,
+                using_gpu=usar_gpu and getattr(modelo, "gpu_dispatches", 0) > 0,
+                using_cpu=usar_cpu,
+                use_graph=True,
+                gpu_dispatches=getattr(modelo, "gpu_dispatches", 0),
+                input_tokens=tot_in_tok,
+                output_tokens=tot_out_tok,
+                input_features=len(modelo.features),
+                output_vocab=len(modelo.tokens),
+                total_docs=len(exemplos),
+                done_docs=len(exemplos),
+                total_steps=total_ep_alvo,
+                done_steps=epoca_atual,
+                epoch=epoca_atual,
+                total_epochs=total_ep_alvo,
+                loss=ultima_loss,
+                acc=ultima_acc,
+                elapsed_ms=int((time.perf_counter() - t0_mon) * 1000),
+            )
     except KeyboardInterrupt:
-        print("\n[INTERROMPIDO] Salvando estado parcial da rede antes de encerrar...")
+        interrompido_ckpt = True
+        print("\n[INTERROMPIDO] Salvando estado parcial da rede e checkpoint antes de encerrar...")
     finally:
         try:
             if not modelo.edges:
@@ -291,6 +395,62 @@ def treinar_neurograph(
             tamanho = caminho_saida.stat().st_size if caminho_saida.exists() else 0
             print(f"[REDE SALVA COM SUCESSO] Pesos associativos gravados em: {caminho_saida} ({tamanho} bytes)")
             logging.info("Pesos gravados com sucesso em: %s (%d bytes)", caminho_saida, tamanho)
+
+            if interrompido_ckpt and epoca_atual < total_ep_alvo:
+                ckpt_dados = emitir_monitor(
+                    status="pausado",
+                    task=f"Treinamento TokenGraph ({caminho_saida.name})",
+                    current_item=f"Pausado na época {epoca_atual}/{total_ep_alvo}",
+                    model_path=str(caminho_saida),
+                    mode="com_grafo",
+                    device=nome_disp,
+                    using_gpu=usar_gpu,
+                    use_graph=True,
+                    gpu_dispatches=getattr(modelo, "gpu_dispatches", 0),
+                    input_tokens=tot_in_tok,
+                    output_tokens=tot_out_tok,
+                    input_features=len(modelo.features),
+                    output_vocab=len(modelo.tokens),
+                    total_docs=len(exemplos),
+                    done_docs=len(exemplos),
+                    total_steps=total_ep_alvo,
+                    done_steps=epoca_atual,
+                    epoch=epoca_atual,
+                    total_epochs=total_ep_alvo,
+                    loss=ultima_loss,
+                    acc=ultima_acc,
+                    elapsed_ms=int((time.perf_counter() - t0_mon) * 1000),
+                    command_args=json.dumps({"action": "treinar", "epochs": total_ep_alvo}),
+                    gravar_live=True,
+                )
+                salvar_checkpoint(ckpt_dados)
+            else:
+                emitir_monitor(
+                    status="concluido",
+                    task=f"Treinamento TokenGraph ({caminho_saida.name})",
+                    current_item="Treinamento concluído",
+                    model_path=str(caminho_saida),
+                    mode="com_grafo",
+                    device=nome_disp,
+                    using_gpu=usar_gpu,
+                    use_graph=True,
+                    gpu_dispatches=getattr(modelo, "gpu_dispatches", 0),
+                    input_tokens=tot_in_tok,
+                    output_tokens=tot_out_tok,
+                    input_features=len(modelo.features),
+                    output_vocab=len(modelo.tokens),
+                    total_docs=len(exemplos),
+                    done_docs=len(exemplos),
+                    total_steps=total_ep_alvo,
+                    done_steps=total_ep_alvo,
+                    epoch=total_ep_alvo,
+                    total_epochs=total_ep_alvo,
+                    loss=ultima_loss,
+                    acc=ultima_acc,
+                    elapsed_ms=int((time.perf_counter() - t0_mon) * 1000),
+                    gravar_live=True,
+                )
+                limpar_checkpoint()
 
             if exportar_ngm:
                 try:

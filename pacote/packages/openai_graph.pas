@@ -12,7 +12,8 @@ uses
   aidatasetanalyzer, aitrainingreport, aigraphvisualizer, airoutegraph_types, 
   airoutegraph_utils, airoutegraph, airoutespeedprofile, airoutecityindex, 
   airoutecalculator, aigeojsonrouteimporter, NeuroGraphCore, NeuroGraphEngine, 
-  NeuroGraphPaths, NeuroGraphOpenGL, fsetmain, aineurograph, LazarusPackageIntf;
+  NeuroGraphPaths, NeuroGraphOpenGL, fsetmain, NeuroGraphMonitor, 
+  aineurograph, LazarusPackageIntf;
 
 implementation
 

@@ -73,13 +73,56 @@ def executar_treino_professora(dataset: Path, alvo: Path, epochs: int = 60) -> d
     alvo.parent.mkdir(parents=True, exist_ok=True)
     sessao = Path(tempfile.mkdtemp(prefix="professora_", dir=alvo.parent))
     shutil.copy2(dataset, sessao / "dataset.json")
+    from monitor_treino import emitir_monitor, ler_hardware_vivo
+    hw_p = ler_hardware_vivo(force=True)
+    usar_gpu = bool(hw_p.get("use_gpu", False))
+    usar_cpu = bool(hw_p.get("use_cpu", True))
+    if (not usar_gpu) and (not usar_cpu):
+        usar_cpu = True
+    dev_lbl = str(hw_p.get("device_name", "CPU (Processador Multi-Thread)"))
+    lote_prof = retencao + treino
+    tot_in_p = sum(len(tokenize(e.question)) for e in lote_prof)
+    tot_out_p = sum(len(tokenize(e.answer)) if e.answer else 1 for e in lote_prof)
     print(f"Sessão: {sessao}", flush=True)
-    print(f"Treino: {len(treino)} novos pares; validação separada: {len(validacao)}.", flush=True)
+    print(f"Treino: {len(treino)} novos pares; validação separada: {len(validacao)}. Dispositivo: {dev_lbl}", flush=True)
     for epoca in range(epochs):
         if (DIR_TREINO / ".stop_training").exists():
-            print("Treino interrompido. Pesos originais preservados.", flush=True)
+            candidato.save(alvo)
+            print("Treino interrompido e estado salvo.", flush=True)
             return {"status": "interrompido", "sessao": str(sessao)}
-        candidato.fit(retencao + treino, epochs=1)
+        hw_p = ler_hardware_vivo()
+        usar_gpu = bool(hw_p.get("use_gpu", usar_gpu))
+        usar_cpu = bool(hw_p.get("use_cpu", usar_cpu))
+        if (not usar_gpu) and (not usar_cpu):
+            candidato.save(alvo)
+            print("GPU e CPU desativados — treino pausado e salvo.", flush=True)
+            return {"status": "interrompido", "sessao": str(sessao)}
+        candidato.fit(lote_prof, epochs=1, use_opengl=usar_gpu, use_cpu=usar_cpu, live_hw_sync=True)
+        if getattr(candidato, "last_opengl_status", ""):
+            dev_lbl = candidato.last_opengl_status
+        if (epoca + 1) % 5 == 0 or epoca + 1 == epochs:
+            emitir_monitor(
+                status="treinando",
+                task="IA Professora → Aluna",
+                current_item=f"Época {epoca + 1}/{epochs} ({len(treino)} novos pares)",
+                model_path=str(alvo),
+                mode="professora",
+                device=dev_lbl,
+                using_gpu=usar_gpu,
+                using_cpu=usar_cpu,
+                use_graph=True,
+                gpu_dispatches=getattr(candidato, "gpu_dispatches", 0),
+                input_tokens=tot_in_p,
+                output_tokens=tot_out_p,
+                input_features=len(candidato.features),
+                output_vocab=len(candidato.tokens),
+                total_docs=len(lote_prof),
+                done_docs=len(lote_prof),
+                total_steps=epochs,
+                done_steps=epoca + 1,
+                epoch=epoca + 1,
+                total_epochs=epochs,
+            )
         if (epoca + 1) % 10 == 0 or epoca + 1 == epochs:
             print(f"Época {epoca + 1}/{epochs}", flush=True)
     depois = avaliar(candidato, validacao)

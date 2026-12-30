@@ -15,6 +15,7 @@ import math
 import os
 import re
 import struct
+import sys
 import tempfile
 
 BOS, EOS, REFUSE = "<bos>", "<eos>", "<refuse>"
@@ -123,6 +124,8 @@ class TokenGraph:
         self.feature_ids: dict[tuple[str, ...], int] = {}
         self.edges: dict[int, list[tuple[int, float]]] = {}
         self.training_log: list[dict] = []
+        self.last_opengl_status: str = "CPU"
+        self.gpu_dispatches: int = 0
 
     def _input(self, question: str, context: tuple[str, ...] = ()) -> dict:
         words = tokenize(question)[:64]
@@ -252,7 +255,8 @@ class TokenGraph:
 
     def fit(self, examples: list[Example], *, epochs: int = 180,
             learning_rate: float = 0.05, regularization: float = 0.0001,
-            batch_size: int = 4096) -> list[dict]:
+            batch_size: int = 4096, use_opengl: bool = False,
+            use_cpu: bool = True, live_hw_sync: bool = True) -> list[dict]:
         """Update learned edges, retaining existing edges when adding examples.
 
         Only training examples enter this method. Validation/test sets must stay
@@ -367,6 +371,12 @@ class TokenGraph:
                     mask = mapped >= 0
                     return _NumpySparseCSR(mapped[mask], self._cols[mask], self._vals[mask], (len(row_sel), self.shape[1]))
 
+                def toarray(self):
+                    out = np.zeros(self.shape, dtype=np.float32)
+                    if len(self._rows):
+                        np.add.at(out, (self._rows, self._cols), self._vals)
+                    return out
+
             def csr_matrix(arg, shape):
                 vals_a, (rows_a, cols_a) = arg
                 return _NumpySparseCSR(rows_a, cols_a, vals_a, shape)
@@ -413,91 +423,306 @@ class TokenGraph:
         target_ids = np.asarray(targets, dtype=np.int32)
         n_samples = len(samples)
         eff_batch_size = batch_size
+        self.was_interrupted = False
+        self.last_completed_epoch = 0
+        cur_gpu = bool(use_opengl)
+        cur_cpu = bool(use_cpu)
+        if (not cur_gpu) and (not cur_cpu):
+            cur_cpu = True
+
+        _treino_dir = str(Path(__file__).resolve().parents[2] / "treino")
+        if _treino_dir not in sys.path:
+            sys.path.insert(0, _treino_dir)
+        try:
+            from monitor_treino import ler_hardware_vivo, parada_solicitada
+        except Exception:
+            ler_hardware_vivo = None
+            parada_solicitada = None
+
+        gl_acc = None
+        def _ensure_gl():
+            nonlocal gl_acc
+            if gl_acc is not None:
+                return gl_acc
+            try:
+                from opengl_gpu import OpenGLGPUAccelerator
+                gl_cand = OpenGLGPUAccelerator.get_shared()
+                if gl_cand.available:
+                    gl_acc = gl_cand
+                    return gl_acc
+                self.last_opengl_status = gl_cand.summary()
+            except Exception as _gl_exc:
+                self.last_opengl_status = f"CPU (OpenGL fallback: {_gl_exc})"
+            return None
+
+        if cur_gpu:
+            _ensure_gl()
+
+        def _refresh_hw_status():
+            if cur_gpu and cur_cpu and gl_acc is not None and gl_acc.available:
+                self.last_opengl_status = f"Híbrido GPU+CPU ({gl_acc.summary()})"
+            elif cur_gpu and gl_acc is not None and gl_acc.available:
+                self.last_opengl_status = gl_acc.summary()
+            elif cur_cpu:
+                self.last_opengl_status = "CPU (Processador Multi-Thread)"
+            else:
+                self.last_opengl_status = "Pausando (GPU e CPU desativados)"
+
+        _refresh_hw_status()
+
+        import time
+        from concurrent.futures import ThreadPoolExecutor
+
         report = []
         step_num = 0
         rng = np.random.default_rng(42)
+        last_hw_check = time.perf_counter()
+        cpu_pool = ThreadPoolExecutor(max_workers=1)
 
-        for epoch in range(1, epochs + 1):
-            if n_samples <= eff_batch_size:
-                step_num += 1
-                logits = inputs @ weights
-                logits -= logits.max(axis=1, keepdims=True)
-                np.exp(logits, out=logits)
-                probabilities = logits
-                probabilities /= probabilities.sum(axis=1, keepdims=True)
-                if epoch == 1 or epoch == epochs or epoch % 30 == 0:
-                    loss = float(-np.log(np.maximum(probabilities[np.arange(n_samples), target_ids], 1e-12)).mean())
-                    acc = float((probabilities.argmax(axis=1) == target_ids).mean())
-                    report.append({"epoch": epoch, "cross_entropy": loss,
-                                   "teacher_forced_token_accuracy": acc})
-                probabilities[np.arange(n_samples), target_ids] -= 1.0
-                gradient = np.asarray(inputs.T @ probabilities, dtype=np.float32) / n_samples
-                if regularization > 0:
-                    gradient += regularization * weights
-                first_moment *= 0.9
-                first_moment += 0.1 * gradient
-                second_moment *= 0.999
-                second_moment += 0.001 * (gradient * gradient)
-                bias_corr1 = 1.0 - 0.9 ** step_num
-                bias_corr2 = math.sqrt(1.0 - 0.999 ** step_num)
-                step_scale = learning_rate * (bias_corr2 / bias_corr1)
-                weights -= step_scale * first_moment / (np.sqrt(second_moment) + 1e-8)
-            else:
-                perm = rng.permutation(n_samples)
-                epoch_loss_sum = 0.0
-                epoch_correct = 0
-                eval_epoch = (epoch == 1 or epoch == epochs or epoch % 30 == 0)
-                for start_idx in range(0, n_samples, eff_batch_size):
+        try:
+            for epoch in range(1, epochs + 1):
+                if parada_solicitada is not None and parada_solicitada():
+                    self.was_interrupted = True
+                    break
+
+                if live_hw_sync and ler_hardware_vivo is not None and (time.perf_counter() - last_hw_check) >= 0.30:
+                    last_hw_check = time.perf_counter()
+                    hw_now = ler_hardware_vivo()
+                    cur_gpu = bool(hw_now.get("use_gpu", cur_gpu))
+                    cur_cpu = bool(hw_now.get("use_cpu", cur_cpu))
+                    if cur_gpu:
+                        _ensure_gl()
+                    _refresh_hw_status()
+
+                if (not cur_gpu) and (not cur_cpu):
+                    self.was_interrupted = True
+                    break
+
+                use_gl_epoch = cur_gpu and (gl_acc is not None) and gl_acc.available
+                use_hybrid_epoch = use_gl_epoch and cur_cpu
+
+                if use_gl_epoch:
+                    # Caminho acelerado por GPU OpenGL 4.3+ (ou Híbrido GPU + CPU em paralelo)
+                    gl_batch_sz = min(batch_size, 256)
+                    perm = rng.permutation(n_samples)
+                    epoch_loss_sum = 0.0
+                    epoch_correct = 0
+                    eval_epoch = (epoch == 1 or epoch == epochs or epoch % 15 == 0)
+                    aborted_mid = False
+                    for start_idx in range(0, n_samples, gl_batch_sz):
+                        if parada_solicitada is not None and parada_solicitada():
+                            self.was_interrupted = True
+                            aborted_mid = True
+                            break
+                        if live_hw_sync and ler_hardware_vivo is not None and (time.perf_counter() - last_hw_check) >= 0.30:
+                            last_hw_check = time.perf_counter()
+                            hw_now = ler_hardware_vivo()
+                            cur_gpu = bool(hw_now.get("use_gpu", cur_gpu))
+                            cur_cpu = bool(hw_now.get("use_cpu", cur_cpu))
+                            _refresh_hw_status()
+                            if (not cur_gpu) and (not cur_cpu):
+                                self.was_interrupted = True
+                                aborted_mid = True
+                                break
+                            use_gl_epoch = cur_gpu and (gl_acc is not None) and gl_acc.available
+                            use_hybrid_epoch = use_gl_epoch and cur_cpu
+
+                        step_num += 1
+                        batch_idx = perm[start_idx:start_idx + gl_batch_sz]
+                        b_len = len(batch_idx)
+                        b_inputs = inputs[batch_idx]
+                        b_targets = target_ids[batch_idx]
+                        active_rows = np.unique(b_inputs.indices)
+                        w_sub = weights[active_rows]
+
+                        if use_hybrid_epoch and b_len >= 4:
+                            split = max(2, (b_len * 6) // 10)
+                            g_idx = batch_idx[:split]
+                            c_idx = batch_idx[split:]
+                            g_targets = b_targets[:split]
+                            c_targets = b_targets[split:]
+                            g_sub_csr = inputs[g_idx][:, active_rows]
+                            c_sub_csr = inputs[c_idx][:, active_rows]
+
+                            def _run_cpu_slice():
+                                c_logits = np.asarray(c_sub_csr @ w_sub, dtype=np.float32)
+                                c_logits -= c_logits.max(axis=1, keepdims=True)
+                                np.exp(c_logits, out=c_logits)
+                                c_probs = c_logits
+                                c_probs /= c_probs.sum(axis=1, keepdims=True)
+                                c_loss = float(-np.log(np.maximum(c_probs[np.arange(len(c_idx)), c_targets], 1e-12)).sum()) if eval_epoch else 0.0
+                                c_corr = int((c_probs.argmax(axis=1) == c_targets).sum()) if eval_epoch else 0
+                                c_probs[np.arange(len(c_idx)), c_targets] -= 1.0
+                                c_grad = np.asarray(c_sub_csr.T @ c_probs, dtype=np.float32)
+                                return c_grad, c_loss, c_corr
+
+                            fut_cpu = cpu_pool.submit(_run_cpu_slice)
+
+                            g_dense = np.asarray(g_sub_csr.toarray(), dtype=np.float32)
+                            g_logits = gl_acc.matmul(g_dense, w_sub)
+                            g_logits -= g_logits.max(axis=1, keepdims=True)
+                            np.exp(g_logits, out=g_logits)
+                            g_probs = g_logits
+                            g_probs /= g_probs.sum(axis=1, keepdims=True)
+                            if eval_epoch:
+                                epoch_loss_sum += float(-np.log(np.maximum(g_probs[np.arange(len(g_idx)), g_targets], 1e-12)).sum())
+                                epoch_correct += int((g_probs.argmax(axis=1) == g_targets).sum())
+                            g_probs[np.arange(len(g_idx)), g_targets] -= 1.0
+                            grad_gpu = gl_acc.matmul_at_b(g_dense, g_probs)
+                            del g_dense, g_probs
+
+                            grad_cpu, c_loss, c_corr = fut_cpu.result()
+                            if eval_epoch:
+                                epoch_loss_sum += c_loss
+                                epoch_correct += c_corr
+                            grad_sub = (grad_gpu + grad_cpu) / np.float32(b_len)
+                            del grad_gpu, grad_cpu
+                        elif use_gl_epoch:
+                            b_dense = np.asarray(b_inputs[:, active_rows].toarray(), dtype=np.float32)
+                            logits = gl_acc.matmul(b_dense, w_sub)
+                            logits -= logits.max(axis=1, keepdims=True)
+                            np.exp(logits, out=logits)
+                            probabilities = logits
+                            probabilities /= probabilities.sum(axis=1, keepdims=True)
+                            if eval_epoch:
+                                epoch_loss_sum += float(-np.log(np.maximum(probabilities[np.arange(b_len), b_targets], 1e-12)).sum())
+                                epoch_correct += int((probabilities.argmax(axis=1) == b_targets).sum())
+                            probabilities[np.arange(b_len), b_targets] -= 1.0
+                            grad_sub = gl_acc.matmul_at_b(b_dense, probabilities) / np.float32(b_len)
+                            del b_dense, probabilities
+                            if not cur_cpu:
+                                time.sleep(0.002)
+                        else:
+                            b_sub_csr = b_inputs[:, active_rows]
+                            logits = np.asarray(b_sub_csr @ w_sub, dtype=np.float32)
+                            logits -= logits.max(axis=1, keepdims=True)
+                            np.exp(logits, out=logits)
+                            probabilities = logits
+                            probabilities /= probabilities.sum(axis=1, keepdims=True)
+                            if eval_epoch:
+                                epoch_loss_sum += float(-np.log(np.maximum(probabilities[np.arange(b_len), b_targets], 1e-12)).sum())
+                                epoch_correct += int((probabilities.argmax(axis=1) == b_targets).sum())
+                            probabilities[np.arange(b_len), b_targets] -= 1.0
+                            grad_sub = np.asarray(b_sub_csr.T @ probabilities, dtype=np.float32) / np.float32(b_len)
+                            del b_sub_csr, probabilities
+
+                        if regularization > 0:
+                            grad_sub += np.float32(regularization) * w_sub
+                        m_sub = first_moment[active_rows]
+                        m_sub *= 0.9
+                        m_sub += 0.1 * grad_sub
+                        first_moment[active_rows] = m_sub
+                        v_sub = second_moment[active_rows]
+                        v_sub *= 0.999
+                        v_sub += 0.001 * (grad_sub * grad_sub)
+                        del grad_sub
+                        second_moment[active_rows] = v_sub
+                        bias_corr1 = 1.0 - 0.9 ** step_num
+                        bias_corr2 = math.sqrt(1.0 - 0.999 ** step_num)
+                        step_scale = np.float32(learning_rate * (bias_corr2 / bias_corr1))
+                        weights[active_rows] = w_sub - step_scale * m_sub / (np.sqrt(v_sub) + np.float32(1e-8))
+                    if gl_acc is not None:
+                        self.gpu_dispatches = int(gl_acc.dispatches)
+                    if aborted_mid:
+                        break
+                    self.last_completed_epoch = epoch
+                    if eval_epoch:
+                        report.append({
+                            "epoch": epoch,
+                            "cross_entropy": epoch_loss_sum / n_samples,
+                            "teacher_forced_token_accuracy": epoch_correct / n_samples,
+                        })
+                elif n_samples <= eff_batch_size:
                     step_num += 1
-                    batch_idx = perm[start_idx:start_idx + batch_size]
-                    b_len = len(batch_idx)
-                    b_inputs = inputs[batch_idx]
-                    b_targets = target_ids[batch_idx]
-                    logits = b_inputs @ weights
+                    logits = inputs @ weights
                     logits -= logits.max(axis=1, keepdims=True)
                     np.exp(logits, out=logits)
                     probabilities = logits
                     probabilities /= probabilities.sum(axis=1, keepdims=True)
-                    if eval_epoch:
-                        epoch_loss_sum += float(-np.log(np.maximum(probabilities[np.arange(b_len), b_targets], 1e-12)).sum())
-                        epoch_correct += int((probabilities.argmax(axis=1) == b_targets).sum())
-                    probabilities[np.arange(b_len), b_targets] -= 1.0
-                    active_rows = np.unique(b_inputs.indices)
-                    b_inputs_sub = b_inputs[:, active_rows]
-                    grad_sub = np.asarray((b_inputs_sub.T @ probabilities) / b_len, dtype=np.float32)
-                    del b_inputs_sub, probabilities
+                    if epoch == 1 or epoch == epochs or epoch % 30 == 0:
+                        loss = float(-np.log(np.maximum(probabilities[np.arange(n_samples), target_ids], 1e-12)).mean())
+                        acc = float((probabilities.argmax(axis=1) == target_ids).mean())
+                        report.append({"epoch": epoch, "cross_entropy": loss,
+                                       "teacher_forced_token_accuracy": acc})
+                    probabilities[np.arange(n_samples), target_ids] -= 1.0
+                    gradient = np.asarray(inputs.T @ probabilities, dtype=np.float32) / n_samples
                     if regularization > 0:
-                        w_sub = weights[active_rows]
-                        w_sub *= regularization
-                        grad_sub += w_sub
-                        del w_sub
-                    m_sub = first_moment[active_rows]
-                    m_sub *= 0.9
-                    m_sub += 0.1 * grad_sub
-                    first_moment[active_rows] = m_sub
-                    grad_sub *= grad_sub
-                    grad_sub *= 0.001
-                    v_sub = second_moment[active_rows]
-                    v_sub *= 0.999
-                    v_sub += grad_sub
-                    del grad_sub
-                    second_moment[active_rows] = v_sub
+                        gradient += regularization * weights
+                    first_moment *= 0.9
+                    first_moment += 0.1 * gradient
+                    second_moment *= 0.999
+                    second_moment += 0.001 * (gradient * gradient)
                     bias_corr1 = 1.0 - 0.9 ** step_num
                     bias_corr2 = math.sqrt(1.0 - 0.999 ** step_num)
-                    step_scale = np.float32(learning_rate * (bias_corr2 / bias_corr1))
-                    np.sqrt(v_sub, out=v_sub)
-                    v_sub += np.float32(1e-8)
-                    m_sub *= step_scale
-                    m_sub /= v_sub
-                    del v_sub
-                    weights[active_rows] -= m_sub
-                    del m_sub
-                if eval_epoch:
-                    report.append({
-                        "epoch": epoch,
-                        "cross_entropy": epoch_loss_sum / n_samples,
-                        "teacher_forced_token_accuracy": epoch_correct / n_samples,
-                    })
+                    step_scale = learning_rate * (bias_corr2 / bias_corr1)
+                    weights -= step_scale * first_moment / (np.sqrt(second_moment) + 1e-8)
+                    self.last_completed_epoch = epoch
+                else:
+                    perm = rng.permutation(n_samples)
+                    epoch_loss_sum = 0.0
+                    epoch_correct = 0
+                    eval_epoch = (epoch == 1 or epoch == epochs or epoch % 30 == 0)
+                    aborted_mid = False
+                    for start_idx in range(0, n_samples, eff_batch_size):
+                        if parada_solicitada is not None and parada_solicitada():
+                            self.was_interrupted = True
+                            aborted_mid = True
+                            break
+                        step_num += 1
+                        batch_idx = perm[start_idx:start_idx + batch_size]
+                        b_len = len(batch_idx)
+                        b_inputs = inputs[batch_idx]
+                        b_targets = target_ids[batch_idx]
+                        logits = b_inputs @ weights
+                        logits -= logits.max(axis=1, keepdims=True)
+                        np.exp(logits, out=logits)
+                        probabilities = logits
+                        probabilities /= probabilities.sum(axis=1, keepdims=True)
+                        if eval_epoch:
+                            epoch_loss_sum += float(-np.log(np.maximum(probabilities[np.arange(b_len), b_targets], 1e-12)).sum())
+                            epoch_correct += int((probabilities.argmax(axis=1) == b_targets).sum())
+                        probabilities[np.arange(b_len), b_targets] -= 1.0
+                        active_rows = np.unique(b_inputs.indices)
+                        b_inputs_sub = b_inputs[:, active_rows]
+                        grad_sub = np.asarray((b_inputs_sub.T @ probabilities) / b_len, dtype=np.float32)
+                        del b_inputs_sub, probabilities
+                        if regularization > 0:
+                            w_sub = weights[active_rows]
+                            w_sub *= regularization
+                            grad_sub += w_sub
+                            del w_sub
+                        m_sub = first_moment[active_rows]
+                        m_sub *= 0.9
+                        m_sub += 0.1 * grad_sub
+                        first_moment[active_rows] = m_sub
+                        grad_sub *= grad_sub
+                        grad_sub *= 0.001
+                        v_sub = second_moment[active_rows]
+                        v_sub *= 0.999
+                        v_sub += grad_sub
+                        del grad_sub
+                        second_moment[active_rows] = v_sub
+                        bias_corr1 = 1.0 - 0.9 ** step_num
+                        bias_corr2 = math.sqrt(1.0 - 0.999 ** step_num)
+                        step_scale = np.float32(learning_rate * (bias_corr2 / bias_corr1))
+                        np.sqrt(v_sub, out=v_sub)
+                        v_sub += np.float32(1e-8)
+                        m_sub *= step_scale
+                        m_sub /= v_sub
+                        del v_sub
+                        weights[active_rows] -= m_sub
+                        del m_sub
+                    if aborted_mid:
+                        break
+                    self.last_completed_epoch = epoch
+                    if eval_epoch:
+                        report.append({
+                            "epoch": epoch,
+                            "cross_entropy": epoch_loss_sum / n_samples,
+                            "teacher_forced_token_accuracy": epoch_correct / n_samples,
+                        })
+        finally:
+            cpu_pool.shutdown(wait=True)
 
         if not np.isfinite(weights).all():
             raise ValueError("Non-finite training weights")

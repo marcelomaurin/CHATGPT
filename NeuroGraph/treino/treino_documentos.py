@@ -69,6 +69,16 @@ from gerenciador_bases import (
     limpar_texto_referencia,
 )
 from model import EOS, REFUSE, Example, TokenGraph, tokenize
+from monitor_treino import (
+    ARQ_CHECKPOINT_BIN,
+    carregar_checkpoint,
+    emitir_monitor,
+    formatar_nome_dispositivo,
+    ler_hardware_vivo,
+    limpar_checkpoint,
+    parada_solicitada,
+    salvar_checkpoint,
+)
 from opengl_gpu import OpenGLGPUAccelerator
 
 
@@ -89,13 +99,19 @@ def ler_setup_fsetmain() -> dict[str, Any]:
         "exists": False,
         "training_device": 0,
         "use_opengl": False,
+        "use_gpu": False,
+        "use_cpu": True,
+        "use_hybrid": False,
         "cpu_threads": 0,
         "use_graph": True,
         "docs_referencia_dir": "",
+        "device_name": "CPU (Processador Multi-Thread)",
     }
     if not arq.exists():
         return cfg
     cfg["exists"] = True
+    has_use_gpu = False
+    has_use_cpu = False
     try:
         for linha in arq.read_text(encoding="utf-8", errors="replace").splitlines():
             if ":" not in linha:
@@ -106,13 +122,15 @@ def ler_setup_fsetmain() -> dict[str, Any]:
             if chave == "TRAININGDEVICE":
                 try:
                     dev = int(val)
-                    cfg["training_device"] = 1 if dev == 1 else 0
-                    cfg["use_opengl"] = cfg["training_device"] == 1
+                    cfg["training_device"] = dev if dev in (0, 1, 2) else 0
                 except ValueError:
                     pass
             elif chave == "USEOPENGL":
+                has_use_gpu = True
                 cfg["use_opengl"] = val in ("1", "true", "True", "TRUE")
-                cfg["training_device"] = 1 if cfg["use_opengl"] else 0
+            elif chave == "USECPU":
+                has_use_cpu = True
+                cfg["use_cpu"] = val in ("1", "true", "True", "TRUE")
             elif chave == "CPUTHREADS":
                 try:
                     cfg["cpu_threads"] = max(0, int(val))
@@ -124,6 +142,19 @@ def ler_setup_fsetmain() -> dict[str, Any]:
                 cfg["docs_referencia_dir"] = val
     except Exception:
         pass
+    if not has_use_gpu:
+        cfg["use_opengl"] = cfg["training_device"] in (1, 2)
+    if not has_use_cpu:
+        cfg["use_cpu"] = cfg["training_device"] in (0, 2)
+    cfg["use_gpu"] = bool(cfg["use_opengl"])
+    cfg["use_hybrid"] = bool(cfg["use_opengl"] and cfg["use_cpu"])
+    if cfg["use_hybrid"]:
+        cfg["training_device"] = 2
+    elif cfg["use_opengl"]:
+        cfg["training_device"] = 1
+    elif cfg["use_cpu"]:
+        cfg["training_device"] = 0
+    cfg["device_name"] = formatar_nome_dispositivo(cfg["use_gpu"], cfg["use_cpu"])
     return cfg
 
 
@@ -159,14 +190,37 @@ def construir_dataset_todos_documentos(
     docs_processados = 0
     docs_treino_cnt = 0
     docs_val_cnt = 0
+    tot_in_tok = 0
+    tot_out_tok = 0
     n_total = len(arquivos)
+    interrompido = False
 
     print("\n" + "=" * 74)
     print(f"=== CONSTRUINDO DATASET COM TODOS OS {n_total} DOCUMENTOS DE REFERÊNCIA ===")
     print(f"Lógica de curadoria: curador_chatgpt.py (heurística + conceitos + contexto) | LLM ativo: {ia_ok}")
     print("=" * 74, flush=True)
+    _hw_cfg = ler_setup_fsetmain()
+    _use_gl_lbl = bool(_hw_cfg.get("use_opengl", False))
+    _dev_lbl = "Placa Gráfica — GPU (OpenGL 4.3+)" if _use_gl_lbl else "CPU Multi-Thread"
+    emitir_monitor(
+        status="treinando",
+        task="Curadoria de Todos os Documentos (preparando lote)",
+        current_item="Iniciando varredura dos documentos...",
+        dataset_path=str(pasta_docs),
+        mode="curadoria",
+        device=_dev_lbl,
+        using_gpu=_use_gl_lbl,
+        total_docs=n_total,
+        done_docs=0,
+        total_steps=n_total,
+        done_steps=0,
+    )
 
     for idx, (arq, genero) in enumerate(arquivos):
+        if parada_solicitada():
+            interrompido = True
+            print(f"[PARADA SOLICITADA] Curadoria pausada no documento {idx}/{n_total}. Salvando estado...", flush=True)
+            break
         bruto = ler_arquivo_referencia(arq)
         if not bruto.strip():
             continue
@@ -235,6 +289,8 @@ def construir_dataset_todos_documentos(
             if q in vistos_treino or q in vistos_val:
                 continue
             vistos.add(q)
+            tot_in_tok += len(tokenize(q))
+            tot_out_tok += len(tokenize(a))
             destino.append({
                 "question": q,
                 "answer": a,
@@ -245,6 +301,22 @@ def construir_dataset_todos_documentos(
             })
             adicionados_doc += 1
 
+        if (idx + 1) % 5 == 0 or (idx + 1) == n_total:
+            emitir_monitor(
+                status="treinando",
+                task="Curadoria de Todos os Documentos (preparando lote)",
+                current_item=f"{arq.name} ({genero})",
+                dataset_path=str(pasta_docs),
+                mode="curadoria",
+                device=_dev_lbl,
+                using_gpu=_use_gl_lbl,
+                input_tokens=tot_in_tok,
+                output_tokens=tot_out_tok,
+                total_docs=n_total,
+                done_docs=idx + 1,
+                total_steps=n_total,
+                done_steps=idx + 1,
+            )
         if (idx + 1) % 40 == 0 or (idx + 1) == n_total:
             print(
                 f"  [DOC {idx + 1:3d}/{n_total}] Processados={docs_processados} | "
@@ -334,6 +406,9 @@ def construir_dataset_todos_documentos(
         "docs_validacao": docs_val_cnt,
         "total_treino": len(treino),
         "total_validacao": len(validacao),
+        "input_tokens": tot_in_tok,
+        "output_tokens": tot_out_tok,
+        "interrompido": interrompido,
         "arquivo_completo": str(arq_comp),
         "arquivo_treino": str(arq_tr),
         "arquivo_validacao": str(arq_vl),
@@ -351,12 +426,14 @@ class PureNeuralMLPNoGraph:
     Suporta aceleração opcional via OpenGL 4.3+ Compute Shaders (`OpenGLGPUAccelerator`).
     """
 
-    def __init__(self, h1: int = 96, h2: int = 48, confidence: float = 0.12, use_opengl: bool = False) -> None:
+    def __init__(self, h1: int = 96, h2: int = 48, confidence: float = 0.12, use_opengl: bool = False, use_cpu: bool = True) -> None:
         self.h1 = h1
         self.h2 = h2
         self.confidence = confidence
         self.use_opengl = use_opengl
-        self.gl = OpenGLGPUAccelerator() if use_opengl else None
+        self.use_cpu = use_cpu
+        self.gl = OpenGLGPUAccelerator.get_shared() if use_opengl else None
+        self.was_interrupted = False
         self.tokens: list[str] = [EOS, REFUSE]
         self.token_ids: dict[str, int] = {EOS: 0, REFUSE: 1}
         self.features: list[str] = []
@@ -395,21 +472,21 @@ class PureNeuralMLPNoGraph:
         return sig * (1.0 + x * (1.0 - sig))
 
     def _mm(self, a: np.ndarray, b: np.ndarray) -> np.ndarray:
-        if self.gl is not None and self.gl.available:
+        if self.use_opengl and self.gl is not None and self.gl.available:
             return self.gl.matmul(a, b)
         return a @ b
 
     def _mm_at_b(self, a: np.ndarray, b: np.ndarray) -> np.ndarray:
-        if self.gl is not None and self.gl.available:
+        if self.use_opengl and self.gl is not None and self.gl.available:
             return self.gl.matmul_at_b(a, b)
         return a.T @ b
 
     def _mm_a_bt(self, a: np.ndarray, b: np.ndarray) -> np.ndarray:
-        if self.gl is not None and self.gl.available:
+        if self.use_opengl and self.gl is not None and self.gl.available:
             return self.gl.matmul_a_bt(a, b)
         return a @ b.T
 
-    def fit(self, examples: list[Example], epochs: int = 50, lr: float = 0.015, batch_size: int = 128) -> dict[str, Any]:
+    def fit(self, examples: list[Example], epochs: int = 50, lr: float = 0.015, batch_size: int = 128, live_hw_sync: bool = True) -> dict[str, Any]:
         samples_f: list[list[int]] = []
         targets: list[int] = []
         for ex in examples:
@@ -445,7 +522,20 @@ class PureNeuralMLPNoGraph:
         last_loss = 0.0
         last_acc = 0.0
 
+        self.was_interrupted = False
         for ep in range(1, epochs + 1):
+            if parada_solicitada():
+                self.was_interrupted = True
+                break
+            if live_hw_sync:
+                hw_now = ler_hardware_vivo()
+                self.use_opengl = bool(hw_now.get("use_gpu", self.use_opengl))
+                self.use_cpu = bool(hw_now.get("use_cpu", self.use_cpu))
+                if self.use_opengl and self.gl is None:
+                    self.gl = OpenGLGPUAccelerator.get_shared()
+                if (not self.use_opengl) and (not self.use_cpu):
+                    self.was_interrupted = True
+                    break
             perm = rng.permutation(n_s)
             ep_loss = 0.0
             ep_acc = 0
@@ -505,6 +595,8 @@ class PureNeuralMLPNoGraph:
 
             last_loss = ep_loss / max(1, n_s)
             last_acc = ep_acc / max(1, n_s)
+            if self.use_opengl and (not self.use_cpu):
+                time.sleep(0.002)
 
         elapsed_ms = (time.perf_counter() - t0) * 1000.0
         return {
@@ -554,13 +646,31 @@ def _executar_motor_pascal(
     usar_opengl: bool,
     epochs: int,
     cpu_threads: int = 0,
+    total_docs: int = 0,
+    retomar: bool = False,
+    usar_cpu: bool = True,
 ) -> int:
     exe = DIR_BIN / "neurograph_native.exe"
     if not exe.exists():
         return -1
 
-    args = [str(exe), "--dataset", str(arquivo_dataset), "--no-curado", f"--epochs={epochs}"]
-    args.append("--usar-opengl" if usar_opengl else "--usar-cpu")
+    args = [
+        str(exe),
+        "--dataset", str(arquivo_dataset),
+        "--no-curado",
+        f"--epochs={epochs}",
+        "--checkpoint-file", str(ARQ_CHECKPOINT_BIN),
+    ]
+    if total_docs > 0:
+        args.append(f"--total-docs={total_docs}")
+    if retomar:
+        args.append("--retomar")
+    if usar_opengl and usar_cpu:
+        args.append("--usar-hibrido")
+    elif usar_opengl:
+        args.append("--usar-opengl")
+    else:
+        args.append("--usar-cpu")
     if cpu_threads > 0:
         args.append(f"--threads={cpu_threads}")
 
@@ -572,13 +682,57 @@ def _executar_motor_pascal(
     else:
         args.extend(["--train", "--com-grafo", "--quant-int8", "--modelo", str(pasta_modelos / "neurograph_todos_com_grafo.ngs")])
 
+    dev_disp = formatar_nome_dispositivo(usar_opengl, usar_cpu)
     print(f"\n[MOTOR PASCAL NATIVO] Executando: {' '.join(args)}", flush=True)
-    proc = subprocess.run(args, capture_output=True, text=True, encoding="utf-8", errors="replace")
-    if proc.stdout:
-        print(proc.stdout, flush=True)
-    if proc.stderr:
-        print(proc.stderr, file=sys.stderr, flush=True)
-    return proc.returncode
+    emitir_monitor(
+        status="treinando",
+        task=f"Treinamento Motor Pascal ({modo})",
+        current_item=f"Inicializando {dev_disp}...",
+        model_path=str(pasta_modelos / ("neurograph_todos_sem_grafo.ngs" if modo == "sem_grafo" else "neurograph_todos_com_grafo.ngs")),
+        dataset_path=str(arquivo_dataset),
+        mode=modo,
+        device=dev_disp,
+        using_gpu=usar_opengl,
+        using_cpu=usar_cpu,
+        use_graph=(modo != "sem_grafo"),
+        total_docs=total_docs,
+        done_docs=0,
+        total_steps=epochs,
+        done_steps=0,
+        epoch=0,
+        total_epochs=epochs,
+    )
+    proc = subprocess.Popen(
+        args,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        bufsize=1,
+    )
+    try:
+        assert proc.stdout is not None
+        for linha in proc.stdout:
+            print(linha, end="", flush=True)
+        proc.wait()
+        return proc.returncode
+    except KeyboardInterrupt:
+        try:
+            proc.wait(timeout=8)
+        except Exception:
+            proc.terminate()
+        raise
+    finally:
+        if proc.poll() is None:
+            try:
+                proc.terminate()
+                proc.wait(timeout=5)
+            except Exception:
+                try:
+                    proc.kill()
+                except Exception:
+                    pass
 
 
 def executar_comparativo_ou_treino(
@@ -591,32 +745,82 @@ def executar_comparativo_ou_treino(
     epochs: int = 50,
     motor: str = "auto",
     api_key: str | None = None,
+    retomar: bool = False,
 ) -> dict[str, Any]:
     """Orquestra construção de dataset de TODOS os documentos + treino Com/Sem Grafo + GPU OpenGL."""
     setup_cfg = ler_setup_fsetmain()
+    usar_cpu = bool(setup_cfg.get("use_cpu", True))
     if usar_opengl is None:
         usar_opengl = bool(setup_cfg["use_opengl"])
         origem_hw = f"fsetmain.pas ({setup_cfg['config_path']})" if setup_cfg["exists"] else "padrão CPU"
     else:
         origem_hw = "flag CLI"
+    if (not usar_opengl) and (not usar_cpu):
+        usar_cpu = True
     cpu_threads = int(setup_cfg.get("cpu_threads", 0))
+    dev_disp_setup = formatar_nome_dispositivo(usar_opengl, usar_cpu)
     print(
-        f"[SETUP] Dispositivo de treinamento: {'Placa Gráfica — GPU (OpenGL 4.3+)' if usar_opengl else 'CPU (Multi-Thread)'} "
-        f"[origem: {origem_hw}]",
+        f"[SETUP] Dispositivo de treinamento: {dev_disp_setup} [origem: {origem_hw}]",
         flush=True,
     )
 
-    ds_info = construir_dataset_todos_documentos(
-        nome_base=nome_base,
-        docs_referencia=docs_referencia,
-        pares_por_doc=pares_por_doc,
-        usar_llm=usar_llm,
-        api_key=api_key,
-    )
-    pasta_base = Path(ds_info["pasta_base"])
+    pasta_base = (DIR_BASES / nome_base).resolve()
     pasta_dados = pasta_base / "dados"
     pasta_modelos = pasta_base / "modelos"
-    arq_comp = Path(ds_info["arquivo_completo"])
+    arq_comp = pasta_dados / "todos_documentos_completo.json"
+
+    if retomar and arq_comp.exists():
+        comp_json = json.loads(arq_comp.read_text(encoding="utf-8"))
+        ds_info = {
+            "pasta_base": str(pasta_base),
+            "total_documentos": int(comp_json.get("total_documentos", len(comp_json.get("train", [])))),
+            "docs_treino": int(comp_json.get("docs_treino", 0)),
+            "docs_validacao": int(comp_json.get("docs_validacao", 0)),
+            "total_treino": len(comp_json.get("train", [])),
+            "total_validacao": len(comp_json.get("validation", [])),
+            "interrompido": False,
+            "arquivo_completo": str(arq_comp),
+            "arquivo_treino": str(pasta_dados / "dataset_todos_documentos.json"),
+            "arquivo_validacao": str(pasta_dados / "dataset_todos_validacao.json"),
+        }
+        print(f"[CHECKPOINT] Reaproveitando dataset já curado ({ds_info['total_documentos']} docs) para retomada imediata!", flush=True)
+    else:
+        ds_info = construir_dataset_todos_documentos(
+            nome_base=nome_base,
+            docs_referencia=docs_referencia,
+            pares_por_doc=pares_por_doc,
+            usar_llm=usar_llm,
+            api_key=api_key,
+        )
+        pasta_base = Path(ds_info["pasta_base"])
+        pasta_dados = pasta_base / "dados"
+        pasta_modelos = pasta_base / "modelos"
+        arq_comp = Path(ds_info["arquivo_completo"])
+
+    if ds_info.get("interrompido"):
+        ckpt = {
+            "status": "pausado",
+            "task": f"Treino Todos os Docs ({modo})",
+            "current_item": "Pausado durante curadoria de documentos",
+            "model_path": str(pasta_modelos / ("neurograph_todos_sem_grafo.ngs" if modo == "sem_grafo" else "neurograph_todos_com_grafo.ngs")),
+            "dataset_path": str(arq_comp),
+            "mode": modo,
+            "device": "Placa Gráfica — GPU (OpenGL 4.3+)" if usar_opengl else "CPU Multi-Thread",
+            "using_gpu": bool(usar_opengl),
+            "use_graph": modo != "sem_grafo",
+            "input_tokens": int(ds_info.get("input_tokens", 0)),
+            "output_tokens": int(ds_info.get("output_tokens", 0)),
+            "total_docs": int(ds_info.get("total_documentos", 0)),
+            "done_docs": int(ds_info.get("total_documentos", 0)),
+            "total_steps": epochs,
+            "done_steps": 0,
+            "epoch": 0,
+            "total_epochs": epochs,
+            "command_args": json.dumps({"action": "treinar_todos_docs", "modo": modo, "epochs": epochs, "usar_opengl": usar_opengl, "docs_referencia": docs_referencia}),
+        }
+        salvar_checkpoint(ckpt)
+        emitir_monitor(**ckpt, gravar_live=True)
+        return {"motor": "curadoria", "status": "pausado", "dataset": ds_info}
 
     if motor in ("auto", "pascal") and (DIR_BIN / "neurograph_native.exe").exists():
         rc = _executar_motor_pascal(
@@ -626,8 +830,23 @@ def executar_comparativo_ou_treino(
             usar_opengl=usar_opengl,
             epochs=epochs,
             cpu_threads=cpu_threads,
+            total_docs=int(ds_info.get("total_documentos", 0)),
+            retomar=retomar,
+            usar_cpu=usar_cpu,
         )
         if rc == 0:
+            ckpt_pos = carregar_checkpoint()
+            if ckpt_pos and ckpt_pos.get("status") == "pausado":
+                ckpt_pos["command_args"] = json.dumps({
+                    "action": "treinar_todos_docs",
+                    "modo": modo,
+                    "epochs": epochs,
+                    "usar_opengl": usar_opengl,
+                    "docs_referencia": docs_referencia,
+                })
+                salvar_checkpoint(ckpt_pos)
+            else:
+                limpar_checkpoint()
             return {"motor": "pascal", "modo": modo, "usar_opengl": usar_opengl, "dataset": ds_info, "rc": 0}
         if motor == "pascal":
             raise RuntimeError(f"neurograph_native.exe falhou com código {rc}")
@@ -649,10 +868,10 @@ def executar_comparativo_ou_treino(
     }
 
     if modo in ("com_grafo", "comparar"):
-        print("\n>>> [A] TREINANDO COM GRAFO (TokenGraph Associativo)...", flush=True)
+        print(f"\n>>> [A] TREINANDO COM GRAFO (TokenGraph Associativo | {dev_disp_setup})...", flush=True)
         t0 = time.perf_counter()
         mod_g = TokenGraph(decay=0.65, confidence=0.12)
-        mod_g.fit(ex_tr, epochs=epochs, learning_rate=0.05)
+        mod_g.fit(ex_tr, epochs=epochs, learning_rate=0.05, use_opengl=usar_opengl, use_cpu=usar_cpu)
         ms_g = (time.perf_counter() - t0) * 1000.0
         mod_g.save(pasta_modelos / "neurograph_todos_com_grafo.ngs")
         f1s, neg_ok, neg_tot = [], 0, 0
@@ -672,8 +891,8 @@ def executar_comparativo_ou_treino(
         print(f"    [COM GRAFO] F1={relatorio['com_grafo']['f1_validacao_pct']}% | Abstenção={neg_ok}/{neg_tot} | Tempo={ms_g/1000:.1f}s")
 
     if modo in ("sem_grafo", "comparar"):
-        print("\n>>> [B] TREINANDO SEM GRAFO (Rede Neural MLP Pura + OpenGL GPU opcional)...", flush=True)
-        mlp = PureNeuralMLPNoGraph(h1=96, h2=48, confidence=0.12, use_opengl=usar_opengl)
+        print(f"\n>>> [B] TREINANDO SEM GRAFO (Rede Neural MLP Pura | {dev_disp_setup})...", flush=True)
+        mlp = PureNeuralMLPNoGraph(h1=96, h2=48, confidence=0.12, use_opengl=usar_opengl, use_cpu=usar_cpu)
         try:
             info_mlp = mlp.fit(ex_tr, epochs=epochs, lr=0.015, batch_size=128)
             f1s, neg_ok, neg_tot = [], 0, 0
@@ -728,6 +947,7 @@ def main() -> int:
     parser.add_argument("--pares-por-doc", type=int, default=3, help="Quantidade alvo de pares por documento (padrão: 3)")
     parser.add_argument("--epochs", type=int, default=45, help="Épocas de treinamento (padrão: 45)")
     parser.add_argument("--motor", choices=["auto", "pascal", "python"], default="auto")
+    parser.add_argument("--retomar", action="store_true", help="Retoma treinamento do último checkpoint salvo")
     parser.add_argument("--api-key", type=str, default=None)
     args = parser.parse_args()
 
@@ -748,6 +968,7 @@ def main() -> int:
         epochs=args.epochs,
         motor=args.motor,
         api_key=args.api_key,
+        retomar=args.retomar,
     )
     return 0
 

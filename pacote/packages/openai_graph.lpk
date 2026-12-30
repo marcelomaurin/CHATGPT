@@ -105,6 +105,10 @@
         <UnitName Value="fsetmain"/>
       </Item>
       <Item>
+        <Filename Value="..\..\NeuroGraph\src\NeuroGraphMonitor.pas"/>
+        <UnitName Value="NeuroGraphMonitor"/>
+      </Item>
+      <Item>
         <Filename Value="..\AI Graph\aineurograph.pas"/>
         <HasRegisterProc Value="True"/>
         <UnitName Value="aineurograph"/>

@@ -7,14 +7,15 @@ interface
 uses
   Classes, SysUtils, Math, Graphics, Forms, Controls, StdCtrls, ExtCtrls, ComCtrls,
   Dialogs, Spin, Menus, Process, fpjson, jsonparser, IniFiles, LazUTF8,
-  airuntimepaths, chatgpt, aillmmodelcatalog, NeuroGraphPaths, NeuroGraphOpenGL, fsetmain;
+  airuntimepaths, chatgpt, aillmmodelcatalog, NeuroGraphPaths, NeuroGraphOpenGL, fsetmain, NeuroGraphMonitor;
 
 type
   { TfrmStudio - Interface Desktop Lazarus para Treinamento do NeuroGraph & Provedores ChatGPT }
   TfrmStudio = class(TForm)
   private
     FPageControl: TPageControl;
-    FTabTreinoContinuo, FTabYouTube, FTabPDF, FTab10Topicos, FTabChatGPT, FTabChat, FTabDataset, FTabSetup: TTabSheet;
+    FTabTreinoContinuo, FTabYouTube, FTabPDF, FTab10Topicos, FTabChatGPT, FTabChat, FTabDataset, FTabSetup, FTabMonitor: TTabSheet;
+    FMonitorView: TNGTrainingMonitorView;
 
     // Aba Setup (CPU vs. Placa Gráfica OpenGL — persistido via fsetmain.pas)
     FSetMain: TSetMain;
@@ -163,10 +164,18 @@ type
     FCurrentProcess: TProcess;
     FIsBusy: Boolean;
     FAbortRequested: Boolean;
+    FExitAfterSave: Boolean;
     FConfigLoaded: Boolean;
 
     procedure ConstruirAbaProfessora;
     procedure ConstruirAbaSetup;
+    procedure ConstruirAbaMonitor;
+    procedure OnMonitorStopAndSaveClick(Sender: TObject);
+    procedure OnMonitorResumeClick(Sender: TObject);
+    procedure OnMonitorSaveAndExitClick(Sender: TObject);
+    procedure OnMonitorHardwareModeChanged(Sender: TObject; const AUseGPU, AUseCPU: Boolean);
+    procedure FormCloseQuery(Sender: TObject; var CanClose: Boolean);
+    procedure TerminateProcessTree(APid: Integer);
     procedure AplicarSetupNaUI;
     procedure SincronizarUIParaFSetMain(const ASalvarArquivo: Boolean);
     procedure AtualizarPreviewSetupCfg;
@@ -281,6 +290,7 @@ begin
   Position := poScreenCenter;
   FIsBusy := False;
   FAbortRequested := False;
+  FExitAfterSave := False;
   FConfigLoaded := False;
   FSyncingSetup := False;
   FCurrentProcess := nil;
@@ -304,14 +314,78 @@ begin
   SalvarConfiguracoes;
   AtualizarStatusGeral;
   AtualizarIconeRelogio;
+  OnCloseQuery := @FormCloseQuery;
   OnClose := @FormClose;
   OnWindowStateChange := @OnFormWindowStateChange;
+end;
+
+procedure TfrmStudio.TerminateProcessTree(APid: Integer);
+{$IFDEF MSWINDOWS}
+var
+  KP: TProcess;
+{$ENDIF}
+begin
+  if APid = 0 then Exit;
+  {$IFDEF MSWINDOWS}
+  KP := TProcess.Create(nil);
+  try
+    KP.Executable := 'taskkill.exe';
+    KP.Parameters.Add('/F');
+    KP.Parameters.Add('/T');
+    KP.Parameters.Add('/PID');
+    KP.Parameters.Add(IntToStr(APid));
+    KP.Options := [poNoConsole, poWaitOnExit];
+    try
+      KP.Execute;
+    except
+    end;
+  finally
+    KP.Free;
+  end;
+  {$ENDIF}
+end;
+
+procedure TfrmStudio.FormCloseQuery(Sender: TObject; var CanClose: Boolean);
+var
+  WaitStart: QWord;
+begin
+  if not FIsBusy then
+  begin
+    CanClose := True;
+    Exit;
+  end;
+
+  if not FExitAfterSave then
+  begin
+    if MessageDlg('Salvar Treinamento Antes de Sair',
+      'Há um treinamento em andamento.'#13#10 +
+      'Deseja pausar agora, salvar o checkpoint do ponto atual (para continuar depois) e sair com segurança?',
+      mtConfirmation, [mbYes, mbNo], 0) <> mrYes then
+    begin
+      CanClose := False;
+      Exit;
+    end;
+    FExitAfterSave := True;
+  end;
+
+  if not FAbortRequested then
+    OnMonitorStopAndSaveClick(Self);
+
+  { Aguarda o processo finalizar o salvamento do checkpoint + modelo antes de fechar }
+  WaitStart := GetTickCount64;
+  while FIsBusy and ((GetTickCount64 - WaitStart) < 18000) do
+  begin
+    Sleep(30);
+    Application.ProcessMessages;
+  end;
+  CanClose := True;
 end;
 
 procedure TfrmStudio.FormClose(Sender: TObject; var CloseAction: TCloseAction);
 var
   StopFile: string;
   SL: TStringList;
+  ChildPid: Integer;
 begin
   if Assigned(FProfessora) then FProfessora.Cancel;
   SalvarConfiguracoes;
@@ -331,7 +405,10 @@ begin
       finally
         SL.Free;
       end;
-      FCurrentProcess.Terminate(1);
+      ChildPid := Integer(FCurrentProcess.ProcessID);
+      TerminateProcessTree(ChildPid);
+      if FCurrentProcess.Running then
+        FCurrentProcess.Terminate(1);
     except
     end;
   end;
@@ -987,7 +1064,79 @@ begin
   FMemoDataset.Font.Size := 9;
 
   ConstruirAbaSetup;
+  ConstruirAbaMonitor;
   OnAtualizarDatasetClick(nil);
+end;
+
+procedure TfrmStudio.ConstruirAbaMonitor;
+begin
+  FTabMonitor := CriarAba('  📈 Monitor de Treino  ');
+  FMonitorView := TNGTrainingMonitorView.Create(Self);
+  FMonitorView.Parent := FTabMonitor;
+  FMonitorView.OnStopAndSave := @OnMonitorStopAndSaveClick;
+  FMonitorView.OnResumeCheckpoint := @OnMonitorResumeClick;
+  FMonitorView.OnSaveAndExit := @OnMonitorSaveAndExitClick;
+  FMonitorView.OnHardwareModeChanged := @OnMonitorHardwareModeChanged;
+end;
+
+procedure TfrmStudio.OnMonitorStopAndSaveClick(Sender: TObject);
+begin
+  if not FIsBusy then Exit;
+  if Assigned(FMonitorView) then
+    FMonitorView.AppendFeed('[PAUSANDO] Solicitada parada segura — salvando checkpoint e modelo no fim da etapa atual...');
+  OnAbortarClick(Sender);
+end;
+
+procedure TfrmStudio.OnMonitorSaveAndExitClick(Sender: TObject);
+begin
+  FExitAfterSave := True;
+  if FIsBusy then
+  begin
+    if Assigned(FMonitorView) then
+      FMonitorView.AppendFeed('[SALVAR E SAIR] Pausando, salvando checkpoint + modelo e encerrando o NeuroGraph Studio...');
+    if not FAbortRequested then
+      OnAbortarClick(Sender);
+  end
+  else
+  begin
+    SalvarConfiguracoes;
+    Close;
+  end;
+end;
+
+procedure TfrmStudio.OnMonitorHardwareModeChanged(Sender: TObject; const AUseGPU, AUseCPU: Boolean);
+begin
+  if not Assigned(FSetMain) then FSetMain := EnsureSetMain;
+  FSetMain.SetHardwareModes(AUseGPU, AUseCPU);
+  FSetMain.SalvaContexto(False);
+  AplicarSetupNaUI;
+  AtualizarStatusGeral;
+  LogMsg(Format('[HARDWARE AO VIVO] Gravado em neurograph.cfg -> GPU=%s | CPU=%s (%s)',
+    [BoolToStr(AUseGPU, 'ON', 'OFF'), BoolToStr(AUseCPU, 'ON', 'OFF'), FSetMain.DeviceDisplayName]));
+end;
+
+procedure TfrmStudio.OnMonitorResumeClick(Sender: TObject);
+var
+  Ckpt: TNGMonitorState;
+begin
+  if FIsBusy then Exit;
+  if not NGHasPendingCheckpoint(Ckpt) then
+  begin
+    ShowMessage('Nenhum ponto salvo (checkpoint) encontrado para retomar.');
+    Exit;
+  end;
+  if Ckpt.ModelPath <> '' then
+    SelecionarRedeAlvo(Ckpt.ModelPath);
+  if (not FSetMain.UseOpenGL) and (not FSetMain.UseCPU) then
+    FSetMain.SetHardwareModes(Ckpt.UsingGPU, Ckpt.UsingCPU or (not Ckpt.UsingGPU));
+  FSetMain.UseGraph := Ckpt.UseGraph;
+  FSetMain.SalvaContexto(False);
+  AplicarSetupNaUI;
+  FPageControl.ActivePage := FTabMonitor;
+  if Assigned(FMonitorView) then
+    FMonitorView.AppendFeed(Format('=== RETOMANDO CHECKPOINT: %s (Época %d/%d | Etapa %d/%d) ===',
+      [Ckpt.TaskName, Ckpt.CurrentEpoch + 1, Ckpt.TotalEpochs, Ckpt.ProcessedSteps, Ckpt.TotalSteps]));
+  ExecutarComandoTreino(['--retomar-checkpoint']);
 end;
 
 procedure TfrmStudio.ConstruirAbaSetup;
@@ -1000,26 +1149,27 @@ begin
   GrpHW := TGroupBox.Create(Self);
   GrpHW.Parent := FTabSetup;
   GrpHW.Align := alTop;
-  GrpHW.Height := 168;
-  GrpHW.Caption := ' Hardware de Treinamento (CPU vs. Placa Gráfica OpenGL) ';
+  GrpHW.Height := 190;
+  GrpHW.Caption := ' Hardware de Treinamento (CPU, Placa Gráfica OpenGL ou Híbrido GPU + CPU) ';
 
   FRgDeviceTreino := TRadioGroup.Create(Self);
   FRgDeviceTreino.Parent := GrpHW;
-  FRgDeviceTreino.Caption := ' Selecione o Processador de Treinamento ';
-  FRgDeviceTreino.SetBounds(14, 18, 540, 82);
-  FRgDeviceTreino.Items.Add('💻 CPU — Processador Multi-Thread (Compatibilidade Universal)');
-  FRgDeviceTreino.Items.Add('🎮 Placa Gráfica — GPU (OpenGL 4.3+ Compute Shaders — NVIDIA / AMD / Intel)');
+  FRgDeviceTreino.Caption := ' Selecione o Processador de Treinamento (também alternável AO VIVO no Monitor) ';
+  FRgDeviceTreino.SetBounds(14, 18, 548, 106);
+  FRgDeviceTreino.Items.Add('💻 Somente CPU — Processador Multi-Thread (Compatibilidade Universal)');
+  FRgDeviceTreino.Items.Add('🎮 Somente GPU — Placa Gráfica (OpenGL 4.3+ Compute Shaders)');
+  FRgDeviceTreino.Items.Add('⚡ Híbrido — GPU + CPU (Usar tudo que tiver ao mesmo tempo)');
   FRgDeviceTreino.ItemIndex := NG_DEVICE_CPU;
   FRgDeviceTreino.OnClick := @OnSetupDeviceChange;
 
   Lbl := TLabel.Create(Self);
   Lbl.Parent := GrpHW;
   Lbl.Caption := 'Threads CPU (0 = Automático):';
-  Lbl.SetBounds(572, 28, 185, 18);
+  Lbl.SetBounds(576, 28, 185, 18);
 
   FSpinSetupThreads := TSpinEdit.Create(Self);
   FSpinSetupThreads.Parent := GrpHW;
-  FSpinSetupThreads.SetBounds(762, 24, 72, 24);
+  FSpinSetupThreads.SetBounds(766, 24, 72, 24);
   FSpinSetupThreads.MinValue := 0;
   FSpinSetupThreads.MaxValue := 64;
   FSpinSetupThreads.Value := 0;
@@ -1028,13 +1178,13 @@ begin
   FBtnTestarGPU := TButton.Create(Self);
   FBtnTestarGPU.Parent := GrpHW;
   FBtnTestarGPU.Caption := '🧪 Testar Placa Gráfica (OpenGL)';
-  FBtnTestarGPU.SetBounds(572, 60, 262, 34);
+  FBtnTestarGPU.SetBounds(576, 62, 262, 34);
   FBtnTestarGPU.Font.Style := [fsBold];
   FBtnTestarGPU.OnClick := @OnTestarGPUClick;
 
   FLblGPUInfo := TLabel.Create(Self);
   FLblGPUInfo.Parent := GrpHW;
-  FLblGPUInfo.SetBounds(14, 112, 960, 38);
+  FLblGPUInfo.SetBounds(14, 134, 960, 38);
   FLblGPUInfo.WordWrap := True;
   FLblGPUInfo.Font.Style := [fsBold];
   FLblGPUInfo.Font.Color := clNavy;
@@ -1116,11 +1266,15 @@ begin
   try
     if Assigned(FRgDeviceTreino) then
     begin
-      if FSetMain.UseOpenGL then
+      if FSetMain.UseOpenGL and FSetMain.UseCPU then
+        FRgDeviceTreino.ItemIndex := NG_DEVICE_HYBRID_GPU_CPU
+      else if FSetMain.UseOpenGL then
         FRgDeviceTreino.ItemIndex := NG_DEVICE_GPU_OPENGL
       else
         FRgDeviceTreino.ItemIndex := NG_DEVICE_CPU;
     end;
+    if Assigned(FMonitorView) then
+      FMonitorView.SetHardwareToggles(FSetMain.UseOpenGL, FSetMain.UseCPU);
     if Assigned(FChkUsarOpenGL) then
       FChkUsarOpenGL.Checked := FSetMain.UseOpenGL;
     if Assigned(FSpinSetupThreads) then
@@ -1215,11 +1369,13 @@ begin
   FSyncingSetup := True;
   try
     if Assigned(FChkUsarOpenGL) and Assigned(FRgDeviceTreino) then
-      FChkUsarOpenGL.Checked := (FRgDeviceTreino.ItemIndex = NG_DEVICE_GPU_OPENGL);
+      FChkUsarOpenGL.Checked := (FRgDeviceTreino.ItemIndex in [NG_DEVICE_GPU_OPENGL, NG_DEVICE_HYBRID_GPU_CPU]);
   finally
     FSyncingSetup := False;
   end;
   SincronizarUIParaFSetMain(FConfigLoaded);
+  if Assigned(FMonitorView) then
+    FMonitorView.SetHardwareToggles(FSetMain.UseOpenGL, FSetMain.UseCPU);
   AtualizarStatusGeral;
   if FConfigLoaded then
     LogMsg('[SETUP fsetmain.pas] Dispositivo de treinamento salvo: ' + FSetMain.DeviceDisplayName);
@@ -2429,9 +2585,7 @@ end;
 
 procedure TfrmStudio.OnSairPeloRelogioClick(Sender: TObject);
 begin
-  if FIsBusy then
-    OnAbortarClick(Sender);
-  Close;
+  OnMonitorSaveAndExitClick(Sender);
 end;
 
 procedure TfrmStudio.OnFormWindowStateChange(Sender: TObject);
@@ -2442,6 +2596,9 @@ end;
 
 procedure TfrmStudio.LogMsg(const AMsg: string);
 begin
+  if Assigned(FMonitorView) and FMonitorView.ApplyMonitorLine(AMsg) then
+    Exit;
+
   FMemoLog.Lines.Add(AMsg);
   FMemoLog.SelStart := Length(FMemoLog.Text);
 
@@ -2619,11 +2776,14 @@ var
   P: TProcess;
   Buffer: array[0..2047] of Byte;
   BytesRead: Integer;
-  LinhaAcumulada: string;
+  LinhaAcumulada, TaskLabel, ModeLabel: string;
   I: Integer;
   AppScript: string;
+  IsResume: Boolean;
 begin
   if FIsBusy then Exit;
+  if FConfigLoaded then
+    SincronizarUIParaFSetMain(True);
   AppScript := ObterCaminhoAppTreino;
   if not FileExists(AppScript) then
   begin
@@ -2631,9 +2791,36 @@ begin
     Exit;
   end;
 
+  TaskLabel := 'Treinamento NeuroGraph';
+  ModeLabel := BoolToStr(EnsureSetMain.UseGraph, 'com_grafo', 'sem_grafo');
+  IsResume := False;
+  if Length(AParametros) > 0 then
+  begin
+    if AParametros[0] = '--treinar-todos-docs' then TaskLabel := 'Treino de Todos os Documentos'
+    else if AParametros[0] = '--comparar-grafo' then begin TaskLabel := 'Comparativo A/B (Com vs. Sem Grafo)'; ModeLabel := 'comparar'; end
+    else if AParametros[0] = '--pretreinar' then begin TaskLabel := 'Pré-Treino Limpo (Docs Referência)'; ModeLabel := 'pretreino'; end
+    else if AParametros[0] = '--retomar-checkpoint' then begin TaskLabel := 'Retomando Treino do Checkpoint'; IsResume := True; end
+    else if AParametros[0] = '--continuo' then begin TaskLabel := 'Treino Contínuo PT-BR'; ModeLabel := 'continuo'; end
+    else if AParametros[0] = '--topicos-10' then begin TaskLabel := 'Treino por Tópicos'; ModeLabel := 'topicos'; end
+    else if AParametros[0] = '--treinar' then TaskLabel := 'Retreino Completo do Dataset'
+    else if AParametros[0] = '--regerar-ngm' then TaskLabel := 'Regeração de Matrizes (.NGM)';
+  end;
+
   SetBusy(True);
   FAbortRequested := False;
   LinhaAcumulada := '';
+
+  if Assigned(FMonitorView) and (Length(AParametros) > 0) and
+     (AParametros[0] <> '--zerar-dataset') and (AParametros[0] <> '--criar-base-pretreino') then
+  begin
+    if IsResume then
+      FMonitorView.SetTrainingActive(True)
+    else
+      FMonitorView.ResetForNewRun(TaskLabel, Trim(FCmbRedeAlvo.Text), ModeLabel,
+        EnsureSetMain.DeviceDisplayName, EnsureSetMain.UseOpenGL, EnsureSetMain.UseGraph, 0, 0, 0, EnsureSetMain.UseCPU);
+    if Assigned(FTabMonitor) then
+      FPageControl.ActivePage := FTabMonitor;
+  end;
 
   // Remove arquivo antigo de parada se existir antes de iniciar novo treino
   if FileExists(ExtractFilePath(AppScript) + '.stop_training') then
@@ -2714,8 +2901,17 @@ begin
     FCurrentProcess := nil;
     P.Free;
     SetBusy(False);
+    if Assigned(FMonitorView) then
+    begin
+      if FAbortRequested then
+        FMonitorView.SetTrainingActive(False, 'pausado')
+      else
+        FMonitorView.SetTrainingActive(False, 'concluido');
+    end;
     OnAtualizarDatasetClick(nil);
     AtualizarResultadoTopicos;
+    if FExitAfterSave then
+      Close;
   end;
 end;
 

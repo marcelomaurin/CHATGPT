@@ -37,21 +37,33 @@ uniform int uM;
 uniform int uK;
 uniform int uN;
 uniform int uMode; // 0: A*B, 1: A^T*B (A[K,M], B[K,N]), 2: A*B^T (A[M,K], B[N,K])
+shared float tileA[16][16];
+shared float tileB[16][16];
 void main() {
+  int lx = int(gl_LocalInvocationID.x);
+  int ly = int(gl_LocalInvocationID.y);
   int col = int(gl_GlobalInvocationID.x);
   int row = int(gl_GlobalInvocationID.y);
-  if (row >= uM || col >= uN) return;
   float acc = 0.0;
-  if (uMode == 0) {
-    int aBase = row * uK;
-    for (int k = 0; k < uK; ++k) acc += A[aBase + k] * B[k * uN + col];
-  } else if (uMode == 1) {
-    for (int k = 0; k < uK; ++k) acc += A[k * uM + row] * B[k * uN + col];
-  } else {
-    int aBase = row * uK;
-    int bBase = col * uK;
-    for (int k = 0; k < uK; ++k) acc += A[aBase + k] * B[bBase + k];
+  int numTiles = (uK + 15) / 16;
+  for (int t = 0; t < numTiles; ++t) {
+    int kA = t * 16 + lx;
+    int kB = t * 16 + ly;
+    if (uMode == 0) {
+      tileA[ly][lx] = (row < uM && kA < uK) ? A[row * uK + kA] : 0.0;
+      tileB[ly][lx] = (kB < uK && col < uN) ? B[kB * uN + col] : 0.0;
+    } else if (uMode == 1) {
+      tileA[ly][lx] = (kA < uK && row < uM) ? A[kA * uM + row] : 0.0;
+      tileB[ly][lx] = (kB < uK && col < uN) ? B[kB * uN + col] : 0.0;
+    } else {
+      tileA[ly][lx] = (row < uM && kA < uK) ? A[row * uK + kA] : 0.0;
+      tileB[ly][lx] = (col < uN && kB < uK) ? B[col * uK + kB] : 0.0;
+    }
+    barrier();
+    for (int k = 0; k < 16; ++k) acc += tileA[ly][k] * tileB[k][lx];
+    barrier();
   }
+  if (row >= uM || col >= uN) return;
   C[row * uN + col] = acc;
 }
 """
@@ -77,6 +89,14 @@ class _PIXELFORMATDESCRIPTOR(ctypes.Structure):
 
 class OpenGLGPUAccelerator:
     """Acelerador matricial float32 via Compute Shaders OpenGL 4.3+."""
+
+    _shared_instance: "OpenGLGPUAccelerator | None" = None
+
+    @classmethod
+    def get_shared(cls) -> "OpenGLGPUAccelerator":
+        if cls._shared_instance is None or not cls._shared_instance.available:
+            cls._shared_instance = cls()
+        return cls._shared_instance
 
     def __init__(self) -> None:
         self.available = False
@@ -124,6 +144,8 @@ class OpenGLGPUAccelerator:
             opengl32.wglCreateContext.restype = wintypes.HANDLE
             opengl32.wglMakeCurrent.argtypes = [wintypes.HDC, wintypes.HANDLE]
             opengl32.wglMakeCurrent.restype = wintypes.BOOL
+            opengl32.wglGetCurrentContext.argtypes = []
+            opengl32.wglGetCurrentContext.restype = wintypes.HANDLE
             opengl32.wglDeleteContext.argtypes = [wintypes.HANDLE]
             opengl32.wglDeleteContext.restype = wintypes.BOOL
             opengl32.glGetString.argtypes = [ctypes.c_uint]
@@ -253,14 +275,15 @@ class OpenGLGPUAccelerator:
             M, K = A32.shape
             N = B32.shape[0]
 
-        if not self.available or (M * K * N) < 200_000:
+        if not self.available or (M * K * N) < 16_384:
             if mode == 0:
                 return A32 @ B32
             if mode == 1:
                 return A32.T @ B32
             return A32 @ B32.T
 
-        self._opengl32.wglMakeCurrent(self._hdc, self._hrc)
+        if self._opengl32.wglGetCurrentContext() != self._hrc:
+            self._opengl32.wglMakeCurrent(self._hdc, self._hrc)
         self._upload(0, A32)
         self._upload(1, B32)
 

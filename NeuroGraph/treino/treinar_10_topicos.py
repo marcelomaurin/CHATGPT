@@ -591,12 +591,52 @@ def executar_treinamento_10_topicos(
                 novo_ex = Example(question=par_atual.question, answer=resp_limpa, context=())
                 exemplos_base.append(novo_ex)
 
+                from monitor_treino import ler_hardware_vivo
+                _hw_top = ler_hardware_vivo()
+                _usar_gpu_top = bool(_hw_top.get("use_gpu", False))
+                _usar_cpu_top = bool(_hw_top.get("use_cpu", True))
+                if (not _usar_gpu_top) and (not _usar_cpu_top):
+                    foi_cancelado = True
+                    break
                 if treinar_modelo:
                     amostra_replay = exemplos_base[-24:]
                     negativos = [e for e in exemplos_base if e.answer is None][:4]
                     lote_incremental = amostra_replay + [e for e in negativos if e not in amostra_replay]
-                    modelo.fit(lote_incremental, epochs=18, learning_rate=0.05)
+                    modelo.fit(lote_incremental, epochs=18, learning_rate=0.05, use_opengl=_usar_gpu_top, use_cpu=_usar_cpu_top, live_hw_sync=True)
                     modelo.save(alvo_rede)
+                    if getattr(modelo, "was_interrupted", False):
+                        foi_cancelado = True
+                        break
+
+                try:
+                    from monitor_treino import emitir_monitor
+                    tot_in_t = sum(len(tokenize(e.question)) for e in exemplos_base)
+                    tot_out_t = sum(len(tokenize(e.answer)) if e.answer else 1 for e in exemplos_base)
+                    _dev_top = getattr(modelo, "last_opengl_status", "") or str(_hw_top.get("device_name", "CPU"))
+                    emitir_monitor(
+                        status="treinando",
+                        task=f"Treino por Tópicos ({topico})",
+                        current_item=par_atual.question[:70],
+                        model_path=str(alvo_rede),
+                        mode="topicos",
+                        device=_dev_top,
+                        using_gpu=_usar_gpu_top,
+                        using_cpu=_usar_cpu_top,
+                        use_graph=True,
+                        gpu_dispatches=getattr(modelo, "gpu_dispatches", 0),
+                        input_tokens=tot_in_t,
+                        output_tokens=tot_out_t,
+                        input_features=len(modelo.features),
+                        output_vocab=len(modelo.tokens),
+                        total_docs=soma_atual,
+                        done_docs=contador_global,
+                        total_steps=soma_atual,
+                        done_steps=contador_global,
+                        epoch=contador_global,
+                        total_epochs=soma_atual,
+                    )
+                except Exception:
+                    pass
 
                 print(f"  [{contador_global}/{soma_atual}] [TREINADO] P: {par_atual.question} | R: {par_atual.answer}")
 
@@ -613,10 +653,16 @@ def executar_treinamento_10_topicos(
             pass
 
     if treinar_modelo and exemplos_base:
+        from monitor_treino import ler_hardware_vivo
+        _hw_fin = ler_hardware_vivo()
+        _usar_gpu_fin = bool(_hw_fin.get("use_gpu", False))
+        _usar_cpu_fin = bool(_hw_fin.get("use_cpu", True))
+        if (not _usar_gpu_fin) and (not _usar_cpu_fin):
+            _usar_cpu_fin = True
         epocas_finais = 12 if len(todos_pares) <= 100 else (20 if foi_cancelado else 35)
         lote_final = exemplos_base[-80:] if len(todos_pares) <= 100 else exemplos_base
-        print(f"\n[CONSOLIDAÇÃO FINAL] Ajustando sinapses em '{alvo_rede.name}' ({epocas_finais} épocas)...")
-        modelo.fit(lote_final, epochs=epocas_finais, learning_rate=0.05)
+        print(f"\n[CONSOLIDAÇÃO FINAL] Ajustando sinapses em '{alvo_rede.name}' ({epocas_finais} épocas | {_hw_fin.get('device_name')})...")
+        modelo.fit(lote_final, epochs=epocas_finais, learning_rate=0.05, use_opengl=_usar_gpu_fin, use_cpu=_usar_cpu_fin, live_hw_sync=False)
         modelo.save(alvo_rede)
         tam_bytes = alvo_rede.stat().st_size if alvo_rede.exists() else 0
         print(f"[REDE SALVA COM SUCESSO] {alvo_rede} ({tam_bytes} bytes)")

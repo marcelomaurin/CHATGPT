@@ -28,7 +28,7 @@ interface
 
 uses
   Classes, SysUtils, Types, Math, Contnrs, fpjson, jsonparser, LazUTF8,
-  aibase, tokenizer, aidatasetgenerator, NeuroGraphEngine;
+  aibase, tokenizer, aidatasetgenerator, NeuroGraphEngine, NeuroGraphOpenGL;
 
 type
   TAINGMode = (ngmWideDeep, ngmMachadoGPT, ngmHybrid);
@@ -104,6 +104,10 @@ type
     FTrava: TStringList;
     FTokenizer: TTokenList;
     FOwnsTokenizer: Boolean;
+    FUseOpenGL: Boolean;
+    FUseCPU: Boolean;
+    FGLAcc: TNGOpenGLAccelerator;
+    FLastOpenGLStatus: string;
     procedure LayerNorm(const X, G, B: array of Single; var OutVec: array of Single);
     procedure LinearAdd(const X, W, Bias: array of Single; InDim, OutDim: Integer; var OutVec: array of Single);
     function GELUApprox(const X: Single): Single; inline;
@@ -148,6 +152,9 @@ type
     property Width: Integer read FWidth;
     property Tokenizer: TTokenList read FTokenizer;
     property Trava: TStringList read FTrava;
+    property UseOpenGL: Boolean read FUseOpenGL write FUseOpenGL;
+    property UseCPU: Boolean read FUseCPU write FUseCPU;
+    property LastOpenGLStatus: string read FLastOpenGLStatus;
   end;
 
   { TAINeuroGraph — Componente oficial da suíte CHATGPT }
@@ -167,6 +174,7 @@ type
     FHiddenDim1: Integer;
     FHiddenDim2: Integer;
     FUseOpenGL: Boolean;
+    FUseCPU: Boolean;
     FDecay: Single;
     FConfidence: Single;
     FEpochs: Integer;
@@ -251,6 +259,7 @@ type
     property HiddenDim1: Integer read FHiddenDim1 write FHiddenDim1 default 96;
     property HiddenDim2: Integer read FHiddenDim2 write FHiddenDim2 default 48;
     property UseOpenGL: Boolean read FUseOpenGL write FUseOpenGL default False;
+    property UseCPU: Boolean read FUseCPU write FUseCPU default True;
     property Decay: Single read FDecay write FDecay;
     property Confidence: Single read FConfidence write FConfidence;
     property Epochs: Integer read FEpochs write FEpochs default 120;
@@ -287,6 +296,9 @@ procedure Register;
 
 implementation
 
+uses
+  fsetmain;
+
 procedure Register;
 begin
   RegisterComponents('AI Graph', [TAINeuroGraph]);
@@ -299,6 +311,10 @@ begin
   inherited Create;
   FLoaded := False;
   FT := 0;
+  FUseOpenGL := False;
+  FUseCPU := True;
+  FGLAcc := nil;
+  FLastOpenGLStatus := 'CPU Multi-Thread';
   FTrava := TStringList.Create;
   if ATokenizer <> nil then
   begin
@@ -315,6 +331,7 @@ end;
 
 destructor TMachadoGPTEngine.Destroy;
 begin
+  FreeAndNil(FGLAcc);
   Clear;
   FTrava.Free;
   if FOwnsTokenizer then
@@ -1293,17 +1310,25 @@ begin
     LNForwardSeq(X, FBlocos[L].N1G, FBlocos[L].N1B, Acts[L].Norm1, Acts[L].LN1Out, Acts[L].InvStd1);
 
     { QKV = LN1Out @ W_qkv + B_qkv }
-    for PosT := 0 to T - 1 do
+    if FUseOpenGL and Assigned(FGLAcc) and FGLAcc.Available then
     begin
-      Move(FBlocos[L].QKVB[0], Acts[L].QKV[PosT * D3], D3 * SizeOf(Single));
-      for I := 0 to D - 1 do
-      begin
-        S := Acts[L].LN1Out[PosT * D + I];
-        if S = 0.0 then Continue;
+      FGLAcc.MatMul(Acts[L].LN1Out, FBlocos[L].QKV, Acts[L].QKV, T, D, D3, False, 1.0);
+      for PosT := 0 to T - 1 do
         for U := 0 to D3 - 1 do
-          Acts[L].QKV[PosT * D3 + U] := Acts[L].QKV[PosT * D3 + U] + S * FBlocos[L].QKV[I * D3 + U];
+          Acts[L].QKV[PosT * D3 + U] := Acts[L].QKV[PosT * D3 + U] + FBlocos[L].QKVB[U];
+    end
+    else
+      for PosT := 0 to T - 1 do
+      begin
+        Move(FBlocos[L].QKVB[0], Acts[L].QKV[PosT * D3], D3 * SizeOf(Single));
+        for I := 0 to D - 1 do
+        begin
+          S := Acts[L].LN1Out[PosT * D + I];
+          if S = 0.0 then Continue;
+          for U := 0 to D3 - 1 do
+            Acts[L].QKV[PosT * D3 + U] := Acts[L].QKV[PosT * D3 + U] + S * FBlocos[L].QKV[I * D3 + U];
+        end;
       end;
-    end;
 
     { Multi-Head Causal Attention }
     FillChar(Acts[L].AttnOut[0], T * D * SizeOf(Single), 0);
@@ -1342,43 +1367,66 @@ begin
     end;
 
     { Residual 1: X += AttnOut @ Proj + ProjB }
-    for PosT := 0 to T - 1 do
+    if FUseOpenGL and Assigned(FGLAcc) and FGLAcc.Available then
     begin
-      for J := 0 to D - 1 do X[PosT * D + J] := X[PosT * D + J] + FBlocos[L].ProjB[J];
-      for I := 0 to D - 1 do
-      begin
-        S := Acts[L].AttnOut[PosT * D + I];
-        if S = 0.0 then Continue;
+      FGLAcc.MatMul(Acts[L].AttnOut, FBlocos[L].Proj, X, T, D, D, True, 1.0);
+      for PosT := 0 to T - 1 do
         for J := 0 to D - 1 do
-          X[PosT * D + J] := X[PosT * D + J] + S * FBlocos[L].Proj[I * D + J];
+          X[PosT * D + J] := X[PosT * D + J] + FBlocos[L].ProjB[J];
+    end
+    else
+      for PosT := 0 to T - 1 do
+      begin
+        for J := 0 to D - 1 do X[PosT * D + J] := X[PosT * D + J] + FBlocos[L].ProjB[J];
+        for I := 0 to D - 1 do
+        begin
+          S := Acts[L].AttnOut[PosT * D + I];
+          if S = 0.0 then Continue;
+          for J := 0 to D - 1 do
+            X[PosT * D + J] := X[PosT * D + J] + S * FBlocos[L].Proj[I * D + J];
+        end;
       end;
-    end;
 
     { LN2 + FFN }
     LNForwardSeq(X, FBlocos[L].N2G, FBlocos[L].N2B, Acts[L].Norm2, Acts[L].LN2Out, Acts[L].InvStd2);
-    for PosT := 0 to T - 1 do
+    if FUseOpenGL and Assigned(FGLAcc) and FGLAcc.Available then
     begin
-      Move(FBlocos[L].SobeB[0], Acts[L].FFNPre[PosT * D4], D4 * SizeOf(Single));
-      for I := 0 to D - 1 do
-      begin
-        S := Acts[L].LN2Out[PosT * D + I];
-        if S = 0.0 then Continue;
+      FGLAcc.MatMul(Acts[L].LN2Out, FBlocos[L].Sobe, Acts[L].FFNPre, T, D, D4, False, 1.0);
+      for PosT := 0 to T - 1 do
         for U := 0 to D4 - 1 do
-          Acts[L].FFNPre[PosT * D4 + U] := Acts[L].FFNPre[PosT * D4 + U] + S * FBlocos[L].Sobe[I * D4 + U];
-      end;
-      for U := 0 to D4 - 1 do
-        Acts[L].FFNAct[PosT * D4 + U] := GELUApprox(Acts[L].FFNPre[PosT * D4 + U]);
-
-      { Residual 2: X += FFNAct @ Desce + DesceB }
-      for J := 0 to D - 1 do X[PosT * D + J] := X[PosT * D + J] + FBlocos[L].DesceB[J];
-      for U := 0 to D4 - 1 do
-      begin
-        S := Acts[L].FFNAct[PosT * D4 + U];
-        if S = 0.0 then Continue;
+        begin
+          Acts[L].FFNPre[PosT * D4 + U] := Acts[L].FFNPre[PosT * D4 + U] + FBlocos[L].SobeB[U];
+          Acts[L].FFNAct[PosT * D4 + U] := GELUApprox(Acts[L].FFNPre[PosT * D4 + U]);
+        end;
+      FGLAcc.MatMul(Acts[L].FFNAct, FBlocos[L].Desce, X, T, D4, D, True, 1.0);
+      for PosT := 0 to T - 1 do
         for J := 0 to D - 1 do
-          X[PosT * D + J] := X[PosT * D + J] + S * FBlocos[L].Desce[U * D + J];
+          X[PosT * D + J] := X[PosT * D + J] + FBlocos[L].DesceB[J];
+    end
+    else
+      for PosT := 0 to T - 1 do
+      begin
+        Move(FBlocos[L].SobeB[0], Acts[L].FFNPre[PosT * D4], D4 * SizeOf(Single));
+        for I := 0 to D - 1 do
+        begin
+          S := Acts[L].LN2Out[PosT * D + I];
+          if S = 0.0 then Continue;
+          for U := 0 to D4 - 1 do
+            Acts[L].FFNPre[PosT * D4 + U] := Acts[L].FFNPre[PosT * D4 + U] + S * FBlocos[L].Sobe[I * D4 + U];
+        end;
+        for U := 0 to D4 - 1 do
+          Acts[L].FFNAct[PosT * D4 + U] := GELUApprox(Acts[L].FFNPre[PosT * D4 + U]);
+
+        { Residual 2: X += FFNAct @ Desce + DesceB }
+        for J := 0 to D - 1 do X[PosT * D + J] := X[PosT * D + J] + FBlocos[L].DesceB[J];
+        for U := 0 to D4 - 1 do
+        begin
+          S := Acts[L].FFNAct[PosT * D4 + U];
+          if S = 0.0 then Continue;
+          for J := 0 to D - 1 do
+            X[PosT * D + J] := X[PosT * D + J] + S * FBlocos[L].Desce[U * D + J];
+        end;
       end;
-    end;
   end;
 
   { 3. Final LN + Logits (Weight Tying) + Cross-Entropy }
@@ -1460,56 +1508,82 @@ begin
 
     { FFN backward }
     FillChar(dLNOut[0], T * D * SizeOf(Single), 0);
-    for PosT := 0 to T - 1 do
+    if FUseOpenGL and Assigned(FGLAcc) and FGLAcc.Available then
     begin
-      for J := 0 to D - 1 do
-        GBlocos[L].DesceB[J] := GBlocos[L].DesceB[J] + dX[PosT * D + J];
-      for U := 0 to D4 - 1 do
-      begin
-        S := 0.0;
-        W := Acts[L].FFNAct[PosT * D4 + U];
+      for PosT := 0 to T - 1 do
         for J := 0 to D - 1 do
-        begin
-          S := S + dX[PosT * D + J] * FBlocos[L].Desce[U * D + J];
-          GBlocos[L].Desce[U * D + J] := GBlocos[L].Desce[U * D + J] + W * dX[PosT * D + J];
-        end;
-        dFFNAct[PosT * D4 + U] := S;
-        dFFNPre[PosT * D4 + U] := S * GELUDerivApprox(Acts[L].FFNPre[PosT * D4 + U]);
-        GBlocos[L].SobeB[U] := GBlocos[L].SobeB[U] + dFFNPre[PosT * D4 + U];
-      end;
-      for I := 0 to D - 1 do
-      begin
-        S := 0.0;
-        W := Acts[L].LN2Out[PosT * D + I];
+          GBlocos[L].DesceB[J] := GBlocos[L].DesceB[J] + dX[PosT * D + J];
+      FGLAcc.MatMulATB(Acts[L].FFNAct, dX, GBlocos[L].Desce, T, D4, D, False, 1.0);
+      FGLAcc.MatMulABT(dX, FBlocos[L].Desce, dFFNAct, T, D, D4, False, 1.0);
+      for PosT := 0 to T - 1 do
         for U := 0 to D4 - 1 do
         begin
-          S := S + dFFNPre[PosT * D4 + U] * FBlocos[L].Sobe[I * D4 + U];
-          GBlocos[L].Sobe[I * D4 + U] := GBlocos[L].Sobe[I * D4 + U] + W * dFFNPre[PosT * D4 + U];
+          dFFNPre[PosT * D4 + U] := dFFNAct[PosT * D4 + U] * GELUDerivApprox(Acts[L].FFNPre[PosT * D4 + U]);
+          GBlocos[L].SobeB[U] := GBlocos[L].SobeB[U] + dFFNPre[PosT * D4 + U];
         end;
-        dLNOut[PosT * D + I] := S;
+      FGLAcc.MatMulATB(Acts[L].LN2Out, dFFNPre, GBlocos[L].Sobe, T, D, D4, False, 1.0);
+      FGLAcc.MatMulABT(dFFNPre, FBlocos[L].Sobe, dLNOut, T, D4, D, False, 1.0);
+    end
+    else
+      for PosT := 0 to T - 1 do
+      begin
+        for J := 0 to D - 1 do
+          GBlocos[L].DesceB[J] := GBlocos[L].DesceB[J] + dX[PosT * D + J];
+        for U := 0 to D4 - 1 do
+        begin
+          S := 0.0;
+          W := Acts[L].FFNAct[PosT * D4 + U];
+          for J := 0 to D - 1 do
+          begin
+            S := S + dX[PosT * D + J] * FBlocos[L].Desce[U * D + J];
+            GBlocos[L].Desce[U * D + J] := GBlocos[L].Desce[U * D + J] + W * dX[PosT * D + J];
+          end;
+          dFFNAct[PosT * D4 + U] := S;
+          dFFNPre[PosT * D4 + U] := S * GELUDerivApprox(Acts[L].FFNPre[PosT * D4 + U]);
+          GBlocos[L].SobeB[U] := GBlocos[L].SobeB[U] + dFFNPre[PosT * D4 + U];
+        end;
+        for I := 0 to D - 1 do
+        begin
+          S := 0.0;
+          W := Acts[L].LN2Out[PosT * D + I];
+          for U := 0 to D4 - 1 do
+          begin
+            S := S + dFFNPre[PosT * D4 + U] * FBlocos[L].Sobe[I * D4 + U];
+            GBlocos[L].Sobe[I * D4 + U] := GBlocos[L].Sobe[I * D4 + U] + W * dFFNPre[PosT * D4 + U];
+          end;
+          dLNOut[PosT * D + I] := S;
+        end;
       end;
-    end;
     { Adiciona gradiente da LN2 ao dX residual }
     LNBackwardSeqAdd(dLNOut, Acts[L].Norm2, Acts[L].InvStd2, FBlocos[L].N2G,
       GBlocos[L].N2G, GBlocos[L].N2B, dX);
 
     { Proj backward }
-    for PosT := 0 to T - 1 do
+    if FUseOpenGL and Assigned(FGLAcc) and FGLAcc.Available then
     begin
-      for J := 0 to D - 1 do
-        GBlocos[L].ProjB[J] := GBlocos[L].ProjB[J] + dX[PosT * D + J];
-      for I := 0 to D - 1 do
-      begin
-        S := 0.0;
-        W := Acts[L].AttnOut[PosT * D + I];
+      for PosT := 0 to T - 1 do
         for J := 0 to D - 1 do
+          GBlocos[L].ProjB[J] := GBlocos[L].ProjB[J] + dX[PosT * D + J];
+      FGLAcc.MatMulATB(Acts[L].AttnOut, dX, GBlocos[L].Proj, T, D, D, False, 1.0);
+      FGLAcc.MatMulABT(dX, FBlocos[L].Proj, dAttnOut, T, D, D, False, 1.0);
+    end
+    else
+      for PosT := 0 to T - 1 do
+      begin
+        for J := 0 to D - 1 do
+          GBlocos[L].ProjB[J] := GBlocos[L].ProjB[J] + dX[PosT * D + J];
+        for I := 0 to D - 1 do
         begin
-          S := S + dX[PosT * D + J] * FBlocos[L].Proj[I * D + J];
-          GBlocos[L].Proj[I * D + J] := GBlocos[L].Proj[I * D + J] + W * dX[PosT * D + J];
+          S := 0.0;
+          W := Acts[L].AttnOut[PosT * D + I];
+          for J := 0 to D - 1 do
+          begin
+            S := S + dX[PosT * D + J] * FBlocos[L].Proj[I * D + J];
+            GBlocos[L].Proj[I * D + J] := GBlocos[L].Proj[I * D + J] + W * dX[PosT * D + J];
+          end;
+          dAttnOut[PosT * D + I] := S;
         end;
-        dAttnOut[PosT * D + I] := S;
       end;
-    end;
 
     { Multi-Head Causal Attention backward }
     FillChar(dQKV[0], T * D3 * SizeOf(Single), 0);
@@ -1547,22 +1621,31 @@ begin
 
     { QKV backward }
     FillChar(dLNOut[0], T * D * SizeOf(Single), 0);
-    for PosT := 0 to T - 1 do
+    if FUseOpenGL and Assigned(FGLAcc) and FGLAcc.Available then
     begin
-      for U := 0 to D3 - 1 do
-        GBlocos[L].QKVB[U] := GBlocos[L].QKVB[U] + dQKV[PosT * D3 + U];
-      for I := 0 to D - 1 do
-      begin
-        S := 0.0;
-        W := Acts[L].LN1Out[PosT * D + I];
+      for PosT := 0 to T - 1 do
         for U := 0 to D3 - 1 do
+          GBlocos[L].QKVB[U] := GBlocos[L].QKVB[U] + dQKV[PosT * D3 + U];
+      FGLAcc.MatMulATB(Acts[L].LN1Out, dQKV, GBlocos[L].QKV, T, D, D3, False, 1.0);
+      FGLAcc.MatMulABT(dQKV, FBlocos[L].QKV, dLNOut, T, D3, D, False, 1.0);
+    end
+    else
+      for PosT := 0 to T - 1 do
+      begin
+        for U := 0 to D3 - 1 do
+          GBlocos[L].QKVB[U] := GBlocos[L].QKVB[U] + dQKV[PosT * D3 + U];
+        for I := 0 to D - 1 do
         begin
-          S := S + dQKV[PosT * D3 + U] * FBlocos[L].QKV[I * D3 + U];
-          GBlocos[L].QKV[I * D3 + U] := GBlocos[L].QKV[I * D3 + U] + W * dQKV[PosT * D3 + U];
+          S := 0.0;
+          W := Acts[L].LN1Out[PosT * D + I];
+          for U := 0 to D3 - 1 do
+          begin
+            S := S + dQKV[PosT * D3 + U] * FBlocos[L].QKV[I * D3 + U];
+            GBlocos[L].QKV[I * D3 + U] := GBlocos[L].QKV[I * D3 + U] + W * dQKV[PosT * D3 + U];
+          end;
+          dLNOut[PosT * D + I] := S;
         end;
-        dLNOut[PosT * D + I] := S;
       end;
-    end;
 
     { Adiciona gradiente da LN1 ao dX residual }
     LNBackwardSeqAdd(dLNOut, Acts[L].Norm1, Acts[L].InvStd1, FBlocos[L].N1G,
@@ -1633,8 +1716,9 @@ var
   Step, Warmup, WinLen, StartIdx, MaxStart: Integer;
   CurLR, Progress, LossVal, ValLoss: Single;
   RngState: Cardinal;
-  T0: QWord;
-  AbortFlag: Boolean;
+  T0, LastHwTick: QWord;
+  AbortFlag, CurUseGPU, CurUseCPU, NewG, NewC: Boolean;
+  LastCfgAge: LongInt;
 
   {$PUSH}{$Q-}{$R-}
   function RandInt(MaxExcl: Integer): Integer;
@@ -1677,36 +1761,92 @@ begin
   Result.BestValLoss := 1e30;
   AbortFlag := False;
 
-  for Step := 1 to ASteps do
+  FGLAcc := nil;
+  CurUseGPU := FUseOpenGL;
+  CurUseCPU := FUseCPU;
+  if (not CurUseGPU) and (not CurUseCPU) then CurUseCPU := True;
+  LastHwTick := GetTickCount64;
+  LastCfgAge := FileAge(EnsureSetMain.ConfigFilePath);
+
+  if CurUseGPU then
   begin
-    if Step <= Warmup then
-      CurLR := ABaseLR * (Step / Warmup)
+    FGLAcc := TNGOpenGLAccelerator.Create;
+    FGLAcc.Initialize;
+    if CurUseCPU and FGLAcc.Available then
+      FLastOpenGLStatus := 'Híbrido GPU+CPU (' + FGLAcc.SummaryText + ')'
     else
+      FLastOpenGLStatus := FGLAcc.SummaryText;
+  end
+  else
+    FLastOpenGLStatus := 'CPU Multi-Thread';
+
+  try
+    for Step := 1 to ASteps do
     begin
-      Progress := (Step - Warmup) / Max(1, ASteps - Warmup);
-      CurLR := ABaseLR * (0.05 + 0.95 * 0.5 * (1.0 + Cos(Pi * Progress)));
+      if (GetTickCount64 - LastHwTick) >= 250 then
+      begin
+        LastHwTick := GetTickCount64;
+        if EnsureSetMain.ReloadLiveHardware(LastCfgAge, NewG, NewC) then
+        begin
+          CurUseGPU := NewG;
+          CurUseCPU := NewC;
+          FUseOpenGL := CurUseGPU;
+          FUseCPU := CurUseCPU;
+          if CurUseGPU and (FGLAcc = nil) then
+          begin
+            FGLAcc := TNGOpenGLAccelerator.Create;
+            FGLAcc.Initialize;
+          end;
+          if CurUseGPU and CurUseCPU and Assigned(FGLAcc) and FGLAcc.Available then
+            FLastOpenGLStatus := 'Híbrido GPU+CPU (' + FGLAcc.SummaryText + ')'
+          else if CurUseGPU and Assigned(FGLAcc) and FGLAcc.Available then
+            FLastOpenGLStatus := FGLAcc.SummaryText
+          else
+            FLastOpenGLStatus := 'CPU Multi-Thread';
+        end;
+      end;
+
+      if (not CurUseGPU) and (not CurUseCPU) then Break;
+
+      if Step <= Warmup then
+        CurLR := ABaseLR * (Step / Warmup)
+      else
+      begin
+        Progress := (Step - Warmup) / Max(1, ASteps - Warmup);
+        CurLR := ABaseLR * (0.05 + 0.95 * 0.5 * (1.0 + Cos(Pi * Progress)));
+      end;
+
+      if MaxStart > 0 then StartIdx := RandInt(MaxStart + 1) else StartIdx := 0;
+      Win := Copy(TrainIds, StartIdx, WinLen + 1);
+      LossVal := TrainSequenceStep(Win, CurLR, AWeightDecay, 1.0, State);
+
+      if CurUseGPU and (not CurUseCPU) then
+        Sleep(2); { Modo Somente GPU: reduz pressão na CPU }
+
+      if Step = 1 then Result.InitialLoss := LossVal;
+      Result.FinalLoss := LossVal;
+      Result.StepsCompleted := Step;
+
+      if (Length(ValIds) > WinLen) and ((Step = 1) or (Step = ASteps) or (Step mod Max(1, ASteps div 5) = 0)) then
+      begin
+        Win := Copy(ValIds, 0, WinLen + 1);
+        ValLoss := EvalSequenceLoss(Win);
+        if ValLoss < Result.BestValLoss then
+          Result.BestValLoss := ValLoss;
+      end;
+
+      if Assigned(AOnProgress) then
+      begin
+        AOnProgress(Step, ASteps, LossVal, 0.0, AbortFlag);
+        if AbortFlag then Break;
+      end;
     end;
-
-    if MaxStart > 0 then StartIdx := RandInt(MaxStart + 1) else StartIdx := 0;
-    Win := Copy(TrainIds, StartIdx, WinLen + 1);
-    LossVal := TrainSequenceStep(Win, CurLR, AWeightDecay, 1.0, State);
-
-    if Step = 1 then Result.InitialLoss := LossVal;
-    Result.FinalLoss := LossVal;
-    Result.StepsCompleted := Step;
-
-    if (Length(ValIds) > WinLen) and ((Step = 1) or (Step = ASteps) or (Step mod Max(1, ASteps div 5) = 0)) then
+  finally
+    if Assigned(FGLAcc) then
     begin
-      Win := Copy(ValIds, 0, WinLen + 1);
-      ValLoss := EvalSequenceLoss(Win);
-      if ValLoss < Result.BestValLoss then
-        Result.BestValLoss := ValLoss;
-    end;
-
-    if Assigned(AOnProgress) then
-    begin
-      AOnProgress(Step, ASteps, LossVal, 0.0, AbortFlag);
-      if AbortFlag then Break;
+      if FGLAcc.Available then
+        FLastOpenGLStatus := Format('%s (%d dispatches GPU)', [FGLAcc.SummaryText, FGLAcc.Dispatches]);
+      FreeAndNil(FGLAcc);
     end;
   end;
 
@@ -1729,6 +1869,7 @@ begin
   FHiddenDim1 := 96;
   FHiddenDim2 := 48;
   FUseOpenGL := False;
+  FUseCPU := True;
   FDecay := 0.65;
   FConfidence := 0.10;
   FEpochs := 120;
@@ -1806,6 +1947,9 @@ begin
   FEngine.HiddenDim1 := FHiddenDim1;
   FEngine.HiddenDim2 := FHiddenDim2;
   FEngine.UseOpenGL := FUseOpenGL;
+  FEngine.UseCPU := FUseCPU;
+  FMachadoGPT.UseOpenGL := FUseOpenGL;
+  FMachadoGPT.UseCPU := FUseCPU;
   FEngine.Decay := FDecay;
   FEngine.Confidence := FConfidence;
   FEngine.UseCosineDecay := FUseCosineDecay;
@@ -1955,9 +2099,11 @@ function TAINeuroGraph.TrainTinyGPT(const ATrainText, AValText: string;
   ASteps: Integer; ABaseLR: Single; AWindowSize: Integer; AFineTune: Boolean): TMachadoTrainResult;
 begin
   ClearError;
+  FMachadoGPT.UseOpenGL := FUseOpenGL;
   Result := FMachadoGPT.TrainCorpus(ATrainText, AValText, ASteps, ABaseLR, 0.05, AWindowSize, AFineTune, @HandleEngineProgress);
-  FLastResult := Format('TinyGPT treino: %d passos | Loss %.4f -> %.4f | Val %.4f | %d params (%d ms)',
-    [Result.StepsCompleted, Result.InitialLoss, Result.FinalLoss, Result.BestValLoss, Result.ParamCount, Result.ElapsedMs]);
+  FLastResult := Format('TinyGPT treino: %d passos | Loss %.4f -> %.4f | Val %.4f | %d params (%d ms | %s)',
+    [Result.StepsCompleted, Result.InitialLoss, Result.FinalLoss, Result.BestValLoss,
+     Result.ParamCount, Result.ElapsedMs, FMachadoGPT.LastOpenGLStatus]);
   Log(llInfo, FLastResult);
 end;
 
