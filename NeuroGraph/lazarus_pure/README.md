@@ -45,4 +45,27 @@ NeuroGraph\lazarus_pure\neurograph_native.exe
 .\NeuroGraph\lazarus_pure\neurograph_native.exe --self-test "--ask=descreva luma e nino" | Out-String
 ```
 
-O `--self-test` treina do zero e grava o resultado em um arquivo temporário (`%TEMP%\neurograph_selftest_v8.ngs`); ele não altera `treino/modelos`. Para treinar e gravar o modelo de produção use `--train`; para só avaliar um modelo existente, `--eval --modelo <arquivo>`. A raiz do NeuroGraph é localizada a partir do executável ou pela variável `NEUROGRAPH_ROOT`.
+O `--self-test` treina do zero e grava o resultado em um arquivo temporário (`%TEMP%\neurograph_selftest_v8.ngs` e `.ngq8`); ele não altera `treino/modelos`. Para treinar e gravar o modelo de produção use `--train`; para só avaliar um modelo existente, `--eval --modelo <arquivo>`. A raiz do NeuroGraph é localizada a partir do executável ou pela variável `NEUROGRAPH_ROOT`.
+
+### Execução com Componentes CHATGPT & Modo Machadinho (TinyGPT `int8` + BPE)
+```powershell
+# Inferência nativa em Free Pascal carregando o modelo int8 do Machadinho via TAINeuroGraph + TTokenList (BPE):
+.\NeuroGraph\bin\neurograph_native.exe --machado-model C:\projetos\machadinho\modelo "--ask=Capitu olhou para mim e"
+
+# Treinar BPE + NeuroGraph (Mini-Batch Multi-Thread AdamW, Label Smoothing, Best-Checkpoint e Auto-Balance):
+.\NeuroGraph\bin\neurograph_native.exe --self-test --batch-size=64 --label-smoothing=0.05 --quant-int8
+
+# Treinar TinyGPT do zero 100% em Free Pascal (Forward + Backward analítico + AdamW β2=0.98) e exportar modelo.json/modelo.bin int8:
+.\NeuroGraph\bin\neurograph_native.exe --train-gpt --gpt-steps=40 --save-gpt .\saida_gpt_int8
+
+# Auditoria completa estilo medir.py (Cross-Entropy, Perplexidade, Trigramas EM, Fidelidade Lexical e Cópia N-Grama):
+.\NeuroGraph\bin\neurograph_native.exe --machado-model C:\projetos\machadinho\modelo --bench-machado
+```
+
+---
+
+## 4. Créditos e Inspirações Técnicas
+
+As técnicas de treinamento e inferência incorporadas ao `NeuroGraphEngine`, ao componente `TAINeuroGraph` (`openai_graph.lpk`), ao `TTokenList` (`openai_core.lpk`) e ao `TAIDatasetGenerator` (`openai_ml.lpk`) — incluindo **tokenização BPE com pré-tokenização por fronteira de palavra**, **Warmup linear + Cosine Decay**, **Global Gradient Clipping**, **AdamW desacoplado seletivo ($\beta_2 = 0.98$)**, **ativação GELU aproximada**, **quantização simétrica `int8` por linha**, **amostragem Top-p + temperatura**, **trava de palavras (`TRAVA`)** e **inferência TinyGPT com KV-Cache** — foram inspiradas diretamente no projeto **[Machadinho](https://github.com/mandelli05/machadinho)** ([demo online](https://mandelli05.github.io/machadinho/)), de autoria de **Matheus Mandelli** (Engenheiro de IA · [LinkedIn](https://www.linkedin.com/in/matheusmandelli) · [Portfólio](https://mandelli05.github.io)).
+
+Base literária de referência: corpus público [Machado (NLTK)](https://www.nltk.org/nltk_data/) (`machado.mec.gov.br`), além das referências educacionais originais [nanoGPT](https://github.com/karpathy/nanoGPT) (Andrej Karpathy) e [LLMs-from-scratch](https://github.com/rasbt/LLMs-from-scratch) (Sebastian Raschka).

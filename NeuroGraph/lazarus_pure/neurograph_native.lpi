@@ -26,15 +26,21 @@
     <RunParams>
       <FormatVersion Value="2"/>
     </RunParams>
-    <RequiredPackages Count="2">
+    <RequiredPackages Count="4">
       <Item1>
         <PackageName Value="LCL"/>
       </Item1>
       <Item2>
         <PackageName Value="openai_core"/>
       </Item2>
+      <Item3>
+        <PackageName Value="openai_ml"/>
+      </Item3>
+      <Item4>
+        <PackageName Value="openai_graph"/>
+      </Item4>
     </RequiredPackages>
-    <Units Count="3">
+    <Units Count="2">
       <Unit0>
         <Filename Value="neurograph_native.lpr"/>
         <IsPartOfProject Value="True"/>
@@ -44,11 +50,6 @@
         <IsPartOfProject Value="True"/>
         <UnitName Value="unative"/>
       </Unit1>
-      <Unit2>
-        <Filename Value="..\src\NeuroGraphEngine.pas"/>
-        <IsPartOfProject Value="True"/>
-        <UnitName Value="NeuroGraphEngine"/>
-      </Unit2>
     </Units>
   </ProjectOptions>
   <CompilerOptions>

@@ -11,7 +11,8 @@ uses
   aidependencygraph, aigraphmap, aigraphstructuraladapter, aitrainingexporter, 
   aidatasetanalyzer, aitrainingreport, aigraphvisualizer, airoutegraph_types, 
   airoutegraph_utils, airoutegraph, airoutespeedprofile, airoutecityindex, 
-  airoutecalculator, aigeojsonrouteimporter, LazarusPackageIntf;
+  airoutecalculator, aigeojsonrouteimporter, NeuroGraphCore, NeuroGraphEngine, 
+  NeuroGraphPaths, aineurograph, LazarusPackageIntf;
 
 implementation
 
@@ -29,6 +30,7 @@ begin
   RegisterUnit('airoutecityindex', @airoutecityindex.Register);
   RegisterUnit('airoutecalculator', @airoutecalculator.Register);
   RegisterUnit('aigeojsonrouteimporter', @aigeojsonrouteimporter.Register);
+  RegisterUnit('aineurograph', @aineurograph.Register);
 end;
 
 initialization

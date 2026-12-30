@@ -9,11 +9,11 @@
       <Version Value="11"/>
       <PathDelim Value="\"/>
       <SearchPaths>
-        <OtherUnitFiles Value="..\AI Graph"/>
+        <OtherUnitFiles Value="..\AI Graph;..\..\NeuroGraph\src"/>
         <UnitOutputDirectory Value="lib\$(TargetCPU)-$(TargetOS)"/>
       </SearchPaths>
     </CompilerOptions>
-    <Description Value="Lazarus AI Suite: Graph Classifier, factual dependency graph, route graph, and visualization components (TAIGraphMap, TAIDependencyGraph, TAIGraphStructuralAdapter, TAITrainingExporter, TAIDatasetAnalyzer, TAITrainingReport, TAIGraphVisualizer, TAIRouteGraph, TAIGeoJSONRouteImporter, TAIRouteSpeedProfile, TAIRouteCalculator, TAIRouteCityIndex)."/>
+    <Description Value="Lazarus AI Suite: Graph Classifier, NeuroGraph hybrid engine (TAINeuroGraph), factual dependency graph, route graph, and visualization components (TAIGraphMap, TAINeuroGraph, TAIDependencyGraph, TAIGraphStructuralAdapter, TAITrainingExporter, TAIDatasetAnalyzer, TAITrainingReport, TAIGraphVisualizer, TAIRouteGraph, TAIGeoJSONRouteImporter, TAIRouteSpeedProfile, TAIRouteCalculator, TAIRouteCityIndex)."/>
     <License Value="OPEN SOURCE GPL3"/>
     <Files>
       <Item>
@@ -83,6 +83,23 @@
         <Filename Value="..\AI Graph\aigeojsonrouteimporter.pas"/>
         <HasRegisterProc Value="True"/>
         <UnitName Value="aigeojsonrouteimporter"/>
+      </Item>
+      <Item>
+        <Filename Value="..\..\NeuroGraph\src\NeuroGraphCore.pas"/>
+        <UnitName Value="NeuroGraphCore"/>
+      </Item>
+      <Item>
+        <Filename Value="..\..\NeuroGraph\src\NeuroGraphEngine.pas"/>
+        <UnitName Value="NeuroGraphEngine"/>
+      </Item>
+      <Item>
+        <Filename Value="..\..\NeuroGraph\src\NeuroGraphPaths.pas"/>
+        <UnitName Value="NeuroGraphPaths"/>
+      </Item>
+      <Item>
+        <Filename Value="..\AI Graph\aineurograph.pas"/>
+        <HasRegisterProc Value="True"/>
+        <UnitName Value="aineurograph"/>
       </Item>
     </Files>
     <RequiredPkgs>

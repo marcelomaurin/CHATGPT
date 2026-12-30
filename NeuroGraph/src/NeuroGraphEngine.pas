@@ -22,7 +22,7 @@ unit NeuroGraphEngine;
 interface
 
 uses
-  Classes, SysUtils, Math, Contnrs, fpjson, jsonparser;
+  Classes, SysUtils, Math, Contnrs, SyncObjs, fpjson, jsonparser;
 
 const
   NG_BOS = '<bos>';
@@ -39,6 +39,7 @@ type
     IsRefusal: Boolean;
     Context: TNGStringArray;
     Category: string;
+    SampleWeight: Single; { <= 0 usa peso automatico (retrocompativel) }
   end;
   TNGExampleArray = array of TNGExample;
 
@@ -62,6 +63,7 @@ type
     CrossEntropyLoss: Single;
     TokenAccuracy: Single;
     ElapsedMs: Double;
+    ValCrossEntropyLoss: Single;
   end;
   TNGEpochReportArray = array of TNGEpochReport;
 
@@ -120,6 +122,26 @@ type
     FHiddenDim1: Integer;
     FHiddenDim2: Integer;
 
+    { Tecnicas de treino & inferencia estilo Machadinho (retrocompativeis) }
+    FUseCosineDecay: Boolean;
+    FWarmupEpochs: Integer;
+    FMaxGradNorm: Single;
+    FAdamBeta2: Single;
+    FUseDecoupledWeightDecay: Boolean;
+    FUseGELU: Boolean;
+    FTemperature: Single;
+    FTopP: Single;
+    FBlockedPrefixes: TNGStringArray;
+
+    { Otimizacoes avancadas de treino (Bloco 1) }
+    FBatchSize: Integer;
+    FLabelSmoothing: Single;
+    FDropoutRate: Single;
+    FDeepWarmupEpochs: Integer;
+    FEarlyStopPatience: Integer;
+    FAutoBalanceWeights: Boolean;
+    FNumThreads: Integer;
+
     FTokens: TStringList;
     FTokenHash: TFPHashList;
 
@@ -168,6 +190,15 @@ type
 
     function SiLU(const X: Single): Single; inline;
     function SiLUDeriv(const X: Single): Single; inline;
+    function GELU(const X: Single): Single; inline;
+    function GELUDeriv(const X: Single): Single; inline;
+    function ActFn(const X: Single): Single; inline;
+    function ActDerivFn(const X: Single): Single; inline;
+    function IsTokenBlocked(const AToken: string): Boolean;
+    function ScheduledLR(const BaseLR: Single; const Epoch, TotalEpochs: Integer): Single;
+    function ComputeExampleBaseWeight(const Ex: TNGExample): Single;
+    function FitCore(const Examples, ValExamples: array of TNGExample;
+      const Epochs: Integer; const LearningRate, Regularization: Single): TNGEpochReportArray;
   public
     constructor Create(const AUseHiddenLayers: Boolean = True;
       const AHiddenDim1: Integer = 96; const AHiddenDim2: Integer = 48;
@@ -176,8 +207,12 @@ type
 
     procedure Clear;
 
-    { Treinamento 100% em Free Pascal com Backpropagation + AdamW em CPU }
+    { Treinamento 100% em Free Pascal com Mini-Batch AdamW Multi-Thread em CPU }
     function Fit(const Examples: array of TNGExample;
+      const Epochs: Integer = 150;
+      const LearningRate: Single = 0.04;
+      const Regularization: Single = 0.0001): TNGEpochReportArray;
+    function FitWithValidation(const Examples, ValExamples: array of TNGExample;
       const Epochs: Integer = 150;
       const LearningRate: Single = 0.04;
       const Regularization: Single = 0.0001): TNGEpochReportArray;
@@ -193,6 +228,9 @@ type
     procedure LoadFromFile(const FileName: string);
     procedure SaveMatrixNGM(const FileName: string);
     procedure LoadMatrixNGM(const FileName: string);
+    procedure SaveQuantizedInt8(const FileName: string);
+    procedure LoadQuantizedInt8(const FileName: string);
+    procedure LoadDefaultBlockedPrefixes;
 
     class function LoadExamplesFromJSONFile(const FileName: string;
       const Partition: string = 'train'): TNGExampleArray;
@@ -209,6 +247,22 @@ type
     property UseHiddenLayers: Boolean read FUseHiddenLayers write FUseHiddenLayers;
     property HiddenDim1: Integer read FHiddenDim1 write FHiddenDim1;
     property HiddenDim2: Integer read FHiddenDim2 write FHiddenDim2;
+    property UseCosineDecay: Boolean read FUseCosineDecay write FUseCosineDecay;
+    property WarmupEpochs: Integer read FWarmupEpochs write FWarmupEpochs;
+    property MaxGradNorm: Single read FMaxGradNorm write FMaxGradNorm;
+    property AdamBeta2: Single read FAdamBeta2 write FAdamBeta2;
+    property UseDecoupledWeightDecay: Boolean read FUseDecoupledWeightDecay write FUseDecoupledWeightDecay;
+    property UseGELU: Boolean read FUseGELU write FUseGELU;
+    property Temperature: Single read FTemperature write FTemperature;
+    property TopP: Single read FTopP write FTopP;
+    property BlockedPrefixes: TNGStringArray read FBlockedPrefixes write FBlockedPrefixes;
+    property BatchSize: Integer read FBatchSize write FBatchSize;
+    property LabelSmoothing: Single read FLabelSmoothing write FLabelSmoothing;
+    property DropoutRate: Single read FDropoutRate write FDropoutRate;
+    property DeepWarmupEpochs: Integer read FDeepWarmupEpochs write FDeepWarmupEpochs;
+    property EarlyStopPatience: Integer read FEarlyStopPatience write FEarlyStopPatience;
+    property AutoBalanceWeights: Boolean read FAutoBalanceWeights write FAutoBalanceWeights;
+    property NumThreads: Integer read FNumThreads write FNumThreads;
     property OnProgress: TNGTrainProgressEvent read FOnProgress write FOnProgress;
   end;
 
@@ -222,6 +276,7 @@ implementation
 const
   MAGIC_V7: array[0..7] of AnsiChar = ('N','G','C','T','X','0','0','7');
   MAGIC_NGM: array[0..7] of AnsiChar = ('N','G','M','A','P','0','0','1');
+  MAGIC_NGQ8: array[0..7] of AnsiChar = ('N','G','Q','8','0','0','0','1');
 
 function NGLowerUTF8(const S: string): string;
 var
@@ -422,6 +477,26 @@ begin
   FFeatures := TStringList.Create;
   FFeatures.CaseSensitive := True;
   FFeatureHash := TFPHashList.Create;
+
+  { Defaults das tecnicas do Machadinho (compativeis com treino/inferencia existentes) }
+  FUseCosineDecay := True;
+  FWarmupEpochs := 10;
+  FMaxGradNorm := 1.0;
+  FAdamBeta2 := 0.98;
+  FUseDecoupledWeightDecay := True;
+  FUseGELU := False;
+  FTemperature := 0.0; // 0 = greedy deterministico (retrocompativel)
+  FTopP := 0.92;
+  FBlockedPrefixes := nil;
+
+  { Otimizacoes avancadas de treino (Bloco 1) }
+  FBatchSize := 64;
+  FLabelSmoothing := 0.05;
+  FDropoutRate := 0.0;
+  FDeepWarmupEpochs := 15;
+  FEarlyStopPatience := 4;
+  FAutoBalanceWeights := True;
+  FNumThreads := 0; // 0 = auto CPU count (max 4)
 
   Clear;
 end;
@@ -774,59 +849,601 @@ begin
   end;
 end;
 
-function TNGDeepEngine.Fit(const Examples: array of TNGExample;
-  const Epochs: Integer; const LearningRate, Regularization: Single): TNGEpochReportArray;
+function TNGDeepEngine.GELU(const X: Single): Single;
+const
+  SQRT_2_OVER_PI = 0.7978845608028654;
+var
+  Inner, T: Single;
+begin
+  if X <= -10.0 then Exit(0.0);
+  if X >= 10.0 then Exit(X);
+  Inner := SQRT_2_OVER_PI * (X + 0.044715 * X * X * X);
+  T := Tanh(Inner);
+  Result := 0.5 * X * (1.0 + T);
+end;
+
+function TNGDeepEngine.GELUDeriv(const X: Single): Single;
+const
+  SQRT_2_OVER_PI = 0.7978845608028654;
+var
+  Inner, T, Sech2, DInner: Single;
+begin
+  if X <= -10.0 then Exit(0.0);
+  if X >= 10.0 then Exit(1.0);
+  Inner := SQRT_2_OVER_PI * (X + 0.044715 * X * X * X);
+  T := Tanh(Inner);
+  Sech2 := 1.0 - T * T;
+  DInner := SQRT_2_OVER_PI * (1.0 + 3.0 * 0.044715 * X * X);
+  Result := 0.5 * (1.0 + T) + 0.5 * X * Sech2 * DInner;
+end;
+
+function TNGDeepEngine.ActFn(const X: Single): Single;
+begin
+  if FUseGELU then Result := GELU(X) else Result := SiLU(X);
+end;
+
+function TNGDeepEngine.ActDerivFn(const X: Single): Single;
+begin
+  if FUseGELU then Result := GELUDeriv(X) else Result := SiLUDeriv(X);
+end;
+
+procedure TNGDeepEngine.LoadDefaultBlockedPrefixes;
+const
+  DEFAULT_TRAVA: array[0..20] of string = (
+    'brux', 'feitiç', 'feitic', 'diab', 'endiab', 'demôn', 'demoni',
+    'satan', 'satã', 'lúcif', 'lucif', 'belzeb', 'capeta', 'infern',
+    'cartoman', 'sortíl', 'sortil', 'crioul', 'mulat', 'mucam', 'negrinh'
+  );
+var
+  I: Integer;
+begin
+  SetLength(FBlockedPrefixes, Length(DEFAULT_TRAVA));
+  for I := Low(DEFAULT_TRAVA) to High(DEFAULT_TRAVA) do
+    FBlockedPrefixes[I] := DEFAULT_TRAVA[I];
+end;
+
+function TNGDeepEngine.IsTokenBlocked(const AToken: string): Boolean;
+var
+  LowTok: string;
+  I: Integer;
+begin
+  Result := False;
+  if Length(FBlockedPrefixes) = 0 then Exit;
+  LowTok := NGLowerUTF8(Trim(AToken));
+  if Length(LowTok) <= 3 then Exit;
+  for I := 0 to High(FBlockedPrefixes) do
+    if (FBlockedPrefixes[I] <> '') and (Pos(FBlockedPrefixes[I], LowTok) = 1) then
+      Exit(True);
+end;
+
+function TNGDeepEngine.ScheduledLR(const BaseLR: Single; const Epoch, TotalEpochs: Integer): Single;
+var
+  Warmup: Integer;
+  Progress: Single;
+begin
+  if (not FUseCosineDecay) or (TotalEpochs <= 1) then
+    Exit(BaseLR);
+  Warmup := Max(1, Min(FWarmupEpochs, TotalEpochs div 5));
+  if Epoch <= Warmup then
+    Result := BaseLR * (Epoch / Warmup)
+  else
+  begin
+    Progress := (Epoch - Warmup) / Max(1, TotalEpochs - Warmup);
+    if Progress < 0.0 then Progress := 0.0
+    else if Progress > 1.0 then Progress := 1.0;
+    { Cosine decay estilo Machadinho: cai ate 5% do pico }
+    Result := BaseLR * (0.05 + 0.95 * 0.5 * (1.0 + Cos(Pi * Progress)));
+  end;
+end;
+
 type
   TNGSampleRecord = record
     Feats: TNGFeatureVec;
     TargetID: Integer;
+    Weight: Single;
   end;
+  TNGSampleArray = array of TNGSampleRecord;
+  TNGIntArray = array of Integer;
+  TNGSingleArr = array of Single;
+  TNGBoolArray = array of Boolean;
+
+  PSharedFitCtx = ^TSharedFitCtx;
+  TSharedFitCtx = record
+    Samples: ^TNGSampleArray;
+    Perm: ^TNGIntArray;
+    RowStart: ^TNGIntArray;
+    EdgeTok: ^TNGIntArray;
+    W_Sp: ^TNGSingleArr;
+    FW1, FB1, FW2, FB2, FWOut, FBOut: ^TNGSingleArr;
+    FeatToLocal: ^TNGIntArray;
+    LocalEdgeOff: ^TNGIntArray;
+    FeatIsWithPrev: ^TNGBoolArray;
+    NumToks, H1, H2: Integer;
+    UseDeep, UseGELU: Boolean;
+    DeepScale, LabelSmooth, DropoutRate: Single;
+    BatchFeatCount, BatchEdgeCount: Integer;
+  end;
+
+  TNGMiniBatchWorker = class(TThread)
+  private
+    FCtx: PSharedFitCtx;
+    FStartEvent: TEvent;
+    FDoneEvent: TEvent;
+    FQuit: Boolean;
+    FRangeStart, FRangeEnd: Integer;
+    FRandState: Cardinal;
+    function ActFn(const X: Single): Single; inline;
+    function ActDerivFn(const X: Single): Single; inline;
+    function NextRand01: Single; inline;
+  public
+    LocalG_Sp: TNGSingleArr;
+    LocalGradW1: TNGSingleArr;
+    LocalGradB1: TNGSingleArr;
+    LocalGradW2: TNGSingleArr;
+    LocalGradB2: TNGSingleArr;
+    LocalGradWOut: TNGSingleArr;
+    LocalGradBOut: TNGSingleArr;
+    LossSum: Double;
+    AccCount: Double;
+    WeightSum: Double;
+    constructor Create(ACtx: PSharedFitCtx; ASeed: Cardinal);
+    destructor Destroy; override;
+    procedure RunSlice(AStart, AEnd: Integer);
+    procedure WaitDone;
+    procedure StopWorker;
+    procedure Execute; override;
+  end;
+
+constructor TNGMiniBatchWorker.Create(ACtx: PSharedFitCtx; ASeed: Cardinal);
+begin
+  inherited Create(False);
+  FreeOnTerminate := False;
+  FCtx := ACtx;
+  FRandState := ASeed;
+  if FRandState = 0 then FRandState := 1337;
+  FQuit := False;
+  FStartEvent := TEvent.Create(nil, False, False, '');
+  FDoneEvent := TEvent.Create(nil, False, False, '');
+end;
+
+destructor TNGMiniBatchWorker.Destroy;
+begin
+  StopWorker;
+  FDoneEvent.Free;
+  FStartEvent.Free;
+  inherited Destroy;
+end;
+
+procedure TNGMiniBatchWorker.StopWorker;
+begin
+  if not FQuit then
+  begin
+    FQuit := True;
+    FStartEvent.SetEvent;
+    WaitFor;
+  end;
+end;
+
+procedure TNGMiniBatchWorker.RunSlice(AStart, AEnd: Integer);
+begin
+  FRangeStart := AStart;
+  FRangeEnd := AEnd;
+  FStartEvent.SetEvent;
+end;
+
+procedure TNGMiniBatchWorker.WaitDone;
+begin
+  FDoneEvent.WaitFor(INFINITE);
+end;
+
+function TNGMiniBatchWorker.ActFn(const X: Single): Single;
+const
+  SQRT_2_OVER_PI = 0.7978845608028654;
+begin
+  if FCtx^.UseGELU then
+  begin
+    if X <= -10.0 then Exit(0.0);
+    if X >= 10.0 then Exit(X);
+    Result := 0.5 * X * (1.0 + Tanh(SQRT_2_OVER_PI * (X + 0.044715 * X * X * X)));
+  end
+  else
+  begin
+    if X <= -15.0 then Result := 0.0
+    else if X >= 15.0 then Result := X
+    else Result := X / (1.0 + Exp(-X));
+  end;
+end;
+
+function TNGMiniBatchWorker.ActDerivFn(const X: Single): Single;
+const
+  SQRT_2_OVER_PI = 0.7978845608028654;
 var
-  Samples: array of TNGSampleRecord;
-  SampleCount, CapSamples: Integer;
-  ExIdx, TokIdx, I, J, K, Epoch, StepNum, NumFeats, NumToks, H1, H2: Integer;
+  Sig, Inner, T, Sech2, DInner: Single;
+begin
+  if FCtx^.UseGELU then
+  begin
+    if X <= -10.0 then Exit(0.0);
+    if X >= 10.0 then Exit(1.0);
+    Inner := SQRT_2_OVER_PI * (X + 0.044715 * X * X * X);
+    T := Tanh(Inner);
+    Sech2 := 1.0 - T * T;
+    DInner := SQRT_2_OVER_PI * (1.0 + 3.0 * 0.044715 * X * X);
+    Result := 0.5 * (1.0 + T) + 0.5 * X * Sech2 * DInner;
+  end
+  else
+  begin
+    if X <= -15.0 then Result := 0.0
+    else if X >= 15.0 then Result := 1.0
+    else
+    begin
+      Sig := 1.0 / (1.0 + Exp(-X));
+      Result := Sig * (1.0 + X * (1.0 - Sig));
+    end;
+  end;
+end;
+
+{$PUSH}{$Q-}{$R-}
+function TNGMiniBatchWorker.NextRand01: Single;
+begin
+  FRandState := FRandState * 1664525 + 1013904223;
+  Result := (FRandState shr 8) / 16777216.0;
+end;
+{$POP}
+
+procedure TNGMiniBatchWorker.Execute;
+var
+  Logits, Probs, H1Pre, H1Act, H2Pre, H2Act, H1Mask, H2Mask: TNGSingleArr;
+  GradH2, GradH2Pre, GradH1, GradH1Pre: TNGSingleArr;
+  PIdx, SIdx, I, J, FID, LFID, TID, EIdx, EOff, RowOff, BestTok: Integer;
+  NumToks, H1, H2: Integer;
+  Val, SW, MaxLogit, SumExp, Smooth, SmoothUni, KeepProb, InvKeep, GVal, DScale: Single;
+  UseDrop: Boolean;
+begin
+  while True do
+  begin
+    FStartEvent.WaitFor(INFINITE);
+    if FQuit then Break;
+
+    NumToks := FCtx^.NumToks;
+    H1 := FCtx^.H1;
+    H2 := FCtx^.H2;
+    DScale := FCtx^.DeepScale;
+    Smooth := FCtx^.LabelSmooth;
+    if NumToks > 0 then SmoothUni := Smooth / NumToks else SmoothUni := 0.0;
+    UseDrop := (FCtx^.DropoutRate > 0.001) and (FCtx^.DropoutRate < 0.9);
+    if UseDrop then
+    begin
+      KeepProb := 1.0 - FCtx^.DropoutRate;
+      InvKeep := 1.0 / KeepProb;
+    end
+    else
+    begin
+      KeepProb := 1.0;
+      InvKeep := 1.0;
+    end;
+
+    if Length(Logits) < NumToks then
+    begin
+      SetLength(Logits, NumToks);
+      SetLength(Probs, NumToks);
+    end;
+    if Length(LocalG_Sp) < FCtx^.BatchEdgeCount then
+      SetLength(LocalG_Sp, Max(256, FCtx^.BatchEdgeCount));
+    if FCtx^.BatchEdgeCount > 0 then
+      FillChar(LocalG_Sp[0], FCtx^.BatchEdgeCount * SizeOf(Single), 0);
+
+    if Length(LocalGradBOut) < NumToks then SetLength(LocalGradBOut, NumToks);
+    if NumToks > 0 then
+      FillChar(LocalGradBOut[0], NumToks * SizeOf(Single), 0);
+
+    if FCtx^.UseDeep then
+    begin
+      if Length(H1Pre) < H1 then
+      begin
+        SetLength(H1Pre, H1); SetLength(H1Act, H1); SetLength(H1Mask, H1);
+        SetLength(GradH1, H1); SetLength(GradH1Pre, H1);
+        SetLength(LocalGradB1, H1);
+      end;
+      if Length(H2Pre) < H2 then
+      begin
+        SetLength(H2Pre, H2); SetLength(H2Act, H2); SetLength(H2Mask, H2);
+        SetLength(GradH2, H2); SetLength(GradH2Pre, H2);
+        SetLength(LocalGradB2, H2);
+      end;
+      if Length(LocalGradW1) < FCtx^.BatchFeatCount * H1 then
+        SetLength(LocalGradW1, Max(256, FCtx^.BatchFeatCount * H1));
+      if Length(LocalGradW2) < H1 * H2 then SetLength(LocalGradW2, H1 * H2);
+      if Length(LocalGradWOut) < H2 * NumToks then SetLength(LocalGradWOut, H2 * NumToks);
+
+      if FCtx^.BatchFeatCount * H1 > 0 then
+        FillChar(LocalGradW1[0], FCtx^.BatchFeatCount * H1 * SizeOf(Single), 0);
+      FillChar(LocalGradB1[0], H1 * SizeOf(Single), 0);
+      FillChar(LocalGradW2[0], H1 * H2 * SizeOf(Single), 0);
+      FillChar(LocalGradB2[0], H2 * SizeOf(Single), 0);
+      FillChar(LocalGradWOut[0], H2 * NumToks * SizeOf(Single), 0);
+    end;
+
+    LossSum := 0.0;
+    AccCount := 0.0;
+    WeightSum := 0.0;
+
+    for PIdx := FRangeStart to FRangeEnd do
+    begin
+      SIdx := FCtx^.Perm^[PIdx];
+      TID := FCtx^.Samples^[SIdx].TargetID;
+      SW := FCtx^.Samples^[SIdx].Weight;
+      WeightSum := WeightSum + SW;
+
+      { Inicializa logits com bias global por token (FBOut) }
+      if Length(FCtx^.FBOut^) = NumToks then
+        Move(FCtx^.FBOut^[0], Logits[0], NumToks * SizeOf(Single))
+      else
+        FillChar(Logits[0], NumToks * SizeOf(Single), 0);
+
+      { Ramo Wide (CSR) }
+      for I := 0 to High(FCtx^.Samples^[SIdx].Feats) do
+      begin
+        FID := FCtx^.Samples^[SIdx].Feats[I].FeatureID;
+        Val := FCtx^.Samples^[SIdx].Feats[I].Value;
+        for EIdx := FCtx^.RowStart^[FID] to FCtx^.RowStart^[FID + 1] - 1 do
+          Logits[FCtx^.EdgeTok^[EIdx]] := Logits[FCtx^.EdgeTok^[EIdx]] + Val * FCtx^.W_Sp^[EIdx];
+      end;
+
+      { Ramo Deep (MLP conjunto com warmup suave + dropout opcional) }
+      if FCtx^.UseDeep and (DScale > 0.0) then
+      begin
+        Move(FCtx^.FB1^[0], H1Pre[0], H1 * SizeOf(Single));
+        for I := 0 to High(FCtx^.Samples^[SIdx].Feats) do
+        begin
+          FID := FCtx^.Samples^[SIdx].Feats[I].FeatureID;
+          if FCtx^.FeatIsWithPrev^[FID] then Continue;
+          Val := FCtx^.Samples^[SIdx].Feats[I].Value;
+          RowOff := FID * H1;
+          for J := 0 to H1 - 1 do
+            H1Pre[J] := H1Pre[J] + Val * FCtx^.FW1^[RowOff + J];
+        end;
+        for J := 0 to H1 - 1 do
+        begin
+          if UseDrop then
+          begin
+            if NextRand01 < KeepProb then H1Mask[J] := InvKeep else H1Mask[J] := 0.0;
+            H1Act[J] := ActFn(H1Pre[J]) * H1Mask[J];
+          end
+          else
+            H1Act[J] := ActFn(H1Pre[J]);
+        end;
+
+        Move(FCtx^.FB2^[0], H2Pre[0], H2 * SizeOf(Single));
+        for I := 0 to H1 - 1 do
+        begin
+          Val := H1Act[I];
+          if Abs(Val) > 1e-9 then
+          begin
+            RowOff := I * H2;
+            for J := 0 to H2 - 1 do
+              H2Pre[J] := H2Pre[J] + Val * FCtx^.FW2^[RowOff + J];
+          end;
+        end;
+        for J := 0 to H2 - 1 do
+        begin
+          if UseDrop then
+          begin
+            if NextRand01 < KeepProb then H2Mask[J] := InvKeep else H2Mask[J] := 0.0;
+            H2Act[J] := ActFn(H2Pre[J]) * H2Mask[J];
+          end
+          else
+            H2Act[J] := ActFn(H2Pre[J]);
+        end;
+
+        for I := 0 to H2 - 1 do
+        begin
+          Val := H2Act[I] * DScale;
+          if Abs(Val) > 1e-9 then
+          begin
+            RowOff := I * NumToks;
+            for J := 0 to NumToks - 1 do
+              Logits[J] := Logits[J] + Val * FCtx^.FWOut^[RowOff + J];
+          end;
+        end;
+      end;
+
+      { Softmax estavel + Loss NLL + Acuracia }
+      MaxLogit := Logits[0];
+      BestTok := 0;
+      for J := 1 to NumToks - 1 do
+        if Logits[J] > MaxLogit then
+        begin
+          MaxLogit := Logits[J];
+          BestTok := J;
+        end;
+      if BestTok = TID then
+        AccCount := AccCount + SW;
+
+      SumExp := 0.0;
+      for J := 0 to NumToks - 1 do
+      begin
+        if Logits[J] - MaxLogit > -35.0 then
+          Probs[J] := Exp(Logits[J] - MaxLogit)
+        else
+          Probs[J] := 0.0;
+        SumExp := SumExp + Probs[J];
+      end;
+      for J := 0 to NumToks - 1 do
+        Probs[J] := Probs[J] / SumExp;
+
+      LossSum := LossSum - SW * Ln(Max(1e-12, Probs[TID]));
+
+      { Gradiente com Label Smoothing e SampleWeight }
+      if Smooth > 0.0 then
+      begin
+        for J := 0 to NumToks - 1 do
+          Probs[J] := (Probs[J] - SmoothUni) * SW;
+        Probs[TID] := Probs[TID] - (1.0 - Smooth) * SW;
+      end
+      else
+      begin
+        for J := 0 to NumToks - 1 do
+          Probs[J] := Probs[J] * SW;
+        Probs[TID] := Probs[TID] - SW;
+      end;
+
+      { Gradiente de FBOut }
+      for J := 0 to NumToks - 1 do
+        LocalGradBOut[J] := LocalGradBOut[J] + Probs[J];
+
+      { Gradiente Ramo Wide }
+      for I := 0 to High(FCtx^.Samples^[SIdx].Feats) do
+      begin
+        FID := FCtx^.Samples^[SIdx].Feats[I].FeatureID;
+        LFID := FCtx^.FeatToLocal^[FID];
+        EOff := FCtx^.LocalEdgeOff^[LFID] - FCtx^.RowStart^[FID];
+        Val := FCtx^.Samples^[SIdx].Feats[I].Value;
+        for EIdx := FCtx^.RowStart^[FID] to FCtx^.RowStart^[FID + 1] - 1 do
+          LocalG_Sp[EOff + EIdx] := LocalG_Sp[EOff + EIdx] + Val * Probs[FCtx^.EdgeTok^[EIdx]];
+      end;
+
+      { Backpropagation completo Ramo Deep (sem corte artificial -0.25) }
+      if FCtx^.UseDeep and (DScale > 0.0) then
+      begin
+        for I := 0 to H2 - 1 do
+        begin
+          RowOff := I * NumToks;
+          GVal := 0.0;
+          Val := H2Act[I] * DScale;
+          for J := 0 to NumToks - 1 do
+          begin
+            GVal := GVal + Probs[J] * FCtx^.FWOut^[RowOff + J];
+            LocalGradWOut[RowOff + J] := LocalGradWOut[RowOff + J] + Val * Probs[J];
+          end;
+          GradH2[I] := GVal * DScale;
+          if UseDrop then
+            GradH2Pre[I] := GradH2[I] * H2Mask[I] * ActDerivFn(H2Pre[I])
+          else
+            GradH2Pre[I] := GradH2[I] * ActDerivFn(H2Pre[I]);
+          LocalGradB2[I] := LocalGradB2[I] + GradH2Pre[I];
+        end;
+
+        for I := 0 to H1 - 1 do
+        begin
+          RowOff := I * H2;
+          GVal := 0.0;
+          Val := H1Act[I];
+          for J := 0 to H2 - 1 do
+          begin
+            GVal := GVal + GradH2Pre[J] * FCtx^.FW2^[RowOff + J];
+            LocalGradW2[RowOff + J] := LocalGradW2[RowOff + J] + Val * GradH2Pre[J];
+          end;
+          GradH1[I] := GVal;
+          if UseDrop then
+            GradH1Pre[I] := GradH1[I] * H1Mask[I] * ActDerivFn(H1Pre[I])
+          else
+            GradH1Pre[I] := GradH1[I] * ActDerivFn(H1Pre[I]);
+          LocalGradB1[I] := LocalGradB1[I] + GradH1Pre[I];
+        end;
+
+        for I := 0 to High(FCtx^.Samples^[SIdx].Feats) do
+        begin
+          FID := FCtx^.Samples^[SIdx].Feats[I].FeatureID;
+          if FCtx^.FeatIsWithPrev^[FID] then Continue;
+          LFID := FCtx^.FeatToLocal^[FID];
+          Val := FCtx^.Samples^[SIdx].Feats[I].Value;
+          RowOff := LFID * H1;
+          for J := 0 to H1 - 1 do
+            LocalGradW1[RowOff + J] := LocalGradW1[RowOff + J] + Val * GradH1Pre[J];
+        end;
+      end;
+    end;
+
+    FDoneEvent.SetEvent;
+  end;
+end;
+
+function TNGDeepEngine.ComputeExampleBaseWeight(const Ex: TNGExample): Single;
+var
+  CatL: string;
+begin
+  if Ex.SampleWeight > 0.0 then Exit(Ex.SampleWeight);
+  if not FAutoBalanceWeights then Exit(1.0);
+  CatL := LowerCase(Trim(Ex.Category));
+  if (CatL = 'youtube_curated') or (CatL = 'pdf_curated') or (CatL = 'web_curated') or
+     (Pos('heuristic', CatL) > 0) then
+    Result := 0.15
+  else
+    Result := 1.0;
+end;
+
+function TNGDeepEngine.Fit(const Examples: array of TNGExample;
+  const Epochs: Integer; const LearningRate, Regularization: Single): TNGEpochReportArray;
+var
+  EmptyVal: array of TNGExample;
+begin
+  EmptyVal := nil;
+  Result := FitCore(Examples, EmptyVal, Epochs, LearningRate, Regularization);
+end;
+
+function TNGDeepEngine.FitWithValidation(const Examples, ValExamples: array of TNGExample;
+  const Epochs: Integer; const LearningRate, Regularization: Single): TNGEpochReportArray;
+begin
+  Result := FitCore(Examples, ValExamples, Epochs, LearningRate, Regularization);
+end;
+
+function TNGDeepEngine.FitCore(const Examples, ValExamples: array of TNGExample;
+  const Epochs: Integer; const LearningRate, Regularization: Single): TNGEpochReportArray;
+var
+  Samples, ValSamples: TNGSampleArray;
+  SampleCount, CapSamples, ValSampleCount, ValCap: Integer;
+  ExIdx, TokIdx, I, J, K, Epoch, StepNum, TotalSteps, NumFeats, NumToks, H1, H2: Integer;
   AnsTokens, Prefix, MemKeys, Concepts: TNGStringArray;
   MemVals: array[0..127] of Single;
   MemCount: Integer;
   SourceFeats, StepFeats: TNGFeatureVec;
 
-  // Ramo Wide em CSR: so os pares (feature -> token) observados no treino
-  // ou herdados de um modelo anterior. RowStart[FID]..RowStart[FID+1]-1
-  // indexa EdgeTok/W_Sp/M_Sp/V_Sp/G_Sp.
-  RowStart, EdgeTok: array of Integer;
-  W_Sp, M_Sp, V_Sp, G_Sp: array of Single;
+  RowStart, EdgeTok: TNGIntArray;
+  W_Sp, M_Sp, V_Sp, G_Sp: TNGSingleArr;
   PairKeys: array of Int64;
   PairCount, NNZ, EIdx, ELo, EHi, EMid, FirstSample, TokPos: Integer;
   ExTokIDs: array of Integer;
   ExTokCount: Integer;
-  // Momentos AdamW (Ramo Deep - Camadas Ocultas)
-  M_W1, V_W1, M_B1, V_B1: array of Single;
-  M_W2, V_W2, M_B2, V_B2: array of Single;
-  M_WOut, V_WOut, M_BOut, V_BOut: array of Single;
 
-  // Buffers de Forward & Backward por exemplo/lote
-  Logits, Probs: array of Single;
-  H1Pre, H1Act, H2Pre, H2Act: array of Single;
-  GradH2, GradH2Pre, GradH1, GradH1Pre: array of Single;
-  GradW1, GradB1, GradW2, GradB2, GradWOut, GradBOut: array of Single;
-  ActiveFeatMask: array of Boolean;
-  ActiveFeatList: array of Integer;
-  ActiveFeatCount: Integer;
+  M_W1, V_W1, M_B1, V_B1: TNGSingleArr;
+  M_W2, V_W2, M_B2, V_B2: TNGSingleArr;
+  M_WOut, V_WOut, M_BOut, V_BOut: TNGSingleArr;
+  GradW1, GradB1, GradW2, GradB2, GradWOut, GradBOut: TNGSingleArr;
 
-  MaxLogit, SumExp, LossSum, AccCount, Val,GVal, StepScale, BiasCorr1, BiasCorr2: Single;
-  PruneThreshold: Single;
+  { Best checkpoint snapshots (quando ha validacao) }
+  BestW_Sp, BestFW1, BestFB1, BestFW2, BestFB2, BestFWOut, BestFBOut: TNGSingleArr;
+  BestValLoss, CurValLoss: Single;
+  HasBestCheckpoint: Boolean;
+  NoImproveCount, EvalEvery: Integer;
+
+  FeatToLocal, LocalEdgeOff, ActiveFeatList: TNGIntArray;
+  FeatIsWithPrev: TNGBoolArray;
+  BatchFeatCount, BatchEdgeCount, EffBatchSize, BatchesPerEpoch: Integer;
+  BatchStart, BatchEnd, BatchLen, LFID, EOff: Integer;
+
+  Val, GVal, StepScale, BiasCorr1, BiasCorr2, ExWeight: Single;
+  CurLR, EffBaseLR, Beta2, OneMinusBeta2, GradNormSq, GradClipScale, RawG, WDecay, DeepScale: Single;
+  PruneThreshold, CleanMass, NoisyMass, NoisyScale: Single;
+  EpochLossSum, EpochAccSum, EpochWeightSum, BatchWeightSum: Double;
   RandState: Cardinal;
-  Perm: array of Integer;
-  SwapTmp, SIdx, FID, TID, RowOff, EdgeCnt: Integer;
+  Perm: TNGIntArray;
+  SwapTmp, SIdx, FID, TID, RowOff, EdgeCnt, WIdx, NumWorkers, SliceStart, SliceEnd, SliceSize: Integer;
   EpochStartTime: QWord;
   AbortFlag: Boolean;
+  SharedCtx: TSharedFitCtx;
+  Workers: array of TNGMiniBatchWorker;
 
   {$PUSH}{$Q-}{$R-}
   function NextRandFloat: Single;
   begin
-    // Gerador congruente linear: o estouro de 32 bits e intencional.
     RandState := RandState * 1664525 + 1013904223;
     Result := ((RandState shr 8) / 16777216.0) * 2.0 - 1.0;
+  end;
+
+  function NextRandInt(MaxExcl: Integer): Integer;
+  begin
+    RandState := RandState * 1664525 + 1013904223;
+    Result := Integer((RandState shr 8) mod Cardinal(MaxExcl));
   end;
   {$POP}
 
@@ -834,7 +1451,6 @@ var
   var
     AKey: Int64;
   begin
-    // Chave (feature << 24) or token: ordena por feature e depois por token.
     AKey := (Int64(AFeat) shl 24) or Int64(ATok);
     if PairCount >= Length(PairKeys) then
       SetLength(PairKeys, Max(1024, Length(PairKeys) * 2));
@@ -864,7 +1480,6 @@ var
           Dec(B);
         end;
       until A > B;
-      // Recursao no lado menor para limitar a pilha.
       if (B - L) < (R - A) then
       begin
         if L < B then SortPairs(L, B);
@@ -878,9 +1493,106 @@ var
     end;
   end;
 
+  function EvalValLoss(const DScaleVal: Single): Single;
+  var
+    VLogits, VH1, VH2: TNGSingleArr;
+    SI, II, JJ, FF, TT, EE, ROff: Integer;
+    VV, MaxL, SExp, LossAcc: Single;
+  begin
+    if ValSampleCount = 0 then Exit(-1.0);
+    SetLength(VLogits, NumToks);
+    if FUseHiddenLayers then
+    begin
+      SetLength(VH1, H1);
+      SetLength(VH2, H2);
+    end;
+    LossAcc := 0.0;
+    for SI := 0 to ValSampleCount - 1 do
+    begin
+      TT := ValSamples[SI].TargetID;
+      if Length(FBOut) = NumToks then
+        Move(FBOut[0], VLogits[0], NumToks * SizeOf(Single))
+      else
+        FillChar(VLogits[0], NumToks * SizeOf(Single), 0);
+
+      for II := 0 to High(ValSamples[SI].Feats) do
+      begin
+        FF := ValSamples[SI].Feats[II].FeatureID;
+        if (FF < 0) or (FF >= NumFeats) then Continue;
+        VV := ValSamples[SI].Feats[II].Value;
+        for EE := RowStart[FF] to RowStart[FF + 1] - 1 do
+          VLogits[EdgeTok[EE]] := VLogits[EdgeTok[EE]] + VV * W_Sp[EE];
+      end;
+
+      if FUseHiddenLayers and (DScaleVal > 0.0) then
+      begin
+        Move(FB1[0], VH1[0], H1 * SizeOf(Single));
+        for II := 0 to High(ValSamples[SI].Feats) do
+        begin
+          FF := ValSamples[SI].Feats[II].FeatureID;
+          if (FF < 0) or (FF >= NumFeats) or FeatIsWithPrev[FF] then Continue;
+          VV := ValSamples[SI].Feats[II].Value;
+          ROff := FF * H1;
+          for JJ := 0 to H1 - 1 do
+            VH1[JJ] := VH1[JJ] + VV * FW1[ROff + JJ];
+        end;
+        for JJ := 0 to H1 - 1 do VH1[JJ] := ActFn(VH1[JJ]);
+
+        Move(FB2[0], VH2[0], H2 * SizeOf(Single));
+        for II := 0 to H1 - 1 do
+        begin
+          VV := VH1[II];
+          if Abs(VV) > 1e-9 then
+          begin
+            ROff := II * H2;
+            for JJ := 0 to H2 - 1 do
+              VH2[JJ] := VH2[JJ] + VV * FW2[ROff + JJ];
+          end;
+        end;
+        for JJ := 0 to H2 - 1 do VH2[JJ] := ActFn(VH2[JJ]);
+
+        for II := 0 to H2 - 1 do
+        begin
+          VV := VH2[II] * DScaleVal;
+          if Abs(VV) > 1e-9 then
+          begin
+            ROff := II * NumToks;
+            for JJ := 0 to NumToks - 1 do
+              VLogits[JJ] := VLogits[JJ] + VV * FWOut[ROff + JJ];
+          end;
+        end;
+      end;
+
+      MaxL := VLogits[0];
+      for JJ := 1 to NumToks - 1 do
+        if VLogits[JJ] > MaxL then MaxL := VLogits[JJ];
+      SExp := 0.0;
+      for JJ := 0 to NumToks - 1 do
+        if VLogits[JJ] - MaxL > -35.0 then
+          SExp := SExp + Exp(VLogits[JJ] - MaxL);
+      LossAcc := LossAcc + (MaxL + Ln(Max(1e-12, SExp)) - VLogits[TT]);
+    end;
+    Result := LossAcc / ValSampleCount;
+  end;
+
 begin
   Result := nil;
   if Length(Examples) = 0 then Exit;
+
+  { 0. Balanceamento automatico de pesos entre exemplos limpos e heuristicos ruidosos }
+  CleanMass := 0.0;
+  NoisyMass := 0.0;
+  for ExIdx := 0 to High(Examples) do
+  begin
+    ExWeight := ComputeExampleBaseWeight(Examples[ExIdx]);
+    if ExWeight >= 0.8 then CleanMass := CleanMass + ExWeight
+    else NoisyMass := NoisyMass + 1.0;
+  end;
+  if FAutoBalanceWeights and (CleanMass > 0.0) and (NoisyMass > CleanMass) then
+    { Garante que exemplos heuristicos ruidosos nao esmaguem o benchmark limpo }
+    NoisyScale := Min(0.20, (CleanMass * 0.45) / NoisyMass)
+  else
+    NoisyScale := 1.0;
 
   SampleCount := 0;
   CapSamples := 256;
@@ -889,10 +1601,14 @@ begin
   SetLength(PairKeys, 1024);
   SetLength(ExTokIDs, 64);
 
-  { 1. Constrói amostras de transição token a token (Teacher Forcing) }
+  { 1. Constroi amostras de transicao token a token (Teacher Forcing) }
   for ExIdx := 0 to High(Examples) do
   begin
     if Length(NGTokenize(Examples[ExIdx].Question)) = 0 then Continue;
+    ExWeight := ComputeExampleBaseWeight(Examples[ExIdx]);
+    if (ExWeight < 0.8) and (NoisyScale < 1.0) then
+      ExWeight := NoisyScale;
+
     if Examples[ExIdx].IsRefusal or (Trim(Examples[ExIdx].Answer) = '') then
     begin
       SetLength(AnsTokens, 1);
@@ -905,7 +1621,6 @@ begin
       if Length(AnsTokens) > 62 then SetLength(AnsTokens, 62);
     end;
 
-    { Anexa <eos> ao final da resposta }
     SetLength(AnsTokens, Length(AnsTokens) + 1);
     AnsTokens[High(AnsTokens)] := NG_EOS;
 
@@ -932,6 +1647,7 @@ begin
       end;
       Samples[SampleCount].Feats := StepFeats;
       Samples[SampleCount].TargetID := EnsureToken(AnsTokens[TokIdx]);
+      Samples[SampleCount].Weight := ExWeight;
       Inc(SampleCount);
 
       SetLength(Prefix, Length(Prefix) + 1);
@@ -939,10 +1655,6 @@ begin
       AdvanceMemory(MemKeys, MemVals, MemCount, AnsTokens[TokIdx]);
     end;
 
-    { Candidatos do Ramo Wide: cada feature de cada passo liga-se a todos os
-      tokens da resposta deste exemplo. Assim o treino aprende tanto o peso
-      positivo do token certo quanto o inibitorio dos tokens da mesma resposta
-      em posicoes erradas (evita repetir "luma" depois de "luma e azul e"). }
     ExTokCount := 0;
     for TokIdx := 0 to High(AnsTokens) do
     begin
@@ -964,15 +1676,71 @@ begin
   SetLength(Samples, SampleCount);
   if SampleCount = 0 then Exit;
 
+  { 1b. Constroi amostras de validacao (somente features/tokens ja existentes, sem vazamento) }
+  ValSampleCount := 0;
+  ValCap := 0;
+  ValSamples := nil;
+  if Length(ValExamples) > 0 then
+  begin
+    ValCap := 128;
+    SetLength(ValSamples, ValCap);
+    for ExIdx := 0 to High(ValExamples) do
+    begin
+      if Length(NGTokenize(ValExamples[ExIdx].Question)) = 0 then Continue;
+      if ValExamples[ExIdx].IsRefusal or (Trim(ValExamples[ExIdx].Answer) = '') then
+      begin
+        SetLength(AnsTokens, 1);
+        AnsTokens[0] := NG_REFUSE;
+      end
+      else
+      begin
+        AnsTokens := NGTokenize(ValExamples[ExIdx].Answer);
+        if Length(AnsTokens) = 0 then Continue;
+        if Length(AnsTokens) > 62 then SetLength(AnsTokens, 62);
+      end;
+      SetLength(AnsTokens, Length(AnsTokens) + 1);
+      AnsTokens[High(AnsTokens)] := NG_EOS;
+
+      ExtractInputFeatures(ValExamples[ExIdx].Question, ValExamples[ExIdx].Context,
+        SourceFeats, Concepts, False);
+      Prefix := nil;
+      MemKeys := nil;
+      MemCount := 0;
+      for TokIdx := 0 to High(AnsTokens) do
+      begin
+        TID := FindToken(AnsTokens[TokIdx]);
+        if TID < 0 then Break;
+        BuildStepFeatures(SourceFeats, Concepts, Prefix,
+          Copy(MemKeys, 0, MemCount), MemVals, StepFeats, False);
+        if ValSampleCount >= ValCap then
+        begin
+          ValCap := ValCap * 2;
+          SetLength(ValSamples, ValCap);
+        end;
+        ValSamples[ValSampleCount].Feats := StepFeats;
+        ValSamples[ValSampleCount].TargetID := TID;
+        ValSamples[ValSampleCount].Weight := 1.0;
+        Inc(ValSampleCount);
+
+        SetLength(Prefix, Length(Prefix) + 1);
+        Prefix[High(Prefix)] := AnsTokens[TokIdx];
+        AdvanceMemory(MemKeys, MemVals, MemCount, AnsTokens[TokIdx]);
+      end;
+    end;
+    SetLength(ValSamples, ValSampleCount);
+  end;
+
   NumFeats := FFeatures.Count;
   NumToks := FTokens.Count;
   H1 := FHiddenDim1;
   H2 := FHiddenDim2;
 
-  { 2. Monta o Ramo Wide esparso (CSR) preservando conhecimento anterior.
-    Uma matriz densa features x tokens nao cabe na memoria com o corpus
-    curado (centenas de milhares de features x milhares de tokens). So os
-    pares observados no treino e as arestas ja existentes recebem peso. }
+  { Pre-computa mascara with_prev (elimina milhoes de buscas em string no loop interno) }
+  SetLength(FeatIsWithPrev, NumFeats);
+  for FID := 0 to NumFeats - 1 do
+    FeatIsWithPrev[FID] := (Pos('with_prev'#9, FFeatures[FID]) = 1);
+
+  { 2. Monta o Ramo Wide esparso (CSR) }
   for FID := 0 to Min(High(FSparseEdges), NumFeats - 1) do
     for K := 0 to High(FSparseEdges[FID]) do
     begin
@@ -1004,12 +1772,12 @@ begin
   SetLength(M_Sp, NNZ);
   SetLength(V_Sp, NNZ);
   SetLength(G_Sp, NNZ);
-  for I := 0 to NNZ - 1 do
+  if NNZ > 0 then
   begin
-    W_Sp[I] := 0.0;
-    M_Sp[I] := 0.0;
-    V_Sp[I] := 0.0;
-    G_Sp[I] := 0.0;
+    FillChar(W_Sp[0], NNZ * SizeOf(Single), 0);
+    FillChar(M_Sp[0], NNZ * SizeOf(Single), 0);
+    FillChar(V_Sp[0], NNZ * SizeOf(Single), 0);
+    FillChar(G_Sp[0], NNZ * SizeOf(Single), 0);
   end;
   for FID := 0 to Min(High(FSparseEdges), NumFeats - 1) do
     for K := 0 to High(FSparseEdges[FID]) do
@@ -1030,8 +1798,16 @@ begin
       end;
     end;
 
-  { 3. Inicializa Camadas Ocultas Não-Lineares (Deep MLP: W1, B1, W2, B2, WOut, BOut) }
-  RandState := 42;
+  { 3. Inicializa Camadas Ocultas (init residual escalado estilo GPT-2 / Machadinho) e bias global FBOut }
+  RandState := 1839;
+  SetLength(FBOut, NumToks);
+  SetLength(M_BOut, NumToks);
+  SetLength(V_BOut, NumToks);
+  SetLength(GradBOut, NumToks);
+  FillChar(FBOut[0], NumToks * SizeOf(Single), 0);
+  FillChar(M_BOut[0], NumToks * SizeOf(Single), 0);
+  FillChar(V_BOut[0], NumToks * SizeOf(Single), 0);
+
   if FUseHiddenLayers then
   begin
     SetLength(FW1, NumFeats * H1);
@@ -1039,298 +1815,440 @@ begin
     SetLength(FW2, H1 * H2);
     SetLength(FB2, H2);
     SetLength(FWOut, H2 * NumToks);
-    SetLength(FBOut, NumToks);
 
-    Val := Sqrt(6.0 / (NumFeats + H1));
+    Val := Sqrt(2.0 / Max(1, H1)) * 0.15;
     for I := 0 to High(FW1) do FW1[I] := NextRandFloat * Val;
-    for I := 0 to High(FB1) do FB1[I] := 0.0;
+    FillChar(FB1[0], H1 * SizeOf(Single), 0);
 
-    Val := Sqrt(6.0 / (H1 + H2));
+    Val := Sqrt(2.0 / Max(1, H1 + H2));
     for I := 0 to High(FW2) do FW2[I] := NextRandFloat * Val;
-    for I := 0 to High(FB2) do FB2[I] := 0.0;
+    FillChar(FB2[0], H2 * SizeOf(Single), 0);
 
-    { Inicialização Zero-Residual (estilo LoRA/ResNet) na projeção de saída do MLP }
-    for I := 0 to High(FWOut) do FWOut[I] := 0.0;
-    for I := 0 to High(FBOut) do FBOut[I] := 0.0;
+    { Init residual escalado (0.02 / sqrt(2*camadas)) para fluxo imediato de gradiente }
+    Val := 0.02 / Sqrt(4.0);
+    for I := 0 to High(FWOut) do FWOut[I] := NextRandFloat * Val;
 
-    SetLength(M_W1, Length(FW1)); SetLength(V_W1, Length(FW1));
-    SetLength(M_B1, H1);          SetLength(V_B1, H1);
-    SetLength(M_W2, Length(FW2)); SetLength(V_W2, Length(FW2));
-    SetLength(M_B2, H2);          SetLength(V_B2, H2);
-    SetLength(M_WOut, Length(FWOut)); SetLength(V_WOut, Length(FWOut));
-    SetLength(M_BOut, NumToks);   SetLength(V_BOut, NumToks);
+    SetLength(M_W1, Length(FW1)); FillChar(M_W1[0], Length(M_W1) * SizeOf(Single), 0);
+    SetLength(V_W1, Length(FW1)); FillChar(V_W1[0], Length(V_W1) * SizeOf(Single), 0);
+    SetLength(M_B1, H1);          FillChar(M_B1[0], H1 * SizeOf(Single), 0);
+    SetLength(V_B1, H1);          FillChar(V_B1[0], H1 * SizeOf(Single), 0);
+    SetLength(M_W2, Length(FW2)); FillChar(M_W2[0], Length(M_W2) * SizeOf(Single), 0);
+    SetLength(V_W2, Length(FW2)); FillChar(V_W2[0], Length(V_W2) * SizeOf(Single), 0);
+    SetLength(M_B2, H2);          FillChar(M_B2[0], H2 * SizeOf(Single), 0);
+    SetLength(V_B2, H2);          FillChar(V_B2[0], H2 * SizeOf(Single), 0);
+    SetLength(M_WOut, Length(FWOut)); FillChar(M_WOut[0], Length(M_WOut) * SizeOf(Single), 0);
+    SetLength(V_WOut, Length(FWOut)); FillChar(V_WOut[0], Length(V_WOut) * SizeOf(Single), 0);
 
-    SetLength(H1Pre, H1); SetLength(H1Act, H1);
-    SetLength(H2Pre, H2); SetLength(H2Act, H2);
-    SetLength(GradH2, H2); SetLength(GradH2Pre, H2);
-    SetLength(GradH1, H1); SetLength(GradH1Pre, H1);
-
-    SetLength(GradW1, Length(FW1)); SetLength(GradB1, H1);
-    SetLength(GradW2, Length(FW2)); SetLength(GradB2, H2);
-    SetLength(GradWOut, Length(FWOut)); SetLength(GradBOut, NumToks);
+    SetLength(GradW1, Length(FW1));
+    SetLength(GradB1, H1);
+    SetLength(GradW2, Length(FW2));
+    SetLength(GradB2, H2);
+    SetLength(GradWOut, Length(FWOut));
   end;
 
-  SetLength(Logits, NumToks);
-  SetLength(Probs, NumToks);
-  SetLength(ActiveFeatMask, NumFeats);
+  SetLength(FeatToLocal, NumFeats);
+  for I := 0 to NumFeats - 1 do FeatToLocal[I] := -1;
   SetLength(ActiveFeatList, NumFeats);
+  SetLength(LocalEdgeOff, NumFeats);
   SetLength(Perm, SampleCount);
   for I := 0 to SampleCount - 1 do Perm[I] := I;
 
+  if (FBatchSize <= 0) or (FBatchSize >= SampleCount) then
+    EffBatchSize := SampleCount
+  else
+    EffBatchSize := Max(16, FBatchSize);
+
+  BatchesPerEpoch := (SampleCount + EffBatchSize - 1) div EffBatchSize;
+  TotalSteps := Max(1, Epochs * BatchesPerEpoch);
+  { Escala suave de LR para mini-batches mantendo compatibilidade com callers antigos }
+  EffBaseLR := LearningRate / Sqrt(Max(1.0, BatchesPerEpoch));
+
+  if FNumThreads > 0 then
+    NumWorkers := Min(8, FNumThreads)
+  else
+    NumWorkers := Min(4, Max(1, Integer(TThread.ProcessorCount)));
+  if EffBatchSize < 32 then NumWorkers := 1;
+
+  SharedCtx.Samples := @Samples;
+  SharedCtx.Perm := @Perm;
+  SharedCtx.RowStart := @RowStart;
+  SharedCtx.EdgeTok := @EdgeTok;
+  SharedCtx.W_Sp := @W_Sp;
+  SharedCtx.FW1 := @FW1; SharedCtx.FB1 := @FB1;
+  SharedCtx.FW2 := @FW2; SharedCtx.FB2 := @FB2;
+  SharedCtx.FWOut := @FWOut; SharedCtx.FBOut := @FBOut;
+  SharedCtx.FeatToLocal := @FeatToLocal;
+  SharedCtx.LocalEdgeOff := @LocalEdgeOff;
+  SharedCtx.FeatIsWithPrev := @FeatIsWithPrev;
+  SharedCtx.NumToks := NumToks;
+  SharedCtx.H1 := H1;
+  SharedCtx.H2 := H2;
+  SharedCtx.UseDeep := FUseHiddenLayers;
+  SharedCtx.UseGELU := FUseGELU;
+  SharedCtx.LabelSmooth := EnsureRange(FLabelSmoothing, 0.0, 0.25);
+  SharedCtx.DropoutRate := EnsureRange(FDropoutRate, 0.0, 0.5);
+
+  SetLength(Workers, NumWorkers);
+  for WIdx := 0 to NumWorkers - 1 do
+    Workers[WIdx] := TNGMiniBatchWorker.Create(@SharedCtx, Cardinal(1908 + WIdx * 7919));
+
+  BestValLoss := 1e30;
+  HasBestCheckpoint := False;
+  NoImproveCount := 0;
+  EvalEvery := Max(1, Min(10, Epochs div 6));
   StepNum := 0;
   AbortFlag := False;
 
-  { 4. Loop Principal de Épocas (Full-Batch / Mini-Batch Vectorized CPU AdamW) }
-  for Epoch := 1 to Epochs do
-  begin
-    EpochStartTime := GetTickCount64;
-    Inc(StepNum);
-
-    { Zera acumuladores de gradiente da época }
-    ActiveFeatCount := 0;
-    for I := 0 to NumFeats - 1 do ActiveFeatMask[I] := False;
-
-    if FUseHiddenLayers then
+  try
+    { 4. Loop Principal de Epocas com Mini-Batch Shuffled AdamW Multi-Thread }
+    for Epoch := 1 to Epochs do
     begin
-      FillChar(GradB1[0], H1 * SizeOf(Single), 0);
-      FillChar(GradW2[0], Length(GradW2) * SizeOf(Single), 0);
-      FillChar(GradB2[0], H2 * SizeOf(Single), 0);
-      FillChar(GradWOut[0], Length(GradWOut) * SizeOf(Single), 0);
-      FillChar(GradBOut[0], NumToks * SizeOf(Single), 0);
-    end;
+      EpochStartTime := GetTickCount64;
 
-    LossSum := 0.0;
-    AccCount := 0.0;
-
-    for SIdx := 0 to SampleCount - 1 do
-    begin
-      StepFeats := Samples[SIdx].Feats;
-      TID := Samples[SIdx].TargetID;
-
-      { A. Forward Pass: Ramo Wide (Grafo Esparso) }
-      for J := 0 to NumToks - 1 do
-        Logits[J] := 0.0;
-
-      for I := 0 to High(StepFeats) do
-      begin
-        FID := StepFeats[I].FeatureID;
-        Val := StepFeats[I].Value;
-        if not ActiveFeatMask[FID] then
+      { Fisher-Yates shuffle a cada epoca }
+      if BatchesPerEpoch > 1 then
+        for I := SampleCount - 1 downto 1 do
         begin
-          ActiveFeatMask[FID] := True;
-          ActiveFeatList[ActiveFeatCount] := FID;
-          Inc(ActiveFeatCount);
-          for EIdx := RowStart[FID] to RowStart[FID + 1] - 1 do
-            G_Sp[EIdx] := 0.0;
+          J := NextRandInt(I + 1);
+          SwapTmp := Perm[I];
+          Perm[I] := Perm[J];
+          Perm[J] := SwapTmp;
+        end;
+
+      { Warmup suave do Ramo Deep (ativo desde o inicio, sem congelar metade do treino) }
+      if FUseHiddenLayers then
+      begin
+        if FDeepWarmupEpochs > 1 then
+          DeepScale := Min(1.0, Epoch / FDeepWarmupEpochs)
+        else
+          DeepScale := 1.0;
+      end
+      else
+        DeepScale := 0.0;
+      SharedCtx.DeepScale := DeepScale;
+
+      EpochLossSum := 0.0;
+      EpochAccSum := 0.0;
+      EpochWeightSum := 0.0;
+
+      BatchStart := 0;
+      while BatchStart < SampleCount do
+      begin
+        BatchEnd := Min(SampleCount - 1, BatchStart + EffBatchSize - 1);
+        BatchLen := BatchEnd - BatchStart + 1;
+        Inc(StepNum);
+
+        { Coleta features unicas deste mini-batch para alocacao compacta dos workers }
+        BatchFeatCount := 0;
+        BatchEdgeCount := 0;
+        for I := BatchStart to BatchEnd do
+        begin
+          SIdx := Perm[I];
+          for J := 0 to High(Samples[SIdx].Feats) do
+          begin
+            FID := Samples[SIdx].Feats[J].FeatureID;
+            if FeatToLocal[FID] < 0 then
+            begin
+              FeatToLocal[FID] := BatchFeatCount;
+              ActiveFeatList[BatchFeatCount] := FID;
+              LocalEdgeOff[BatchFeatCount] := BatchEdgeCount;
+              Inc(BatchEdgeCount, RowStart[FID + 1] - RowStart[FID]);
+              Inc(BatchFeatCount);
+            end;
+          end;
+        end;
+        SharedCtx.BatchFeatCount := BatchFeatCount;
+        SharedCtx.BatchEdgeCount := BatchEdgeCount;
+
+        { Dispara workers paralelos sobre fatias do mini-batch }
+        SliceSize := (BatchLen + NumWorkers - 1) div NumWorkers;
+        for WIdx := 0 to NumWorkers - 1 do
+        begin
+          SliceStart := BatchStart + WIdx * SliceSize;
+          SliceEnd := Min(BatchEnd, SliceStart + SliceSize - 1);
+          if SliceStart <= SliceEnd then
+            Workers[WIdx].RunSlice(SliceStart, SliceEnd);
+        end;
+
+        { Aguarda workers e reduz gradientes em ordem deterministica }
+        for K := 0 to BatchFeatCount - 1 do
+        begin
+          FID := ActiveFeatList[K];
+          for EIdx := RowStart[FID] to RowStart[FID + 1] - 1 do G_Sp[EIdx] := 0.0;
           if FUseHiddenLayers then
             FillChar(GradW1[FID * H1], H1 * SizeOf(Single), 0);
         end;
-        for EIdx := RowStart[FID] to RowStart[FID + 1] - 1 do
-          Logits[EdgeTok[EIdx]] := Logits[EdgeTok[EIdx]] + Val * W_Sp[EIdx];
-      end;
-
-      { B. Forward Pass: Ramo Deep (Camadas Ocultas Não-Lineares SiLU sobre features base) }
-      if FUseHiddenLayers and (Epoch > (Epochs div 2)) then
-      begin
-        for J := 0 to H1 - 1 do H1Pre[J] := FB1[J];
-        for I := 0 to High(StepFeats) do
+        FillChar(GradBOut[0], NumToks * SizeOf(Single), 0);
+        if FUseHiddenLayers then
         begin
-          FID := StepFeats[I].FeatureID;
-          if Pos('with_prev'#9, FFeatures[FID]) = 1 then Continue;
-          Val := StepFeats[I].Value;
-          RowOff := FID * H1;
-          for J := 0 to H1 - 1 do
-            H1Pre[J] := H1Pre[J] + Val * FW1[RowOff + J];
+          FillChar(GradB1[0], H1 * SizeOf(Single), 0);
+          FillChar(GradW2[0], Length(GradW2) * SizeOf(Single), 0);
+          FillChar(GradB2[0], H2 * SizeOf(Single), 0);
+          FillChar(GradWOut[0], Length(GradWOut) * SizeOf(Single), 0);
         end;
-        for J := 0 to H1 - 1 do H1Act[J] := SiLU(H1Pre[J]);
 
-        for J := 0 to H2 - 1 do H2Pre[J] := FB2[J];
-        for I := 0 to H1 - 1 do
+        BatchWeightSum := 0.0;
+        for WIdx := 0 to NumWorkers - 1 do
         begin
-          Val := H1Act[I];
-          if Abs(Val) > 1e-9 then
-          begin
-            RowOff := I * H2;
-            for J := 0 to H2 - 1 do
-              H2Pre[J] := H2Pre[J] + Val * FW2[RowOff + J];
-          end;
-        end;
-        for J := 0 to H2 - 1 do H2Act[J] := SiLU(H2Pre[J]);
+          SliceStart := BatchStart + WIdx * SliceSize;
+          SliceEnd := Min(BatchEnd, SliceStart + SliceSize - 1);
+          if SliceStart > SliceEnd then Continue;
+          Workers[WIdx].WaitDone;
 
-        for I := 0 to H2 - 1 do
-        begin
-          Val := H2Act[I];
-          if Abs(Val) > 1e-9 then
-          begin
-            RowOff := I * NumToks;
-            for J := 0 to NumToks - 1 do
-              Logits[J] := Logits[J] + Val * FWOut[RowOff + J];
-          end;
-        end;
-      end;
+          EpochLossSum := EpochLossSum + Workers[WIdx].LossSum;
+          EpochAccSum := EpochAccSum + Workers[WIdx].AccCount;
+          EpochWeightSum := EpochWeightSum + Workers[WIdx].WeightSum;
+          BatchWeightSum := BatchWeightSum + Workers[WIdx].WeightSum;
 
-      { C. Softmax Estável + Loss + Acurácia }
-      MaxLogit := Logits[0];
-      SwapTmp := 0;
-      for J := 1 to NumToks - 1 do
-        if Logits[J] > MaxLogit then
-        begin
-          MaxLogit := Logits[J];
-          SwapTmp := J;
-        end;
-      if SwapTmp = TID then
-        AccCount := AccCount + 1.0;
-
-      SumExp := 0.0;
-      for J := 0 to NumToks - 1 do
-      begin
-        Probs[J] := Exp(Logits[J] - MaxLogit);
-        SumExp := SumExp + Probs[J];
-      end;
-      for J := 0 to NumToks - 1 do
-        Probs[J] := Probs[J] / SumExp;
-
-      LossSum := LossSum - Ln(Max(1e-12, Probs[TID]));
-
-      { D. Gradiente de Saída: dL/dLogits = (Probs - Y) / N }
-      Probs[TID] := Probs[TID] - 1.0;
-
-      { Acumula Gradiente do Ramo Wide (so nas arestas existentes) }
-      for I := 0 to High(StepFeats) do
-      begin
-        FID := StepFeats[I].FeatureID;
-        Val := StepFeats[I].Value;
-        for EIdx := RowStart[FID] to RowStart[FID + 1] - 1 do
-          G_Sp[EIdx] := G_Sp[EIdx] + Val * Probs[EdgeTok[EIdx]];
-      end;
-
-      { E. Backpropagation pelas Camadas Ocultas (Ramo Deep Residual para conflitos não-lineares) }
-      if FUseHiddenLayers and (Epoch > (Epochs div 2)) and (Probs[TID] < -0.25) then
-      begin
-        for I := 0 to H2 - 1 do
-        begin
-          RowOff := I * NumToks;
-          GVal := 0.0;
-          Val := H2Act[I];
           for J := 0 to NumToks - 1 do
+            GradBOut[J] := GradBOut[J] + Workers[WIdx].LocalGradBOut[J];
+
+          for K := 0 to BatchFeatCount - 1 do
           begin
-            GVal := GVal + Probs[J] * FWOut[RowOff + J];
-            GradWOut[RowOff + J] := GradWOut[RowOff + J] + Val * Probs[J];
+            FID := ActiveFeatList[K];
+            EOff := LocalEdgeOff[K] - RowStart[FID];
+            for EIdx := RowStart[FID] to RowStart[FID + 1] - 1 do
+              G_Sp[EIdx] := G_Sp[EIdx] + Workers[WIdx].LocalG_Sp[EOff + EIdx];
+            if FUseHiddenLayers and (not FeatIsWithPrev[FID]) then
+            begin
+              RowOff := FID * H1;
+              LFID := K * H1;
+              for J := 0 to H1 - 1 do
+                GradW1[RowOff + J] := GradW1[RowOff + J] + Workers[WIdx].LocalGradW1[LFID + J];
+            end;
           end;
-          GradH2[I] := GVal;
-          GradH2Pre[I] := GVal * SiLUDeriv(H2Pre[I]);
-          GradB2[I] := GradB2[I] + GradH2Pre[I];
-        end;
 
-        for I := 0 to H1 - 1 do
-        begin
-          RowOff := I * H2;
-          GVal := 0.0;
-          Val := H1Act[I];
-          for J := 0 to H2 - 1 do
+          if FUseHiddenLayers then
           begin
-            GVal := GVal + GradH2Pre[J] * FW2[RowOff + J];
-            GradW2[RowOff + J] := GradW2[RowOff + J] + Val * GradH2Pre[J];
+            for I := 0 to H1 - 1 do GradB1[I] := GradB1[I] + Workers[WIdx].LocalGradB1[I];
+            for I := 0 to High(FW2) do GradW2[I] := GradW2[I] + Workers[WIdx].LocalGradW2[I];
+            for I := 0 to H2 - 1 do GradB2[I] := GradB2[I] + Workers[WIdx].LocalGradB2[I];
+            for I := 0 to High(FWOut) do GradWOut[I] := GradWOut[I] + Workers[WIdx].LocalGradWOut[I];
           end;
-          GradH1[I] := GVal;
-          GradH1Pre[I] := GVal * SiLUDeriv(H1Pre[I]);
-          GradB1[I] := GradB1[I] + GradH1Pre[I];
         end;
 
-        for I := 0 to High(StepFeats) do
+        { 5. Atualizacao AdamW (Warmup + Cosine Decay por passo + Global Grad Clip + Decoupled Decay) }
+        Beta2 := EnsureRange(FAdamBeta2, 0.9, 0.9999);
+        OneMinusBeta2 := 1.0 - Beta2;
+        CurLR := ScheduledLR(EffBaseLR, StepNum, TotalSteps);
+        BiasCorr1 := 1.0 - Power(0.9, StepNum);
+        BiasCorr2 := Sqrt(1.0 - Power(Beta2, StepNum));
+        StepScale := CurLR * (BiasCorr2 / BiasCorr1);
+        Val := 1.0 / Max(1e-6, BatchWeightSum);
+
+        { Global L2 Gradient Clipping }
+        GradClipScale := 1.0;
+        if FMaxGradNorm > 0.0 then
         begin
-          FID := StepFeats[I].FeatureID;
-          if Pos('with_prev'#9, FFeatures[FID]) = 1 then Continue;
-          Val := StepFeats[I].Value;
-          RowOff := FID * H1;
-          for J := 0 to H1 - 1 do
-            GradW1[RowOff + J] := GradW1[RowOff + J] + Val * GradH1Pre[J];
+          GradNormSq := 0.0;
+          for K := 0 to BatchFeatCount - 1 do
+          begin
+            FID := ActiveFeatList[K];
+            for EIdx := RowStart[FID] to RowStart[FID + 1] - 1 do
+            begin
+              RawG := G_Sp[EIdx] * Val;
+              GradNormSq := GradNormSq + RawG * RawG;
+            end;
+            if FUseHiddenLayers and (not FeatIsWithPrev[FID]) then
+            begin
+              RowOff := FID * H1;
+              for J := 0 to H1 - 1 do
+              begin
+                RawG := GradW1[RowOff + J] * Val;
+                GradNormSq := GradNormSq + RawG * RawG;
+              end;
+            end;
+          end;
+          for J := 0 to NumToks - 1 do begin RawG := GradBOut[J] * Val; GradNormSq := GradNormSq + RawG * RawG; end;
+          if FUseHiddenLayers then
+          begin
+            for I := 0 to H1 - 1 do begin RawG := GradB1[I] * Val; GradNormSq := GradNormSq + RawG * RawG; end;
+            for I := 0 to High(FW2) do begin RawG := GradW2[I] * Val; GradNormSq := GradNormSq + RawG * RawG; end;
+            for I := 0 to H2 - 1 do begin RawG := GradB2[I] * Val; GradNormSq := GradNormSq + RawG * RawG; end;
+            for I := 0 to High(FWOut) do begin RawG := GradWOut[I] * Val; GradNormSq := GradNormSq + RawG * RawG; end;
+          end;
+          GradNormSq := Sqrt(GradNormSq);
+          if GradNormSq > FMaxGradNorm then
+            GradClipScale := FMaxGradNorm / (GradNormSq + 1e-6);
         end;
-      end;
-    end;
 
-    { 5. Atualização AdamW para Ramo Wide e Ramo Deep }
-    BiasCorr1 := 1.0 - Power(0.9, StepNum);
-    BiasCorr2 := Sqrt(1.0 - Power(0.999, StepNum));
-    StepScale := LearningRate * (BiasCorr2 / BiasCorr1);
-    Val := 1.0 / SampleCount;
-
-    for K := 0 to ActiveFeatCount - 1 do
-    begin
-      FID := ActiveFeatList[K];
-      for EIdx := RowStart[FID] to RowStart[FID + 1] - 1 do
-      begin
-        GVal := G_Sp[EIdx] * Val + Regularization * W_Sp[EIdx];
-        M_Sp[EIdx] := 0.9 * M_Sp[EIdx] + 0.1 * GVal;
-        V_Sp[EIdx] := 0.999 * V_Sp[EIdx] + 0.001 * (GVal * GVal);
-        W_Sp[EIdx] := W_Sp[EIdx] - StepScale * M_Sp[EIdx] / (Sqrt(V_Sp[EIdx]) + 1e-8);
-      end;
-
-      if FUseHiddenLayers and (Epoch > (Epochs div 2)) and (Pos('with_prev'#9, FFeatures[FID]) <> 1) then
-      begin
-        RowOff := FID * H1;
-        for J := 0 to H1 - 1 do
+        WDecay := Regularization;
+        for K := 0 to BatchFeatCount - 1 do
         begin
-          GVal := GradW1[RowOff + J] * Val + (Regularization * 0.1) * FW1[RowOff + J];
-          M_W1[RowOff + J] := 0.9 * M_W1[RowOff + J] + 0.1 * GVal;
-          V_W1[RowOff + J] := 0.999 * V_W1[RowOff + J] + 0.001 * (GVal * GVal);
-          FW1[RowOff + J] := FW1[RowOff + J] -
-            StepScale * M_W1[RowOff + J] / (Sqrt(V_W1[RowOff + J]) + 1e-8);
+          FID := ActiveFeatList[K];
+          FeatToLocal[FID] := -1; { Reseta mapa para o proximo mini-batch }
+
+          for EIdx := RowStart[FID] to RowStart[FID + 1] - 1 do
+          begin
+            RawG := G_Sp[EIdx] * Val * GradClipScale;
+            if FUseDecoupledWeightDecay then
+            begin
+              M_Sp[EIdx] := 0.9 * M_Sp[EIdx] + 0.1 * RawG;
+              V_Sp[EIdx] := Beta2 * V_Sp[EIdx] + OneMinusBeta2 * (RawG * RawG);
+              W_Sp[EIdx] := W_Sp[EIdx] - StepScale * M_Sp[EIdx] / (Sqrt(V_Sp[EIdx]) + 1e-8) - CurLR * WDecay * W_Sp[EIdx];
+            end
+            else
+            begin
+              GVal := RawG + WDecay * W_Sp[EIdx];
+              M_Sp[EIdx] := 0.9 * M_Sp[EIdx] + 0.1 * GVal;
+              V_Sp[EIdx] := Beta2 * V_Sp[EIdx] + OneMinusBeta2 * (GVal * GVal);
+              W_Sp[EIdx] := W_Sp[EIdx] - StepScale * M_Sp[EIdx] / (Sqrt(V_Sp[EIdx]) + 1e-8);
+            end;
+          end;
+
+          if FUseHiddenLayers and (not FeatIsWithPrev[FID]) then
+          begin
+            RowOff := FID * H1;
+            for J := 0 to H1 - 1 do
+            begin
+              RawG := GradW1[RowOff + J] * Val * GradClipScale;
+              if FUseDecoupledWeightDecay then
+              begin
+                M_W1[RowOff + J] := 0.9 * M_W1[RowOff + J] + 0.1 * RawG;
+                V_W1[RowOff + J] := Beta2 * V_W1[RowOff + J] + OneMinusBeta2 * (RawG * RawG);
+                FW1[RowOff + J] := FW1[RowOff + J] -
+                  StepScale * M_W1[RowOff + J] / (Sqrt(V_W1[RowOff + J]) + 1e-8) -
+                  CurLR * (WDecay * 0.1) * FW1[RowOff + J];
+              end
+              else
+              begin
+                GVal := RawG + (WDecay * 0.1) * FW1[RowOff + J];
+                M_W1[RowOff + J] := 0.9 * M_W1[RowOff + J] + 0.1 * GVal;
+                V_W1[RowOff + J] := Beta2 * V_W1[RowOff + J] + OneMinusBeta2 * (GVal * GVal);
+                FW1[RowOff + J] := FW1[RowOff + J] -
+                  StepScale * M_W1[RowOff + J] / (Sqrt(V_W1[RowOff + J]) + 1e-8);
+              end;
+            end;
+          end;
         end;
-      end;
-    end;
 
-    if FUseHiddenLayers and (Epoch > (Epochs div 2)) then
-    begin
-      for I := 0 to H1 - 1 do
-      begin
-        GVal := GradB1[I] * Val;
-        M_B1[I] := 0.9 * M_B1[I] + 0.1 * GVal;
-        V_B1[I] := 0.999 * V_B1[I] + 0.001 * (GVal * GVal);
-        FB1[I] := FB1[I] - StepScale * M_B1[I] / (Sqrt(V_B1[I]) + 1e-8);
-      end;
-      for I := 0 to High(FW2) do
-      begin
-        GVal := GradW2[I] * Val + (Regularization * 0.1) * FW2[I];
-        M_W2[I] := 0.9 * M_W2[I] + 0.1 * GVal;
-        V_W2[I] := 0.999 * V_W2[I] + 0.001 * (GVal * GVal);
-        FW2[I] := FW2[I] - StepScale * M_W2[I] / (Sqrt(V_W2[I]) + 1e-8);
-      end;
-      for I := 0 to H2 - 1 do
-      begin
-        GVal := GradB2[I] * Val;
-        M_B2[I] := 0.9 * M_B2[I] + 0.1 * GVal;
-        V_B2[I] := 0.999 * V_B2[I] + 0.001 * (GVal * GVal);
-        FB2[I] := FB2[I] - StepScale * M_B2[I] / (Sqrt(V_B2[I]) + 1e-8);
-      end;
-      for I := 0 to High(FWOut) do
-      begin
-        GVal := GradWOut[I] * Val + (Regularization * 0.1) * FWOut[I];
-        M_WOut[I] := 0.9 * M_WOut[I] + 0.1 * GVal;
-        V_WOut[I] := 0.999 * V_WOut[I] + 0.001 * (GVal * GVal);
-        FWOut[I] := FWOut[I] - StepScale * M_WOut[I] / (Sqrt(V_WOut[I]) + 1e-8);
-      end;
-    end;
+        { Bias global de saida FBOut (1D: sem weight decay) }
+        for J := 0 to NumToks - 1 do
+        begin
+          GVal := GradBOut[J] * Val * GradClipScale;
+          M_BOut[J] := 0.9 * M_BOut[J] + 0.1 * GVal;
+          V_BOut[J] := Beta2 * V_BOut[J] + OneMinusBeta2 * (GVal * GVal);
+          FBOut[J] := FBOut[J] - StepScale * M_BOut[J] / (Sqrt(V_BOut[J]) + 1e-8);
+        end;
 
-    { Registra progresso em épocas-chave }
-    if (Epoch = 1) or (Epoch = Epochs) or (Epoch mod 15 = 0) then
-    begin
-      K := Length(Result);
-      SetLength(Result, K + 1);
-      Result[K].Epoch := Epoch;
-      Result[K].CrossEntropyLoss := LossSum / SampleCount;
-      Result[K].TokenAccuracy := AccCount / SampleCount;
-      Result[K].ElapsedMs := GetTickCount64 - EpochStartTime;
-    end;
+        if FUseHiddenLayers then
+        begin
+          for I := 0 to H1 - 1 do
+          begin
+            GVal := GradB1[I] * Val * GradClipScale;
+            M_B1[I] := 0.9 * M_B1[I] + 0.1 * GVal;
+            V_B1[I] := Beta2 * V_B1[I] + OneMinusBeta2 * (GVal * GVal);
+            FB1[I] := FB1[I] - StepScale * M_B1[I] / (Sqrt(V_B1[I]) + 1e-8);
+          end;
+          for I := 0 to High(FW2) do
+          begin
+            RawG := GradW2[I] * Val * GradClipScale;
+            if FUseDecoupledWeightDecay then
+            begin
+              M_W2[I] := 0.9 * M_W2[I] + 0.1 * RawG;
+              V_W2[I] := Beta2 * V_W2[I] + OneMinusBeta2 * (RawG * RawG);
+              FW2[I] := FW2[I] - StepScale * M_W2[I] / (Sqrt(V_W2[I]) + 1e-8) - CurLR * (WDecay * 0.1) * FW2[I];
+            end
+            else
+            begin
+              GVal := RawG + (WDecay * 0.1) * FW2[I];
+              M_W2[I] := 0.9 * M_W2[I] + 0.1 * GVal;
+              V_W2[I] := Beta2 * V_W2[I] + OneMinusBeta2 * (GVal * GVal);
+              FW2[I] := FW2[I] - StepScale * M_W2[I] / (Sqrt(V_W2[I]) + 1e-8);
+            end;
+          end;
+          for I := 0 to H2 - 1 do
+          begin
+            GVal := GradB2[I] * Val * GradClipScale;
+            M_B2[I] := 0.9 * M_B2[I] + 0.1 * GVal;
+            V_B2[I] := Beta2 * V_B2[I] + OneMinusBeta2 * (GVal * GVal);
+            FB2[I] := FB2[I] - StepScale * M_B2[I] / (Sqrt(V_B2[I]) + 1e-8);
+          end;
+          for I := 0 to High(FWOut) do
+          begin
+            RawG := GradWOut[I] * Val * GradClipScale;
+            if FUseDecoupledWeightDecay then
+            begin
+              M_WOut[I] := 0.9 * M_WOut[I] + 0.1 * RawG;
+              V_WOut[I] := Beta2 * V_WOut[I] + OneMinusBeta2 * (RawG * RawG);
+              FWOut[I] := FWOut[I] - StepScale * M_WOut[I] / (Sqrt(V_WOut[I]) + 1e-8) - CurLR * (WDecay * 0.1) * FWOut[I];
+            end
+            else
+            begin
+              GVal := RawG + (WDecay * 0.1) * FWOut[I];
+              M_WOut[I] := 0.9 * M_WOut[I] + 0.1 * GVal;
+              V_WOut[I] := Beta2 * V_WOut[I] + OneMinusBeta2 * (GVal * GVal);
+              FWOut[I] := FWOut[I] - StepScale * M_WOut[I] / (Sqrt(V_WOut[I]) + 1e-8);
+            end;
+          end;
+        end;
 
-    if Assigned(FOnProgress) then
+        Inc(BatchStart, EffBatchSize);
+      end;
+
+      { Avaliacao de validacao + Best-Checkpoint + Early Stopping }
+      CurValLoss := -1.0;
+      if (ValSampleCount > 0) and ((Epoch = 1) or (Epoch = Epochs) or (Epoch mod EvalEvery = 0)) then
+      begin
+        CurValLoss := EvalValLoss(DeepScale);
+        if CurValLoss < BestValLoss - 1e-4 then
+        begin
+          BestValLoss := CurValLoss;
+          BestW_Sp := Copy(W_Sp);
+          BestFBOut := Copy(FBOut);
+          if FUseHiddenLayers then
+          begin
+            BestFW1 := Copy(FW1); BestFB1 := Copy(FB1);
+            BestFW2 := Copy(FW2); BestFB2 := Copy(FB2);
+            BestFWOut := Copy(FWOut);
+          end;
+          HasBestCheckpoint := True;
+          NoImproveCount := 0;
+        end
+        else
+          Inc(NoImproveCount);
+      end;
+
+      if (Epoch = 1) or (Epoch = Epochs) or (Epoch mod 15 = 0) or (CurValLoss >= 0.0) then
+      begin
+        K := Length(Result);
+        SetLength(Result, K + 1);
+        Result[K].Epoch := Epoch;
+        Result[K].CrossEntropyLoss := EpochLossSum / Max(1e-6, EpochWeightSum);
+        Result[K].TokenAccuracy := EpochAccSum / Max(1e-6, EpochWeightSum);
+        Result[K].ElapsedMs := GetTickCount64 - EpochStartTime;
+        Result[K].ValCrossEntropyLoss := CurValLoss;
+      end;
+
+      if Assigned(FOnProgress) then
+      begin
+        FOnProgress(Epoch, Epochs, EpochLossSum / Max(1e-6, EpochWeightSum),
+          EpochAccSum / Max(1e-6, EpochWeightSum), AbortFlag);
+        if AbortFlag then Break;
+      end;
+
+      if (ValSampleCount > 0) and (FEarlyStopPatience > 0) and (NoImproveCount >= FEarlyStopPatience) and (Epoch >= Max(20, FDeepWarmupEpochs)) then
+        Break;
+    end;
+  finally
+    for WIdx := 0 to NumWorkers - 1 do
+      Workers[WIdx].Free;
+  end;
+
+  { Restaura o melhor checkpoint da validacao (estilo melhor.pkl do Machadinho) }
+  if HasBestCheckpoint then
+  begin
+    W_Sp := BestW_Sp;
+    FBOut := BestFBOut;
+    if FUseHiddenLayers then
     begin
-      FOnProgress(Epoch, Epochs, LossSum / SampleCount, AccCount / SampleCount, AbortFlag);
-      if AbortFlag then Break;
+      FW1 := BestFW1; FB1 := BestFB1;
+      FW2 := BestFW2; FB2 := BestFB2;
+      FWOut := BestFWOut;
     end;
   end;
 
-  { 6. Compacta Arestas Esparsas (Pruning de pesos desprezíveis) }
+  { 6. Compacta Arestas Esparsas (Pruning de pesos despreziveis) }
   if NumToks > 200 then PruneThreshold := 0.025 else PruneThreshold := 0.005;
   SetLength(FSparseEdges, NumFeats);
   for FID := 0 to NumFeats - 1 do
@@ -1435,7 +2353,10 @@ begin
   end;
 
   SetLength(Scores, NumToks);
-  for J := 0 to NumToks - 1 do Scores[J] := 0.0;
+  if Length(FBOut) = NumToks then
+    Move(FBOut[0], Scores[0], NumToks * SizeOf(Single))
+  else
+    for J := 0 to NumToks - 1 do Scores[J] := 0.0;
 
   { 1. Contribuição do Ramo Wide (Grafo Esparso) }
   for I := 0 to High(ActiveFeats) do
@@ -1472,7 +2393,7 @@ begin
           H1Vec[J] := H1Vec[J] + ActVal * FW1[RowOff + J];
       end;
     end;
-    for J := 0 to H1 - 1 do H1Vec[J] := SiLU(H1Vec[J]);
+    for J := 0 to H1 - 1 do H1Vec[J] := ActFn(H1Vec[J]);
 
     for J := 0 to H2 - 1 do H2Vec[J] := FB2[J];
     for I := 0 to H1 - 1 do
@@ -1485,7 +2406,7 @@ begin
           H2Vec[J] := H2Vec[J] + ActVal * FW2[RowOff + J];
       end;
     end;
-    for J := 0 to H2 - 1 do H2Vec[J] := SiLU(H2Vec[J]);
+    for J := 0 to H2 - 1 do H2Vec[J] := ActFn(H2Vec[J]);
 
     for I := 0 to H2 - 1 do
     begin
@@ -1516,6 +2437,12 @@ begin
         end;
   end;
 
+  { 4. Trava de palavras (estilo Machadinho) }
+  if Length(FBlockedPrefixes) > 0 then
+    for J := 0 to NumToks - 1 do
+      if IsTokenBlocked(FTokens[J]) then
+        Scores[J] := -1e9;
+
   BestIdx := 0;
   BestScore := Scores[0];
   for J := 1 to NumToks - 1 do
@@ -1524,6 +2451,54 @@ begin
       BestScore := Scores[J];
       BestIdx := J;
     end;
+
+  { 5. Amostragem Nucleus Top-p + Temperatura (se FTemperature > 0) ou Greedy deterministico }
+  if FTemperature > 0.001 then
+  begin
+    SumExp := 0.0;
+    for J := 0 to NumToks - 1 do
+    begin
+      ActVal := (Scores[J] - BestScore) / FTemperature;
+      if ActVal > -30.0 then
+        Scores[J] := Exp(ActVal)
+      else
+        Scores[J] := 0.0;
+      SumExp := SumExp + Scores[J];
+    end;
+    if SumExp > 0.0 then
+    begin
+      for J := 0 to NumToks - 1 do
+        Scores[J] := Scores[J] / SumExp;
+
+      { Seleciona Top-p (nucleus sampling) sobre os top candidatos }
+      ActVal := 0.0;
+      BestScore := Random;
+      { Acumula ate atingir TopP }
+      SumExp := 0.0;
+      for I := 0 to Min(31, NumToks - 1) do
+      begin
+        TID := -1;
+        for J := 0 to NumToks - 1 do
+          if (Scores[J] > 0.0) and ((TID < 0) or (Scores[J] > Scores[TID])) then
+            TID := J;
+        if TID < 0 then Break;
+        SumExp := SumExp + Scores[TID];
+        if (I = 0) or (SumExp <= EnsureRange(FTopP, 0.1, 1.0)) then
+        begin
+          if BestScore * EnsureRange(FTopP, 0.1, 1.0) <= SumExp then
+          begin
+            BestIdx := TID;
+            BestToken := FTokens[BestIdx];
+            BestProb := Scores[BestIdx];
+            Exit;
+          end;
+        end
+        else
+          Break;
+        Scores[TID] := -1.0;
+      end;
+    end;
+  end;
 
   SumExp := 0.0;
   for J := 0 to NumToks - 1 do
@@ -1978,6 +2953,13 @@ begin
     if FS.Size < 16 then
       raise Exception.Create('Arquivo de modelo inválido ou truncado.');
     FS.ReadBuffer(HeaderMagic[0], 8);
+    if CompareMem(@HeaderMagic[0], @MAGIC_NGQ8[0], 8) then
+    begin
+      FS.Free;
+      FS := nil;
+      LoadQuantizedInt8(FileName);
+      Exit;
+    end;
     if CompareMem(@HeaderMagic[0], @MAGIC_NGM[0], 8) then
     begin
       FS.Free;
@@ -2122,6 +3104,12 @@ begin
         Result[Count].Question := Trim(Obj.Get('question', ''));
         if Result[Count].Question = '' then Continue;
         Result[Count].Category := Obj.Get('category', 'general');
+        if Obj.Find('weight') <> nil then
+          Result[Count].SampleWeight := Obj.Get('weight', 1.0)
+        else if (Obj.Find('origem') <> nil) and (Pos('heuristica', LowerCase(Obj.Get('origem', ''))) > 0) then
+          Result[Count].SampleWeight := 0.15
+        else
+          Result[Count].SampleWeight := 0.0; { 0 = automatico }
 
         AnsNode := Obj.Find('answer');
         if (AnsNode = nil) or (AnsNode.JSONType = jtNull) then
@@ -2333,6 +3321,271 @@ function TNGDeepEngine.HiddenParamCount: Integer;
 begin
   if not FUseHiddenLayers then Exit(0);
   Result := Length(FW1) + Length(FB1) + Length(FW2) + Length(FB2) + Length(FWOut) + Length(FBOut);
+end;
+
+{ Quantização Pós-Treinamento simétrica int8 por linha (estilo exportar.py do Machadinho) }
+procedure TNGDeepEngine.SaveQuantizedInt8(const FileName: string);
+var
+  FS: TFileStream;
+  RootObj: TJSONObject;
+  TokArr, FeatArr, SubArr: TJSONArray;
+  MetaBytes: AnsiString;
+  MetaLen, TotalEdges, SrcID, TgtID, HasMLP, H1L, H2L, NFeatL, NTokL: LongWord;
+  I, J, P1: Integer;
+  FKey, Part: string;
+  RowMax, Scale: Single;
+  QByte: ShortInt;
+
+  procedure WriteQuantizedMatrix(const W: array of Single; Rows, Cols: Integer);
+  var
+    R, C, Off: Integer;
+    M, Sc: Single;
+    QB: array of ShortInt;
+  begin
+    SetLength(QB, Cols);
+    for R := 0 to Rows - 1 do
+    begin
+      Off := R * Cols;
+      M := 1e-9;
+      for C := 0 to Cols - 1 do
+        if Abs(W[Off + C]) > M then M := Abs(W[Off + C]);
+      Sc := M / 127.0;
+      FS.WriteBuffer(Sc, SizeOf(Single));
+      for C := 0 to Cols - 1 do
+        QB[C] := ShortInt(Round(EnsureRange(W[Off + C] / Sc, -127.0, 127.0)));
+      if Cols > 0 then
+        FS.WriteBuffer(QB[0], Cols * SizeOf(ShortInt));
+    end;
+  end;
+
+begin
+  ForceDirectories(ExtractFileDir(ExpandFileName(FileName)));
+  RootObj := TJSONObject.Create;
+  try
+    RootObj.Add('version', 8);
+    RootObj.Add('quantization', 'int8-per-row');
+    RootObj.Add('decay', FDecay);
+    RootObj.Add('confidence', FConfidence);
+    RootObj.Add('use_hidden_layers', FUseHiddenLayers);
+    RootObj.Add('hidden_dim1', FHiddenDim1);
+    RootObj.Add('hidden_dim2', FHiddenDim2);
+    RootObj.Add('use_gelu', FUseGELU);
+
+    TokArr := TJSONArray.Create;
+    for I := 0 to FTokens.Count - 1 do
+      TokArr.Add(FTokens[I]);
+    RootObj.Add('tokens', TokArr);
+
+    FeatArr := TJSONArray.Create;
+    for I := 0 to FFeatures.Count - 1 do
+    begin
+      SubArr := TJSONArray.Create;
+      FKey := FFeatures[I];
+      while FKey <> '' do
+      begin
+        P1 := Pos(#9, FKey);
+        if P1 > 0 then
+        begin
+          Part := Copy(FKey, 1, P1 - 1);
+          Delete(FKey, 1, P1);
+        end
+        else
+        begin
+          Part := FKey;
+          FKey := '';
+        end;
+        SubArr.Add(Part);
+      end;
+      FeatArr.Add(SubArr);
+    end;
+    RootObj.Add('features', FeatArr);
+    MetaBytes := RootObj.AsJSON;
+  finally
+    RootObj.Free;
+  end;
+
+  TotalEdges := LongWord(EdgeCount);
+  FS := TFileStream.Create(FileName, fmCreate);
+  try
+    FS.WriteBuffer(MAGIC_NGQ8[0], 8);
+    MetaLen := Length(MetaBytes);
+    FS.WriteBuffer(MetaLen, 4);
+    FS.WriteBuffer(TotalEdges, 4);
+    if MetaLen > 0 then
+      FS.WriteBuffer(MetaBytes[1], MetaLen);
+
+    { Ramo Wide quantizado por linha (escala float32 + int8 por aresta) }
+    NFeatL := LongWord(Length(FSparseEdges));
+    FS.WriteBuffer(NFeatL, 4);
+    for I := 0 to High(FSparseEdges) do
+    begin
+      SrcID := LongWord(Length(FSparseEdges[I]));
+      FS.WriteBuffer(SrcID, 4);
+      if SrcID = 0 then Continue;
+      RowMax := 1e-9;
+      for J := 0 to High(FSparseEdges[I]) do
+        if Abs(FSparseEdges[I][J].Weight) > RowMax then
+          RowMax := Abs(FSparseEdges[I][J].Weight);
+      Scale := RowMax / 127.0;
+      FS.WriteBuffer(Scale, SizeOf(Single));
+      for J := 0 to High(FSparseEdges[I]) do
+      begin
+        TgtID := LongWord(FSparseEdges[I][J].TargetID);
+        QByte := ShortInt(Round(EnsureRange(FSparseEdges[I][J].Weight / Scale, -127.0, 127.0)));
+        FS.WriteBuffer(TgtID, 4);
+        FS.WriteBuffer(QByte, 1);
+      end;
+    end;
+
+    { Ramo Deep quantizado em int8 por linha (biases permanecem float32) }
+    if FUseHiddenLayers and (Length(FW1) > 0) then
+    begin
+      HasMLP := 1;
+      H1L := LongWord(FHiddenDim1);
+      H2L := LongWord(FHiddenDim2);
+      NFeatL := LongWord(FFeatures.Count);
+      NTokL := LongWord(FTokens.Count);
+      FS.WriteBuffer(HasMLP, 4);
+      FS.WriteBuffer(H1L, 4);
+      FS.WriteBuffer(H2L, 4);
+      FS.WriteBuffer(NFeatL, 4);
+      FS.WriteBuffer(NTokL, 4);
+      WriteQuantizedMatrix(FW1, FFeatures.Count, FHiddenDim1);
+      FS.WriteBuffer(FB1[0], FHiddenDim1 * SizeOf(Single));
+      WriteQuantizedMatrix(FW2, FHiddenDim1, FHiddenDim2);
+      FS.WriteBuffer(FB2[0], FHiddenDim2 * SizeOf(Single));
+      WriteQuantizedMatrix(FWOut, FHiddenDim2, FTokens.Count);
+      FS.WriteBuffer(FBOut[0], FTokens.Count * SizeOf(Single));
+    end
+    else
+    begin
+      HasMLP := 0;
+      FS.WriteBuffer(HasMLP, 4);
+    end;
+  finally
+    FS.Free;
+  end;
+end;
+
+procedure TNGDeepEngine.LoadQuantizedInt8(const FileName: string);
+var
+  FS: TFileStream;
+  Magic: array[0..7] of AnsiChar;
+  MetaLen, TotalEdges, NFeatL, RowCnt, TgtID, HasMLP, H1L, H2L, NTokL: LongWord;
+  MetaBytes: AnsiString;
+  Data: TJSONData;
+  Obj: TJSONObject;
+  TokArr, FeatArr, SubArr: TJSONArray;
+  I, J: Integer;
+  FKey: string;
+  Scale: Single;
+  QByte: ShortInt;
+
+  procedure ReadQuantizedMatrix(var W: array of Single; Rows, Cols: Integer);
+  var
+    R, C, Off: Integer;
+    Sc: Single;
+    QB: array of ShortInt;
+  begin
+    SetLength(QB, Cols);
+    for R := 0 to Rows - 1 do
+    begin
+      Off := R * Cols;
+      FS.ReadBuffer(Sc, SizeOf(Single));
+      if Cols > 0 then
+        FS.ReadBuffer(QB[0], Cols * SizeOf(ShortInt));
+      for C := 0 to Cols - 1 do
+        W[Off + C] := QB[C] * Sc;
+    end;
+  end;
+
+begin
+  Clear;
+  FS := TFileStream.Create(FileName, fmOpenRead or fmShareDenyWrite);
+  try
+    FS.ReadBuffer(Magic[0], 8);
+    if CompareMem(@Magic[0], @MAGIC_NGQ8[0], 8) = False then
+      raise Exception.Create('Arquivo não é um modelo NeuroGraph int8 válido (NGQ80001).');
+    FS.ReadBuffer(MetaLen, 4);
+    FS.ReadBuffer(TotalEdges, 4);
+    SetLength(MetaBytes, MetaLen);
+    if MetaLen > 0 then
+      FS.ReadBuffer(MetaBytes[1], MetaLen);
+
+    Data := GetJSON(MetaBytes);
+    try
+      Obj := Data as TJSONObject;
+      FDecay := Obj.Get('decay', 0.65);
+      FConfidence := Obj.Get('confidence', 0.10);
+      FUseHiddenLayers := Obj.Get('use_hidden_layers', True);
+      FHiddenDim1 := Obj.Get('hidden_dim1', 96);
+      FHiddenDim2 := Obj.Get('hidden_dim2', 48);
+      FUseGELU := Obj.Get('use_gelu', False);
+
+      FTokens.Clear;
+      FTokenHash.Clear;
+      TokArr := Obj.Arrays['tokens'];
+      for I := 0 to TokArr.Count - 1 do
+        EnsureToken(TokArr.Strings[I]);
+
+      FeatArr := Obj.Arrays['features'];
+      for I := 0 to FeatArr.Count - 1 do
+      begin
+        SubArr := FeatArr.Arrays[I];
+        FKey := '';
+        for J := 0 to SubArr.Count - 1 do
+        begin
+          if J > 0 then FKey := FKey + #9;
+          FKey := FKey + SubArr.Strings[J];
+        end;
+        EnsureFeature(FKey, (SubArr.Count > 0) and ((SubArr.Strings[0] = 'stem') or (SubArr.Strings[0] = 'stem4')));
+      end;
+    finally
+      Data.Free;
+    end;
+
+    FS.ReadBuffer(NFeatL, 4);
+    SetLength(FSparseEdges, NFeatL);
+    for I := 0 to Integer(NFeatL) - 1 do
+    begin
+      FS.ReadBuffer(RowCnt, 4);
+      SetLength(FSparseEdges[I], RowCnt);
+      if RowCnt = 0 then Continue;
+      FS.ReadBuffer(Scale, SizeOf(Single));
+      for J := 0 to Integer(RowCnt) - 1 do
+      begin
+        FS.ReadBuffer(TgtID, 4);
+        FS.ReadBuffer(QByte, 1);
+        FSparseEdges[I][J].TargetID := Integer(TgtID);
+        FSparseEdges[I][J].Weight := QByte * Scale;
+      end;
+    end;
+
+    FS.ReadBuffer(HasMLP, 4);
+    if HasMLP = 1 then
+    begin
+      FS.ReadBuffer(H1L, 4);
+      FS.ReadBuffer(H2L, 4);
+      FS.ReadBuffer(NFeatL, 4);
+      FS.ReadBuffer(NTokL, 4);
+      FHiddenDim1 := Integer(H1L);
+      FHiddenDim2 := Integer(H2L);
+      SetLength(FW1, Integer(NFeatL) * FHiddenDim1);
+      SetLength(FB1, FHiddenDim1);
+      SetLength(FW2, FHiddenDim1 * FHiddenDim2);
+      SetLength(FB2, FHiddenDim2);
+      SetLength(FWOut, FHiddenDim2 * Integer(NTokL));
+      SetLength(FBOut, Integer(NTokL));
+      ReadQuantizedMatrix(FW1, Integer(NFeatL), FHiddenDim1);
+      FS.ReadBuffer(FB1[0], FHiddenDim1 * SizeOf(Single));
+      ReadQuantizedMatrix(FW2, FHiddenDim1, FHiddenDim2);
+      FS.ReadBuffer(FB2[0], FHiddenDim2 * SizeOf(Single));
+      ReadQuantizedMatrix(FWOut, FHiddenDim2, Integer(NTokL));
+      FS.ReadBuffer(FBOut[0], Integer(NTokL) * SizeOf(Single));
+    end;
+  finally
+    FS.Free;
+  end;
 end;
 
 end.

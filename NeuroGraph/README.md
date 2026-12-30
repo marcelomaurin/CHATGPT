@@ -34,9 +34,20 @@ Peso candidato: `w' = clamp((1 - lambda)*w + eta*ai*aj*confianca*relevancia, 0, 
 
 **Estado do núcleo Pascal:** `src/NeuroGraphEngine.pas` e [lazarus_pure](lazarus_pure/README.md) implementam o motor v8 nativo (treino, inferência, aferição e formatos `.ngs`/`.ngm`) sem Python. Em 05/12/2026 o modelo `neurograph_pascal_v8.ngs` acertou 22/54 no holdout v7 pelo `--eval` nativo; não foi testado no Raspberry Pi. Veja [o estado medido](docs/CONTINUIDADE_NEUROGRAPH.md#atualização-de-05122026).
 
-## Integração
+## Integração com Componentes da Suíte CHATGPT
 
-Reutilizar componentes existentes do repositório CHATGPT sempre que forem compatíveis; não duplicar bibliotecas compartilhadas. Manter o módulo isolado e compilável no Lazarus/FPC.
+As bibliotecas do núcleo NeuroGraph foram convertidas e integradas aos componentes oficiais da suíte CHATGPT preservando 100% de retrocompatibilidade com aplicações antigas:
+
+- **`TAINeuroGraph`** (`pacote/AI Graph/aineurograph.pas`, pacote `openai_graph.lpk`): componente oficial herdado de `TAIBaseComponent` que encapsula o motor Wide & Deep (`TNGDeepEngine`), a sessão (`TNGSession`) e o motor nativo TinyGPT `int8` com KV-Cache (`TMachadoGPTEngine`).
+- **`TTokenList`** (`pacote/AI/tokenizer.pas`, pacote `openai_core.lpk`): componente existente expandido com tokenizador **BPE (Byte Pair Encoding)** UTF-8 compatível com o formato `vocab`/`fusoes` do Machadinho, mantendo intactas todas as propriedades e métodos legados.
+- **`TAIDatasetGenerator`** (`pacote/AI/aidatasetgenerator.pas`, pacote `openai_ml.lpk`): componente existente expandido com curadoria literária (normalização tipográfica, filtro de palavras `TRAVA`, split determinístico por documento sem vazamento e exportação JSON para NeuroGraph), mantendo intacta toda a API legada.
+
+## Créditos e Inspirações
+
+As melhorias de treinamento, tokenização BPE, quantização pós-treinamento `int8` por linha, amostragem *Nucleus (Top-p)* com temperatura, trava de palavras (`TRAVA`), inferência TinyGPT com KV-Cache e curadoria da base literária de Machado de Assis foram inspiradas diretamente no projeto **[Machadinho](https://github.com/mandelli05/machadinho)** ([página interativa](https://mandelli05.github.io/machadinho/)), desenvolvido por **Matheus Mandelli** (Engenheiro de IA · [LinkedIn](https://www.linkedin.com/in/matheusmandelli) · [Portfólio](https://mandelli05.github.io)).
+
+- **Base literária de referência:** corpus público [Machado, do NLTK](https://www.nltk.org/nltk_data/), montado a partir de `machado.mec.gov.br` (domínio público).
+- **Referências técnicas citadas pelo projeto original:** [nanoGPT](https://github.com/karpathy/nanoGPT) (Andrej Karpathy) e [LLMs-from-scratch](https://github.com/rasbt/LLMs-from-scratch) (Sebastian Raschka).
 
 ## Experimento contextual v7 em Python
 

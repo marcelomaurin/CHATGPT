@@ -8,12 +8,16 @@ interface
 uses
   Classes, SysUtils, Math, Forms, Controls, Graphics, Dialogs, StdCtrls,
   ExtCtrls, ComCtrls, Grids, Spin, Menus, IniFiles, fpjson, jsonparser,
-  LazUTF8, chatgpt, aillmmodelcatalog, NeuroGraphEngine, NeuroGraphPaths;
+  LazUTF8, chatgpt, aillmmodelcatalog, tokenizer, aidatasetgenerator,
+  aineurograph, NeuroGraphEngine, NeuroGraphPaths;
 
 type
-  { TfrmNeuroGraphNative — Studio Completo 100% Free Pascal Puro (Todas as Opções da Versão Python + Deep MLP SiLU) }
+  { TfrmNeuroGraphNative — Studio Completo 100% Free Pascal Puro (Componentes CHATGPT: TAINeuroGraph, TTokenList, TAIDatasetGenerator) }
   TfrmNeuroGraphNative = class(TForm)
   private
+    FNeuroGraph: TAINeuroGraph;
+    FTokenizer: TTokenList;
+    FDatasetGen: TAIDatasetGenerator;
     FEngine: TNGDeepEngine;
     FSession: TNGSession;
     FTrainExamples: TNGExampleArray;
@@ -54,6 +58,28 @@ type
     FTabChat: TTabSheet;
     FTabDataset: TTabSheet;
     FTabBenchmark: TTabSheet;
+    FTabMachadinho: TTabSheet;
+
+    // Aba 9: Machadinho (TinyGPT int8 + BPE + Corpus Literario)
+    FEditMachadoModelDir: TEdit;
+    FEditMachadoCorpusDir: TEdit;
+    FEditMachadoPrompt: TEdit;
+    FEditMachadoTemp: TEdit;
+    FEditMachadoTopP: TEdit;
+    FSpinMachadoTokens: TSpinEdit;
+    FChkMachadoTrava: TCheckBox;
+    FChkCosineDecay: TCheckBox;
+    FChkUseGELU: TCheckBox;
+    FChkAutoBalance: TCheckBox;
+    FSpinBatchSize: TSpinEdit;
+    FEditLabelSmooth: TEdit;
+    FBtnCarregarMachado: TButton;
+    FBtnGerarMachado: TButton;
+    FBtnTreinarCorpusMachado: TButton;
+    FBtnTreinarTinyGPT: TButton;
+    FBtnAuditarMachado: TButton;
+    FBtnExportarInt8: TButton;
+    FMemoMachadoSaida: TMemo;
 
     // Aba 1: Treino Contínuo (PT-BR)
     FMemoAssuntosContinuo: TMemo;
@@ -174,6 +200,7 @@ type
     procedure BuildUI;
     procedure ConstruirAbaTreinoContinuo;
     procedure ConstruirAbaChatGPT;
+    procedure ConstruirAbaMachadinho;
     procedure BuildTraySystem;
     procedure GerarIconesEstado;
     procedure AtualizarIconeRelogio;
@@ -258,6 +285,12 @@ type
     procedure OnClearChatClick(Sender: TObject);
     procedure OnRunEvalClick(Sender: TObject);
     procedure OnRunXORCompareClick(Sender: TObject);
+    procedure OnCarregarMachadoClick(Sender: TObject);
+    procedure OnGerarMachadoClick(Sender: TObject);
+    procedure OnTreinarCorpusMachadoClick(Sender: TObject);
+    procedure OnTreinarTinyGPTClick(Sender: TObject);
+    procedure OnAuditarMachadoClick(Sender: TObject);
+    procedure OnExportarInt8Click(Sender: TObject);
 
     // Persistência INI
     procedure SalvarConfiguracoes;
@@ -344,9 +377,14 @@ begin
   FConfigLoaded := False;
   FIsTestingConnection := False;
 
-  FEngine := TNGDeepEngine.Create(True, 96, 48, 0.65, 0.10);
-  FEngine.OnProgress := @OnTrainProgress;
-  FSession := TNGSession.Create(3);
+  FTokenizer := TTokenList.Create(Self);
+  FDatasetGen := TAIDatasetGenerator.Create(Self);
+  FNeuroGraph := TAINeuroGraph.Create(Self);
+  FNeuroGraph.Tokenizer := FTokenizer;
+  FNeuroGraph.DatasetGenerator := FDatasetGen;
+  FNeuroGraph.OnTrainProgress := @OnTrainProgress;
+  FEngine := FNeuroGraph.Engine;
+  FSession := FNeuroGraph.Session;
 
   FChatGPT := TCHATGPT.Create(Self);
   FChatGPT.Streaming := True;
@@ -393,8 +431,7 @@ begin
   if Assigned(FIconIdle) then FIconIdle.Free;
   if Assigned(FIconTrainA) then FIconTrainA.Free;
   if Assigned(FIconTrainB) then FIconTrainB.Free;
-  FSession.Free;
-  FEngine.Free;
+  { FNeuroGraph, FTokenizer e FDatasetGen pertencem a Self e liberam FEngine/FSession }
   inherited Destroy;
 end;
 
@@ -1081,6 +1118,316 @@ begin
   FGridEval.Cells[4, 0] := 'Predito (Pascal)';
   FGridEval.Cells[5, 0] := 'F1';
   FGridEval.Cells[6, 0] := 'Status';
+
+  ConstruirAbaMachadinho;
+end;
+
+procedure TfrmNeuroGraphNative.ConstruirAbaMachadinho;
+var
+  Lbl: TLabel;
+begin
+  FTabMachadinho := CriarAba('  ✒️ Machadinho (TinyGPT int8 + BPE)  ');
+
+  Lbl := TLabel.Create(Self);
+  Lbl.Parent := FTabMachadinho;
+  Lbl.Caption := 'Componentes CHATGPT: TAINeuroGraph + TTokenList (BPE) + TAIDatasetGenerator (Corpus Machado) — Inspirado no Machadinho (Matheus Mandelli)';
+  Lbl.SetBounds(14, 10, 1040, 20);
+  Lbl.Font.Style := [fsBold];
+
+  Lbl := TLabel.Create(Self);
+  Lbl.Parent := FTabMachadinho;
+  Lbl.Caption := 'Pasta do modelo Machadinho (modelo.json / modelo.bin):';
+  Lbl.SetBounds(14, 38, 340, 18);
+
+  FEditMachadoModelDir := TEdit.Create(Self);
+  FEditMachadoModelDir.Parent := FTabMachadinho;
+  FEditMachadoModelDir.SetBounds(14, 58, 520, 24);
+  FEditMachadoModelDir.Text := 'C:\projetos\machadinho\modelo';
+
+  FBtnCarregarMachado := TButton.Create(Self);
+  FBtnCarregarMachado.Parent := FTabMachadinho;
+  FBtnCarregarMachado.Caption := '📦 Carregar TinyGPT int8';
+  FBtnCarregarMachado.SetBounds(544, 56, 175, 28);
+  FBtnCarregarMachado.Font.Style := [fsBold];
+  FBtnCarregarMachado.OnClick := @OnCarregarMachadoClick;
+
+  FBtnExportarInt8 := TButton.Create(Self);
+  FBtnExportarInt8.Parent := FTabMachadinho;
+  FBtnExportarInt8.Caption := '🗜️ Exportar NeuroGraph int8 (.ngq8)';
+  FBtnExportarInt8.SetBounds(728, 56, 235, 28);
+  FBtnExportarInt8.OnClick := @OnExportarInt8Click;
+
+  Lbl := TLabel.Create(Self);
+  Lbl.Parent := FTabMachadinho;
+  Lbl.Caption := 'Pasta do Corpus Literário (Machado de Assis / .txt):';
+  Lbl.SetBounds(14, 92, 340, 18);
+
+  FEditMachadoCorpusDir := TEdit.Create(Self);
+  FEditMachadoCorpusDir.Parent := FTabMachadinho;
+  FEditMachadoCorpusDir.SetBounds(14, 112, 520, 24);
+  FEditMachadoCorpusDir.Text := 'C:\projetos\machadinho\treino\dados';
+
+  FBtnTreinarCorpusMachado := TButton.Create(Self);
+  FBtnTreinarCorpusMachado.Parent := FTabMachadinho;
+  FBtnTreinarCorpusMachado.Caption := '🎓 Treinar BPE + NeuroGraph';
+  FBtnTreinarCorpusMachado.SetBounds(544, 110, 195, 28);
+  FBtnTreinarCorpusMachado.OnClick := @OnTreinarCorpusMachadoClick;
+
+  FBtnTreinarTinyGPT := TButton.Create(Self);
+  FBtnTreinarTinyGPT.Parent := FTabMachadinho;
+  FBtnTreinarTinyGPT.Caption := '⚡ Treinar/Fine-Tune TinyGPT';
+  FBtnTreinarTinyGPT.SetBounds(746, 110, 185, 28);
+  FBtnTreinarTinyGPT.OnClick := @OnTreinarTinyGPTClick;
+
+  FBtnAuditarMachado := TButton.Create(Self);
+  FBtnAuditarMachado.Parent := FTabMachadinho;
+  FBtnAuditarMachado.Caption := '📊 Auditoria medir.py';
+  FBtnAuditarMachado.SetBounds(938, 110, 140, 28);
+  FBtnAuditarMachado.OnClick := @OnAuditarMachadoClick;
+
+  FChkCosineDecay := TCheckBox.Create(Self);
+  FChkCosineDecay.Parent := FTabMachadinho;
+  FChkCosineDecay.Caption := 'Cosine Decay + Clip 1.0 + AdamW (β2=0.98)';
+  FChkCosineDecay.SetBounds(14, 142, 275, 20);
+  FChkCosineDecay.Checked := True;
+
+  FChkUseGELU := TCheckBox.Create(Self);
+  FChkUseGELU.Parent := FTabMachadinho;
+  FChkUseGELU.Caption := 'Ativação GELU';
+  FChkUseGELU.SetBounds(296, 142, 110, 20);
+  FChkUseGELU.Checked := False;
+
+  FChkAutoBalance := TCheckBox.Create(Self);
+  FChkAutoBalance.Parent := FTabMachadinho;
+  FChkAutoBalance.Caption := 'Auto-Balance Pesos (anti-ruído)';
+  FChkAutoBalance.SetBounds(412, 142, 205, 20);
+  FChkAutoBalance.Checked := True;
+
+  Lbl := TLabel.Create(Self);
+  Lbl.Parent := FTabMachadinho;
+  Lbl.Caption := 'Batch:';
+  Lbl.SetBounds(624, 144, 38, 18);
+
+  FSpinBatchSize := TSpinEdit.Create(Self);
+  FSpinBatchSize.Parent := FTabMachadinho;
+  FSpinBatchSize.SetBounds(664, 140, 56, 22);
+  FSpinBatchSize.MinValue := 0;
+  FSpinBatchSize.MaxValue := 512;
+  FSpinBatchSize.Value := 64;
+
+  Lbl := TLabel.Create(Self);
+  Lbl.Parent := FTabMachadinho;
+  Lbl.Caption := 'Smooth:';
+  Lbl.SetBounds(728, 144, 50, 18);
+
+  FEditLabelSmooth := TEdit.Create(Self);
+  FEditLabelSmooth.Parent := FTabMachadinho;
+  FEditLabelSmooth.SetBounds(780, 140, 44, 22);
+  FEditLabelSmooth.Text := '0.05';
+
+  Lbl := TLabel.Create(Self);
+  Lbl.Parent := FTabMachadinho;
+  Lbl.Caption := 'Início da frase (Prompt):';
+  Lbl.SetBounds(14, 166, 160, 18);
+
+  FEditMachadoPrompt := TEdit.Create(Self);
+  FEditMachadoPrompt.Parent := FTabMachadinho;
+  FEditMachadoPrompt.SetBounds(14, 186, 430, 24);
+  FEditMachadoPrompt.Text := 'Capitu olhou para mim e';
+
+  Lbl := TLabel.Create(Self);
+  Lbl.Parent := FTabMachadinho;
+  Lbl.Caption := 'Temp:';
+  Lbl.SetBounds(454, 190, 40, 18);
+
+  FEditMachadoTemp := TEdit.Create(Self);
+  FEditMachadoTemp.Parent := FTabMachadinho;
+  FEditMachadoTemp.SetBounds(494, 186, 46, 24);
+  FEditMachadoTemp.Text := '0.8';
+
+  Lbl := TLabel.Create(Self);
+  Lbl.Parent := FTabMachadinho;
+  Lbl.Caption := 'Top-p:';
+  Lbl.SetBounds(548, 190, 42, 18);
+
+  FEditMachadoTopP := TEdit.Create(Self);
+  FEditMachadoTopP.Parent := FTabMachadinho;
+  FEditMachadoTopP.SetBounds(592, 186, 46, 24);
+  FEditMachadoTopP.Text := '0.92';
+
+  Lbl := TLabel.Create(Self);
+  Lbl.Parent := FTabMachadinho;
+  Lbl.Caption := 'Tokens:';
+  Lbl.SetBounds(646, 190, 48, 18);
+
+  FSpinMachadoTokens := TSpinEdit.Create(Self);
+  FSpinMachadoTokens.Parent := FTabMachadinho;
+  FSpinMachadoTokens.SetBounds(696, 186, 58, 24);
+  FSpinMachadoTokens.MinValue := 8;
+  FSpinMachadoTokens.MaxValue := 200;
+  FSpinMachadoTokens.Value := 48;
+
+  FChkMachadoTrava := TCheckBox.Create(Self);
+  FChkMachadoTrava.Parent := FTabMachadinho;
+  FChkMachadoTrava.Caption := 'Trava (TRAVA)';
+  FChkMachadoTrava.SetBounds(762, 188, 110, 20);
+  FChkMachadoTrava.Checked := True;
+
+  FBtnGerarMachado := TButton.Create(Self);
+  FBtnGerarMachado.Parent := FTabMachadinho;
+  FBtnGerarMachado.Caption := '✍️ Gerar Continuação';
+  FBtnGerarMachado.SetBounds(878, 184, 170, 28);
+  FBtnGerarMachado.Font.Style := [fsBold];
+  FBtnGerarMachado.OnClick := @OnGerarMachadoClick;
+
+  FMemoMachadoSaida := TMemo.Create(Self);
+  FMemoMachadoSaida.Parent := FTabMachadinho;
+  FMemoMachadoSaida.SetBounds(14, 220, 1050, 218);
+  FMemoMachadoSaida.Anchors := [akTop, akLeft, akRight, akBottom];
+  FMemoMachadoSaida.ScrollBars := ssVertical;
+  FMemoMachadoSaida.Font.Name := 'Consolas';
+  FMemoMachadoSaida.Font.Size := 10;
+  FMemoMachadoSaida.Lines.Add('Pronto. Carregue o modelo TinyGPT int8 do Machadinho, treine/ajuste em Pascal puro ou rode a auditoria medir.py.');
+end;
+
+procedure TfrmNeuroGraphNative.OnCarregarMachadoClick(Sender: TObject);
+begin
+  if FNeuroGraph.LoadMachadoModel(Trim(FEditMachadoModelDir.Text)) then
+  begin
+    FMemoMachadoSaida.Lines.Add(Format('[OK] TinyGPT int8 carregado: vocab=%d | ctx=%d | camadas=%d | cabecas=%d | d=%d | BPE=%d tokens',
+      [FNeuroGraph.MachadoGPT.VocabSize, FNeuroGraph.MachadoGPT.ContextSize,
+       FNeuroGraph.MachadoGPT.Layers, FNeuroGraph.MachadoGPT.Heads,
+       FNeuroGraph.MachadoGPT.Width, FTokenizer.BPEVocabCount]));
+    LogMsg('[OK] Modelo Machadinho TinyGPT int8 carregado via TAINeuroGraph.');
+  end
+  else
+  begin
+    FMemoMachadoSaida.Lines.Add('[ERRO] ' + FNeuroGraph.LastError);
+    LogMsg('[ERRO] ' + FNeuroGraph.LastError);
+  end;
+end;
+
+procedure TfrmNeuroGraphNative.OnGerarMachadoClick(Sender: TObject);
+var
+  T0: QWord;
+  OutTxt: string;
+begin
+  if not FNeuroGraph.MachadoGPT.Loaded then
+    FNeuroGraph.LoadMachadoModel(Trim(FEditMachadoModelDir.Text));
+  if not FNeuroGraph.MachadoGPT.Loaded then
+  begin
+    FMemoMachadoSaida.Lines.Add('[AVISO] Modelo Machadinho não carregado: ' + FNeuroGraph.LastError);
+    Exit;
+  end;
+
+  FNeuroGraph.Temperature := StrToFloatDef(StringReplace(FEditMachadoTemp.Text, ',', '.', [rfReplaceAll]), 0.8);
+  FNeuroGraph.TopP := StrToFloatDef(StringReplace(FEditMachadoTopP.Text, ',', '.', [rfReplaceAll]), 0.92);
+  FNeuroGraph.UseWordFilter := FChkMachadoTrava.Checked;
+
+  T0 := GetTickCount64;
+  OutTxt := FNeuroGraph.GenerateText(FEditMachadoPrompt.Text, FSpinMachadoTokens.Value);
+  FMemoMachadoSaida.Lines.Add(Format('--- [%d ms] ---', [GetTickCount64 - T0]));
+  FMemoMachadoSaida.Lines.Add(FEditMachadoPrompt.Text + OutTxt);
+end;
+
+procedure TfrmNeuroGraphNative.OnTreinarCorpusMachadoClick(Sender: TObject);
+var
+  Reports: TNGEpochReportArray;
+begin
+  FNeuroGraph.UseCosineDecay := FChkCosineDecay.Checked;
+  FNeuroGraph.UseGELU := FChkUseGELU.Checked;
+  FNeuroGraph.AutoBalanceWeights := FChkAutoBalance.Checked;
+  FNeuroGraph.BatchSize := FSpinBatchSize.Value;
+  FNeuroGraph.LabelSmoothing := StrToFloatDef(StringReplace(FEditLabelSmooth.Text, ',', '.', [rfReplaceAll]), 0.05);
+  FNeuroGraph.UseWordFilter := FChkMachadoTrava.Checked;
+  FNeuroGraph.Epochs := FSpinEpochs.Value;
+  SetBusy(True);
+  try
+    Reports := FNeuroGraph.LoadCorpusAndTrain(Trim(FEditMachadoCorpusDir.Text), 300);
+    if Length(Reports) > 0 then
+      FMemoMachadoSaida.Lines.Add(Format('[OK] Corpus treinado! %s | BPE=%d tokens',
+        [FNeuroGraph.LastResult, FTokenizer.BPEVocabCount]))
+    else
+      FMemoMachadoSaida.Lines.Add('[AVISO] ' + FNeuroGraph.LastError);
+  finally
+    SetBusy(False);
+  end;
+end;
+
+procedure TfrmNeuroGraphNative.OnTreinarTinyGPTClick(Sender: TObject);
+var
+  TrainTxt, ValTxt: string;
+  FileCnt, I: Integer;
+  Res: TMachadoTrainResult;
+  IsFT: Boolean;
+begin
+  SetBusy(True);
+  try
+    if not FDatasetGen.LoadMachadoCorpusDir(Trim(FEditMachadoCorpusDir.Text), TrainTxt, ValTxt, FileCnt) then
+    begin
+      { Fallback: constroi texto a partir do dataset consolidado em memoria }
+      TrainTxt := '';
+      for I := 0 to Min(300, High(FTrainExamples)) do
+        TrainTxt := TrainTxt + FTrainExamples[I].Question + ' ' + FTrainExamples[I].Answer + #10;
+      ValTxt := '';
+      for I := 0 to Min(60, High(FValExamples)) do
+        ValTxt := ValTxt + FValExamples[I].Question + ' ' + FValExamples[I].Answer + #10;
+    end;
+    IsFT := FNeuroGraph.MachadoGPT.Loaded;
+    Res := FNeuroGraph.TrainTinyGPT(TrainTxt, ValTxt, 25, 1.0e-3, 32, IsFT);
+    FMemoMachadoSaida.Lines.Add(Format('[TinyGPT %s] %d passos | Loss %.4f -> %.4f | Val %.4f | %d params | %d ms',
+      [BoolToStr(IsFT, 'Fine-Tune', 'Do Zero'), Res.StepsCompleted, Res.InitialLoss, Res.FinalLoss, Res.BestValLoss, Res.ParamCount, Res.ElapsedMs]));
+  finally
+    SetBusy(False);
+  end;
+end;
+
+procedure TfrmNeuroGraphNative.OnAuditarMachadoClick(Sender: TObject);
+var
+  TrainTxt, ValTxt: string;
+  FileCnt, I: Integer;
+  M: TNGMachadoMetrics;
+begin
+  if not FNeuroGraph.MachadoGPT.Loaded then
+    FNeuroGraph.LoadMachadoModel(Trim(FEditMachadoModelDir.Text));
+  if not FNeuroGraph.MachadoGPT.Loaded then
+  begin
+    FMemoMachadoSaida.Lines.Add('[AVISO] Carregue ou treine um modelo TinyGPT primeiro.');
+    Exit;
+  end;
+
+  SetBusy(True);
+  try
+    if not FDatasetGen.LoadMachadoCorpusDir(Trim(FEditMachadoCorpusDir.Text), TrainTxt, ValTxt, FileCnt) then
+    begin
+      TrainTxt := '';
+      for I := 0 to Min(400, High(FTrainExamples)) do
+        TrainTxt := TrainTxt + FTrainExamples[I].Question + ' ' + FTrainExamples[I].Answer + #10;
+      ValTxt := '';
+      for I := 0 to Min(100, High(FValExamples)) do
+        ValTxt := ValTxt + FValExamples[I].Question + ' ' + FValExamples[I].Answer + #10;
+    end;
+    M := FNeuroGraph.EvaluateMachadoBenchmark(TrainTxt, ValTxt, 8, 28);
+    FMemoMachadoSaida.Lines.Add('=== AUDITORIA ESTILO MEDIR.PY (TAINeuroGraph) ===');
+    FMemoMachadoSaida.Lines.Add(Format('GPT Cross-Entropy: %.4f (Perplexidade: %.2f) | Trigramas EM: %.4f | Acaso: %.4f | Ganho vs Trigramas: %.2fx',
+      [M.GPTCrossEntropy, M.GPTPerplexity, M.TrigramCrossEntropy, M.RandomCrossEntropy, M.GainVsTrigram]));
+    FMemoMachadoSaida.Lines.Add(Format('Fidelidade Lexical: %.1f%% | Maior Cópia N-Grama: mediana=%d, max=%d (%d amostras em %d ms)',
+      [M.LexicalValidityPct, M.MedianCopyNGram, M.MaxCopyNGram, M.SamplesEvaluated, M.ElapsedMs]));
+  finally
+    SetBusy(False);
+  end;
+end;
+
+procedure TfrmNeuroGraphNative.OnExportarInt8Click(Sender: TObject);
+var
+  OutFile: string;
+begin
+  OutFile := ChangeFileExt(DefaultModelPath, '.ngq8');
+  FNeuroGraph.UseInt8Quantization := True;
+  FNeuroGraph.SaveModel(OutFile);
+  FNeuroGraph.UseInt8Quantization := False;
+  FMemoMachadoSaida.Lines.Add('[OK] Modelo NeuroGraph quantizado int8 por linha salvo em: ' + OutFile);
+  LogMsg('[OK] Quantização int8 exportada: ' + OutFile);
 end;
 
 procedure TfrmNeuroGraphNative.ConstruirAbaTreinoContinuo;
@@ -2041,8 +2388,17 @@ begin
   FEngine.UseHiddenLayers := FChkHiddenLayers.Checked;
   FEngine.HiddenDim1 := FSpinH1.Value;
   FEngine.HiddenDim2 := FSpinH2.Value;
+  if Assigned(FChkCosineDecay) then FEngine.UseCosineDecay := FChkCosineDecay.Checked;
+  if Assigned(FChkUseGELU) then FEngine.UseGELU := FChkUseGELU.Checked;
+  if Assigned(FChkAutoBalance) then FEngine.AutoBalanceWeights := FChkAutoBalance.Checked;
+  if Assigned(FSpinBatchSize) then FEngine.BatchSize := FSpinBatchSize.Value;
+  if Assigned(FEditLabelSmooth) then
+    FEngine.LabelSmoothing := StrToFloatDef(StringReplace(FEditLabelSmooth.Text, ',', '.', [rfReplaceAll]), 0.05);
 
-  FEngine.Fit(FTrainExamples, Max(5, AEpochs), LR, 0.0001);
+  if Length(FValExamples) > 0 then
+    FEngine.FitWithValidation(FTrainExamples, FValExamples, Max(5, AEpochs), LR, 0.0001)
+  else
+    FEngine.Fit(FTrainExamples, Max(5, AEpochs), LR, 0.0001);
   if Length(FValExamples) > 0 then
     FEngine.CalibrateConfidence(FValExamples);
 
@@ -3307,15 +3663,23 @@ end;
 function RunCLIMode: Boolean;
 var
   I: Integer;
-  Arg, Root, BenchPath, CuradoPath, OutModelPath, AskQuery: string;
-  DoSelfTest, DoTrain, DoEval, DoRegerarNGM, ExplicitModel: Boolean;
+  Arg, Root, BenchPath, CuradoPath, OutModelPath, AskQuery, MachadoModelDir, MachadoCorpusDir, SaveGPTDir: string;
+  DoSelfTest, DoTrain, DoEval, DoRegerarNGM, DoQuantInt8, DoTrainGPT, DoFineTuneGPT, DoBenchMachado, DoNoCurado, ExplicitModel: Boolean;
+  CLIBatchSize, CLIThreads, CLIGPTSteps: Integer;
+  CLILabelSmooth: Single;
+  NGComp: TAINeuroGraph;
+  TokComp: TTokenList;
+  DSComp: TAIDatasetGenerator;
   Engine, EngLin: TNGDeepEngine;
   TrainEx, ValEx, TestEx, CuradoEx: TNGExampleArray;
   Reports: TNGEpochReportArray;
   Summary, SumLin: TNGEvalSummary;
+  GPTRes: TMachadoTrainResult;
+  MachMetrics: TNGMachadoMetrics;
   Gen: TNGGeneration;
   T0: QWord;
   OldLen, J: Integer;
+  GenTxt, TrTxt, VlTxt: string;
 
   procedure CLIOut(const S: string);
   var
@@ -3350,8 +3714,20 @@ begin
   DoTrain := False;
   DoEval := False;
   DoRegerarNGM := False;
+  DoQuantInt8 := False;
+  DoTrainGPT := False;
+  DoFineTuneGPT := False;
+  DoBenchMachado := False;
+  DoNoCurado := False;
+  CLIBatchSize := 64;
+  CLIThreads := 0;
+  CLIGPTSteps := 20;
+  CLILabelSmooth := 0.05;
   AskQuery := '';
   OutModelPath := '';
+  MachadoModelDir := '';
+  MachadoCorpusDir := '';
+  SaveGPTDir := '';
 
   I := 1;
   while I <= ParamCount do
@@ -3360,8 +3736,17 @@ begin
     if Arg = '--self-test' then DoSelfTest := True
     else if (Arg = '--train') or (Arg = '--treinar') or (Arg = '--continuo') or (Arg = '--topicos-10') then DoTrain := True
     else if Arg = '--regerar-ngm' then begin DoTrain := True; DoRegerarNGM := True; end
+    else if Arg = '--quant-int8' then DoQuantInt8 := True
+    else if Arg = '--train-gpt' then DoTrainGPT := True
+    else if Arg = '--finetune-gpt' then DoFineTuneGPT := True
+    else if Arg = '--bench-machado' then DoBenchMachado := True
+    else if Arg = '--no-curado' then DoNoCurado := True
     else if Arg = '--eval' then DoEval := True
     else if Copy(Arg, 1, 6) = '--ask=' then AskQuery := Copy(Arg, 7, MaxInt)
+    else if Copy(Arg, 1, 13) = '--batch-size=' then CLIBatchSize := StrToIntDef(Copy(Arg, 14, MaxInt), 64)
+    else if Copy(Arg, 1, 10) = '--threads=' then CLIThreads := StrToIntDef(Copy(Arg, 11, MaxInt), 0)
+    else if Copy(Arg, 1, 12) = '--gpt-steps=' then CLIGPTSteps := StrToIntDef(Copy(Arg, 13, MaxInt), 20)
+    else if Copy(Arg, 1, 18) = '--label-smoothing=' then CLILabelSmooth := StrToFloatDef(StringReplace(Copy(Arg, 19, MaxInt), ',', '.', [rfReplaceAll]), 0.05)
     else if (Arg = '--perguntar') and (I < ParamCount) then
     begin
       Inc(I);
@@ -3371,12 +3756,29 @@ begin
     begin
       Inc(I);
       OutModelPath := ParamStr(I);
+    end
+    else if (Arg = '--machado-model') and (I < ParamCount) then
+    begin
+      Inc(I);
+      MachadoModelDir := ParamStr(I);
+    end
+    else if (Arg = '--machado-corpus') and (I < ParamCount) then
+    begin
+      Inc(I);
+      MachadoCorpusDir := ParamStr(I);
+    end
+    else if (Arg = '--save-gpt') and (I < ParamCount) then
+    begin
+      Inc(I);
+      SaveGPTDir := ParamStr(I);
     end;
     Inc(I);
   end;
   ExplicitModel := OutModelPath <> '';
 
-  if (not DoSelfTest) and (not DoTrain) and (not DoEval) and (AskQuery = '') then
+  if (not DoSelfTest) and (not DoTrain) and (not DoEval) and (AskQuery = '') and
+     (MachadoModelDir = '') and (MachadoCorpusDir = '') and (not DoTrainGPT) and
+     (not DoFineTuneGPT) and (not DoBenchMachado) then
     Exit(False);
 
   Result := True;
@@ -3405,15 +3807,109 @@ begin
   if DoSelfTest and (not DoTrain) and (not ExplicitModel) then
     CLIOut('Auto-teste: modelo temporario em ' + OutModelPath);
 
-  Engine := TNGDeepEngine.Create(True, 96, 48, 0.65, 0.10);
+  TokComp := TTokenList.Create(nil);
+  DSComp := TAIDatasetGenerator.Create(nil);
+  NGComp := TAINeuroGraph.Create(nil);
+  NGComp.Tokenizer := TokComp;
+  NGComp.DatasetGenerator := DSComp;
+  NGComp.BatchSize := CLIBatchSize;
+  NGComp.NumThreads := CLIThreads;
+  NGComp.LabelSmoothing := CLILabelSmooth;
+  Engine := NGComp.Engine;
+  Engine.BatchSize := CLIBatchSize;
+  Engine.NumThreads := CLIThreads;
+  Engine.LabelSmoothing := CLILabelSmooth;
   try
+    if MachadoModelDir <> '' then
+    begin
+      T0 := GetTickCount64;
+      if NGComp.LoadMachadoModel(MachadoModelDir) then
+      begin
+        CLIOut(Format('[OK] Machadinho TinyGPT int8 carregado via TAINeuroGraph em %d ms (vocab=%d, ctx=%d, camadas=%d, cabecas=%d, d=%d)',
+          [GetTickCount64 - T0, NGComp.MachadoGPT.VocabSize, NGComp.MachadoGPT.ContextSize,
+           NGComp.MachadoGPT.Layers, NGComp.MachadoGPT.Heads, NGComp.MachadoGPT.Width]));
+        if (AskQuery <> '') and (not DoFineTuneGPT) and (not DoBenchMachado) then
+        begin
+          NGComp.Temperature := 0.8;
+          NGComp.TopP := 0.92;
+          T0 := GetTickCount64;
+          GenTxt := NGComp.GenerateText(AskQuery, 36);
+          CLIOut('Prompt: ' + AskQuery);
+          CLIOut('Saida TinyGPT: ' + AskQuery + GenTxt);
+          CLIOut(Format('Latencia: %d ms', [GetTickCount64 - T0]));
+          Exit;
+        end;
+      end
+      else
+      begin
+        CLIOut('[ERRO] ' + NGComp.LastError);
+        Exit;
+      end;
+    end;
+
+    if DoTrainGPT or DoFineTuneGPT or DoBenchMachado then
+    begin
+      TrTxt := ''; VlTxt := '';
+      if (MachadoCorpusDir = '') or (not DSComp.LoadMachadoCorpusDir(MachadoCorpusDir, TrTxt, VlTxt, OldLen)) then
+      begin
+        TrainEx := TNGDeepEngine.LoadExamplesFromJSONFile(BenchPath, 'train');
+        ValEx := TNGDeepEngine.LoadExamplesFromJSONFile(BenchPath, 'validation');
+        for J := 0 to High(TrainEx) do
+          TrTxt := TrTxt + TrainEx[J].Question + ' ' + TrainEx[J].Answer + #10;
+        for J := 0 to High(ValEx) do
+          VlTxt := VlTxt + ValEx[J].Question + ' ' + ValEx[J].Answer + #10;
+      end;
+
+      if DoTrainGPT or DoFineTuneGPT then
+      begin
+        GPTRes := NGComp.TrainTinyGPT(TrTxt, VlTxt, CLIGPTSteps, 1.5e-3, 32, DoFineTuneGPT);
+        CLIOut(Format('[TinyGPT %s] Passos=%d | Loss %.4f -> %.4f | Val %.4f | Params=%d | Tempo=%d ms',
+          [BoolToStr(DoFineTuneGPT, 'Fine-Tune', 'Do Zero'), GPTRes.StepsCompleted,
+           GPTRes.InitialLoss, GPTRes.FinalLoss, GPTRes.BestValLoss, GPTRes.ParamCount, GPTRes.ElapsedMs]));
+        if SaveGPTDir <> '' then
+        begin
+          NGComp.SaveMachadoModel(SaveGPTDir);
+          CLIOut('[OK] Modelo TinyGPT int8 exportado em: ' + SaveGPTDir);
+        end;
+      end;
+
+      if DoBenchMachado then
+      begin
+        MachMetrics := NGComp.EvaluateMachadoBenchmark(TrTxt, VlTxt, 8, 24);
+        CLIOut('=== Auditoria estilo medir.py (TAINeuroGraph) ===');
+        CLIOut(Format('GPT Cross-Entropy: %.4f | Perplexidade: %.2f | Trigramas EM: %.4f | Acaso: %.4f | Ganho: %.2fx',
+          [MachMetrics.GPTCrossEntropy, MachMetrics.GPTPerplexity, MachMetrics.TrigramCrossEntropy,
+           MachMetrics.RandomCrossEntropy, MachMetrics.GainVsTrigram]));
+        CLIOut(Format('Fidelidade Lexical: %.1f%% | Copia N-Grama: mediana=%d, max=%d | Tempo=%d ms',
+          [MachMetrics.LexicalValidityPct, MachMetrics.MedianCopyNGram, MachMetrics.MaxCopyNGram, MachMetrics.ElapsedMs]));
+      end;
+
+      if AskQuery <> '' then
+      begin
+        NGComp.Temperature := 0.8;
+        NGComp.TopP := 0.92;
+        GenTxt := NGComp.GenerateText(AskQuery, 32);
+        CLIOut('Prompt: ' + AskQuery);
+        CLIOut('Saida TinyGPT: ' + AskQuery + GenTxt);
+      end;
+      if (not DoSelfTest) and (not DoTrain) and (not DoEval) then Exit;
+    end;
+
+    if (MachadoCorpusDir <> '') and (not DoTrainGPT) and (not DoFineTuneGPT) and (not DoBenchMachado) then
+    begin
+      T0 := GetTickCount64;
+      Reports := NGComp.LoadCorpusAndTrain(MachadoCorpusDir, 250);
+      CLIOut(Format('Corpus Machado treinado em %d ms | BPE=%d tokens | %s',
+        [GetTickCount64 - T0, TokComp.BPEVocabCount, NGComp.LastResult]));
+    end;
+
     if DoSelfTest or DoTrain then
     begin
       TrainEx := TNGDeepEngine.LoadExamplesFromJSONFile(BenchPath, 'train');
       ValEx := TNGDeepEngine.LoadExamplesFromJSONFile(BenchPath, 'validation');
       TestEx := TNGDeepEngine.LoadExamplesFromJSONFile(BenchPath, 'test');
 
-      if FileExists(CuradoPath) then
+      if (not DoNoCurado) and FileExists(CuradoPath) then
       begin
         CuradoEx := TNGDeepEngine.LoadExamplesFromJSONFile(CuradoPath, '');
         if Length(CuradoEx) > 0 then
@@ -3425,21 +3921,26 @@ begin
         end;
       end;
 
-      CLIOut('=== NeuroGraph v8 Native (100% Free Pascal — CPU Deep MLP + Graph) ===');
-      CLIOut(Format('Exemplos carregados: Treino=%d | Validacao=%d | Teste=%d',
-        [Length(TrainEx), Length(ValEx), Length(TestEx)]));
+      CLIOut('=== NeuroGraph v8+ Native (100% Free Pascal — Mini-Batch Multi-Thread AdamW + Best-Checkpoint) ===');
+      CLIOut(Format('Exemplos carregados: Treino=%d | Validacao=%d | Teste=%d | Batch=%d | Smooth=%.2f',
+        [Length(TrainEx), Length(ValEx), Length(TestEx), Engine.BatchSize, Engine.LabelSmoothing]));
 
       T0 := GetTickCount64;
-      Reports := Engine.Fit(TrainEx, 120, 0.04, 0.0001);
-      CLIOut(Format('Treinamento Deep MLP (96x48 SiLU) concluido em %d ms na CPU!', [GetTickCount64 - T0]));
+      Reports := Engine.FitWithValidation(TrainEx, ValEx, 120, 0.04, 0.0001);
+      CLIOut(Format('Treinamento Deep MLP (96x48) concluido em %d ms na CPU!', [GetTickCount64 - T0]));
       if Length(Reports) > 0 then
-        CLIOut(Format('Loss Inicial: %.4f -> Loss Final: %.4f | Acuracia Tokens: %.2f%%',
+        CLIOut(Format('Loss Inicial: %.4f -> Loss Final: %.4f | Val Loss: %.4f | Acuracia Tokens: %.2f%%',
           [Reports[0].CrossEntropyLoss, Reports[High(Reports)].CrossEntropyLoss,
-           Reports[High(Reports)].TokenAccuracy * 100.0]));
+           Reports[High(Reports)].ValCrossEntropyLoss, Reports[High(Reports)].TokenAccuracy * 100.0]));
 
       Engine.CalibrateConfidence(ValEx);
       Engine.SaveToFile(ChangeFileExt(OutModelPath, '.ngs'));
       Engine.SaveMatrixNGM(ChangeFileExt(OutModelPath, '.ngm'));
+      if DoQuantInt8 or DoSelfTest then
+      begin
+        Engine.SaveQuantizedInt8(ChangeFileExt(OutModelPath, '.ngq8'));
+        CLIOut('Modelo quantizado int8 (.ngq8) salvo em: ' + ChangeFileExt(OutModelPath, '.ngq8'));
+      end;
       if DoRegerarNGM then
         Engine.SaveMatrixNGM(Root + 'neurograph_memoria_ptbr_inibida_completa.ngm');
       CLIOut('Modelo (.ngs) e Matriz (.ngm) salvos em: ' + OutModelPath);
@@ -3465,12 +3966,7 @@ begin
       end;
     end
     else if FileExists(OutModelPath) then
-    begin
-      if LowerCase(ExtractFileExt(OutModelPath)) = '.ngm' then
-        Engine.LoadMatrixNGM(OutModelPath)
-      else
-        Engine.LoadFromFile(OutModelPath);
-    end;
+      NGComp.LoadModel(OutModelPath);
 
     if DoEval and (not DoTrain) and (not DoSelfTest) then
     begin
@@ -3489,7 +3985,9 @@ begin
       CLIOut(Format('Latencia: %.3f ms | Absteve: %s', [Gen.LatencyMs, BoolToStr(Gen.Abstained, 'Sim', 'Nao')]));
     end;
   finally
-    Engine.Free;
+    NGComp.Free;
+    DSComp.Free;
+    TokComp.Free;
   end;
 end;
 
