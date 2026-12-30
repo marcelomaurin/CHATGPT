@@ -21,5 +21,5 @@ if not exist "%PYTHON_EXE%" (
 
 "%PYTHON_EXE%" "%ROOT_DIR%\installer\common\create_runtime_ini.py" --platform windows --arch x86 --install-dir "%TARGET_DIR%" --lazbuild "%LAZBUILD%" || exit /b 1
 "%PYTHON_EXE%" "%ROOT_DIR%\installer\common\install_suite.py" install --profile all --arch x86 --runtime-target "%TARGET_DIR%\runtime\openssl" --lazbuild "%LAZBUILD%" || exit /b 1
-"%PYTHON_EXE%" "%ROOT_DIR%\installer\common\check_runtime.py" --profile full --install-dir "%TARGET_DIR%"
+"%PYTHON_EXE%" "%ROOT_DIR%\installer\common\check_runtime.py" --profile full --install-dir "%TARGET_DIR%" --arch x86
 exit /b %ERRORLEVEL%

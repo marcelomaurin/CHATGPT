@@ -22,7 +22,7 @@ unit NeuroGraphEngine;
 interface
 
 uses
-  Classes, SysUtils, Math, Contnrs, SyncObjs, fpjson, jsonparser;
+  Classes, SysUtils, Math, Contnrs, SyncObjs, fpjson, jsonparser, NeuroGraphOpenGL;
 
 const
   NG_BOS = '<bos>';
@@ -118,9 +118,12 @@ type
   private
     FDecay: Single;
     FConfidence: Single;
+    FUseGraph: Boolean;
     FUseHiddenLayers: Boolean;
     FHiddenDim1: Integer;
     FHiddenDim2: Integer;
+    FUseOpenGL: Boolean;
+    FLastOpenGLStatus: string;
 
     { Tecnicas de treino & inferencia estilo Machadinho (retrocompativeis) }
     FUseCosineDecay: Boolean;
@@ -244,9 +247,12 @@ type
 
     property Decay: Single read FDecay write FDecay;
     property Confidence: Single read FConfidence write FConfidence;
+    property UseGraph: Boolean read FUseGraph write FUseGraph;
     property UseHiddenLayers: Boolean read FUseHiddenLayers write FUseHiddenLayers;
     property HiddenDim1: Integer read FHiddenDim1 write FHiddenDim1;
     property HiddenDim2: Integer read FHiddenDim2 write FHiddenDim2;
+    property UseOpenGL: Boolean read FUseOpenGL write FUseOpenGL;
+    property LastOpenGLStatus: string read FLastOpenGLStatus;
     property UseCosineDecay: Boolean read FUseCosineDecay write FUseCosineDecay;
     property WarmupEpochs: Integer read FWarmupEpochs write FWarmupEpochs;
     property MaxGradNorm: Single read FMaxGradNorm write FMaxGradNorm;
@@ -469,6 +475,9 @@ begin
   FHiddenDim2 := Max(16, AHiddenDim2);
   FDecay := Max(0.0, Min(0.99, ADecay));
   FConfidence := Max(0.0, Min(1.0, AConfidence));
+  FUseGraph := True;
+  FUseOpenGL := False;
+  FLastOpenGLStatus := 'CPU Multi-Thread';
 
   FTokens := TStringList.Create;
   FTokens.CaseSensitive := True;
@@ -694,11 +703,12 @@ begin
   for I := 0 to High(Words) - 1 do
     AddOrUpdateFeature(SourceFeats, Count, GetFeat('pair'#9 + Words[I] + #9 + Words[I + 1]), 0.50);
 
-  { Pares de conceitos semânticos (ignora conectores intermediários) }
-  for I := 0 to CCount - 2 do
-    for J := I + 1 to CCount - 1 do
-      AddOrUpdateFeature(SourceFeats, Count,
-        GetFeat('cpair'#9 + ConceptTokens[I] + #9 + ConceptTokens[J], True), 0.45);
+  { Pares de conceitos semânticos (recurso exclusivo do modo Com Grafo) }
+  if FUseGraph then
+    for I := 0 to CCount - 2 do
+      for J := I + 1 to CCount - 1 do
+        AddOrUpdateFeature(SourceFeats, Count,
+          GetFeat('cpair'#9 + ConceptTokens[I] + #9 + ConceptTokens[J], True), 0.45);
 
   { Histórico de contexto dos últimos 3 turnos }
   StartCtx := Max(0, Length(Context) - 3);
@@ -765,7 +775,7 @@ begin
   begin
     FID := SourceFeats[I].FeatureID;
     AddOrUpdateFeature(StepFeats, Count, FID, SourceFeats[I].Value);
-    if (FID >= 0) and (FID < FFeatures.Count) and (not FFeatureIsStem[FID]) then
+    if FUseGraph and (FID >= 0) and (FID < FFeatures.Count) and (not FFeatureIsStem[FID]) then
     begin
       SrcKey := FFeatures[FID];
       AddOrUpdateFeature(StepFeats, Count,
@@ -773,25 +783,28 @@ begin
     end;
   end;
 
-  { Features de Atenção de Cobertura (quais conceitos da pergunta ainda faltam sair) }
-  for I := 0 to High(ConceptTokens) do
+  { Features associativas de cobertura e memória recorrente (modo Com Grafo) }
+  if FUseGraph then
   begin
-    Covered := False;
-    for J := 0 to High(Prefix) do
-      if Prefix[J] = ConceptTokens[I] then
-      begin
-        Covered := True;
-        Break;
-      end;
-    if not Covered then
-      AddOrUpdateFeature(StepFeats, Count,
-        GetFeat('pending'#9 + ConceptTokens[I], True), 0.40);
-  end;
+    for I := 0 to High(ConceptTokens) do
+    begin
+      Covered := False;
+      for J := 0 to High(Prefix) do
+        if Prefix[J] = ConceptTokens[I] then
+        begin
+          Covered := True;
+          Break;
+        end;
+      if not Covered then
+        AddOrUpdateFeature(StepFeats, Count,
+          GetFeat('pending'#9 + ConceptTokens[I], True), 0.40);
+    end;
 
-  for I := 0 to High(MemoryKeys) do
-    if MemoryKeys[I] <> '' then
-      AddOrUpdateFeature(StepFeats, Count,
-        GetFeat('memory'#9 + MemoryKeys[I]), MemoryVals[I]);
+    for I := 0 to High(MemoryKeys) do
+      if MemoryKeys[I] <> '' then
+        AddOrUpdateFeature(StepFeats, Count,
+          GetFeat('memory'#9 + MemoryKeys[I]), MemoryVals[I]);
+  end;
 
   SetLength(StepFeats, Count);
 end;
@@ -959,7 +972,7 @@ type
     LocalEdgeOff: ^TNGIntArray;
     FeatIsWithPrev: ^TNGBoolArray;
     NumToks, H1, H2: Integer;
-    UseDeep, UseGELU: Boolean;
+    UseGraph, UseDeep, UseGELU: Boolean;
     DeepScale, LabelSmooth, DropoutRate: Single;
     BatchFeatCount, BatchEdgeCount: Integer;
   end;
@@ -1180,14 +1193,15 @@ begin
       else
         FillChar(Logits[0], NumToks * SizeOf(Single), 0);
 
-      { Ramo Wide (CSR) }
-      for I := 0 to High(FCtx^.Samples^[SIdx].Feats) do
-      begin
-        FID := FCtx^.Samples^[SIdx].Feats[I].FeatureID;
-        Val := FCtx^.Samples^[SIdx].Feats[I].Value;
-        for EIdx := FCtx^.RowStart^[FID] to FCtx^.RowStart^[FID + 1] - 1 do
-          Logits[FCtx^.EdgeTok^[EIdx]] := Logits[FCtx^.EdgeTok^[EIdx]] + Val * FCtx^.W_Sp^[EIdx];
-      end;
+      { Ramo Wide (CSR — ativo apenas quando UseGraph = True) }
+      if FCtx^.UseGraph then
+        for I := 0 to High(FCtx^.Samples^[SIdx].Feats) do
+        begin
+          FID := FCtx^.Samples^[SIdx].Feats[I].FeatureID;
+          Val := FCtx^.Samples^[SIdx].Feats[I].Value;
+          for EIdx := FCtx^.RowStart^[FID] to FCtx^.RowStart^[FID + 1] - 1 do
+            Logits[FCtx^.EdgeTok^[EIdx]] := Logits[FCtx^.EdgeTok^[EIdx]] + Val * FCtx^.W_Sp^[EIdx];
+        end;
 
       { Ramo Deep (MLP conjunto com warmup suave + dropout opcional) }
       if FCtx^.UseDeep and (DScale > 0.0) then
@@ -1291,16 +1305,17 @@ begin
       for J := 0 to NumToks - 1 do
         LocalGradBOut[J] := LocalGradBOut[J] + Probs[J];
 
-      { Gradiente Ramo Wide }
-      for I := 0 to High(FCtx^.Samples^[SIdx].Feats) do
-      begin
-        FID := FCtx^.Samples^[SIdx].Feats[I].FeatureID;
-        LFID := FCtx^.FeatToLocal^[FID];
-        EOff := FCtx^.LocalEdgeOff^[LFID] - FCtx^.RowStart^[FID];
-        Val := FCtx^.Samples^[SIdx].Feats[I].Value;
-        for EIdx := FCtx^.RowStart^[FID] to FCtx^.RowStart^[FID + 1] - 1 do
-          LocalG_Sp[EOff + EIdx] := LocalG_Sp[EOff + EIdx] + Val * Probs[FCtx^.EdgeTok^[EIdx]];
-      end;
+      { Gradiente Ramo Wide (ativo apenas quando UseGraph = True) }
+      if FCtx^.UseGraph then
+        for I := 0 to High(FCtx^.Samples^[SIdx].Feats) do
+        begin
+          FID := FCtx^.Samples^[SIdx].Feats[I].FeatureID;
+          LFID := FCtx^.FeatToLocal^[FID];
+          EOff := FCtx^.LocalEdgeOff^[LFID] - FCtx^.RowStart^[FID];
+          Val := FCtx^.Samples^[SIdx].Feats[I].Value;
+          for EIdx := FCtx^.RowStart^[FID] to FCtx^.RowStart^[FID + 1] - 1 do
+            LocalG_Sp[EOff + EIdx] := LocalG_Sp[EOff + EIdx] + Val * Probs[FCtx^.EdgeTok^[EIdx]];
+        end;
 
       { Backpropagation completo Ramo Deep (sem corte artificial -0.25) }
       if FCtx^.UseDeep and (DScale > 0.0) then
@@ -1429,9 +1444,13 @@ var
   Perm: TNGIntArray;
   SwapTmp, SIdx, FID, TID, RowOff, EdgeCnt, WIdx, NumWorkers, SliceStart, SliceEnd, SliceSize: Integer;
   EpochStartTime: QWord;
-  AbortFlag: Boolean;
+  AbortFlag, EffUseGraph, EffUseDeep, UseGLNow: Boolean;
   SharedCtx: TSharedFitCtx;
   Workers: array of TNGMiniBatchWorker;
+  GLAcc: TNGOpenGLAccelerator;
+  BH1Pre, BH1Act, BH2Pre, BH2Act, BLogits, BProbs, BGradH2, BGradH2Pre, BGradH1, BGradH1Pre: TNGSingleArr;
+  BI, BestTokGL, OffH1, OffH2, OffTok: Integer;
+  MaxLGL, SumExpGL, SWGL, SmoothGL, SmoothUniGL: Single;
 
   {$PUSH}{$Q-}{$R-}
   function NextRandFloat: Single;
@@ -1515,14 +1534,15 @@ var
       else
         FillChar(VLogits[0], NumToks * SizeOf(Single), 0);
 
-      for II := 0 to High(ValSamples[SI].Feats) do
-      begin
-        FF := ValSamples[SI].Feats[II].FeatureID;
-        if (FF < 0) or (FF >= NumFeats) then Continue;
-        VV := ValSamples[SI].Feats[II].Value;
-        for EE := RowStart[FF] to RowStart[FF + 1] - 1 do
-          VLogits[EdgeTok[EE]] := VLogits[EdgeTok[EE]] + VV * W_Sp[EE];
-      end;
+      if FUseGraph then
+        for II := 0 to High(ValSamples[SI].Feats) do
+        begin
+          FF := ValSamples[SI].Feats[II].FeatureID;
+          if (FF < 0) or (FF >= NumFeats) then Continue;
+          VV := ValSamples[SI].Feats[II].Value;
+          for EE := RowStart[FF] to RowStart[FF + 1] - 1 do
+            VLogits[EdgeTok[EE]] := VLogits[EdgeTok[EE]] + VV * W_Sp[EE];
+        end;
 
       if FUseHiddenLayers and (DScaleVal > 0.0) then
       begin
@@ -1578,6 +1598,11 @@ var
 begin
   Result := nil;
   if Length(Examples) = 0 then Exit;
+
+  EffUseGraph := FUseGraph;
+  if not EffUseGraph then
+    FUseHiddenLayers := True;
+  EffUseDeep := FUseHiddenLayers;
 
   { 0. Balanceamento automatico de pesos entre exemplos limpos e heuristicos ruidosos }
   CleanMass := 0.0;
@@ -1655,22 +1680,25 @@ begin
       AdvanceMemory(MemKeys, MemVals, MemCount, AnsTokens[TokIdx]);
     end;
 
-    ExTokCount := 0;
-    for TokIdx := 0 to High(AnsTokens) do
+    if EffUseGraph then
     begin
-      TID := EnsureToken(AnsTokens[TokIdx]);
-      TokPos := 0;
-      while (TokPos < ExTokCount) and (ExTokIDs[TokPos] <> TID) do Inc(TokPos);
-      if TokPos = ExTokCount then
+      ExTokCount := 0;
+      for TokIdx := 0 to High(AnsTokens) do
       begin
-        ExTokIDs[ExTokCount] := TID;
-        Inc(ExTokCount);
+        TID := EnsureToken(AnsTokens[TokIdx]);
+        TokPos := 0;
+        while (TokPos < ExTokCount) and (ExTokIDs[TokPos] <> TID) do Inc(TokPos);
+        if TokPos = ExTokCount then
+        begin
+          ExTokIDs[ExTokCount] := TID;
+          Inc(ExTokCount);
+        end;
       end;
+      for SIdx := FirstSample to SampleCount - 1 do
+        for I := 0 to High(Samples[SIdx].Feats) do
+          for TokPos := 0 to ExTokCount - 1 do
+            AddPair(Samples[SIdx].Feats[I].FeatureID, ExTokIDs[TokPos]);
     end;
-    for SIdx := FirstSample to SampleCount - 1 do
-      for I := 0 to High(Samples[SIdx].Feats) do
-        for TokPos := 0 to ExTokCount - 1 do
-          AddPair(Samples[SIdx].Feats[I].FeatureID, ExTokIDs[TokPos]);
   end;
 
   SetLength(Samples, SampleCount);
@@ -1740,16 +1768,21 @@ begin
   for FID := 0 to NumFeats - 1 do
     FeatIsWithPrev[FID] := (Pos('with_prev'#9, FFeatures[FID]) = 1);
 
-  { 2. Monta o Ramo Wide esparso (CSR) }
-  for FID := 0 to Min(High(FSparseEdges), NumFeats - 1) do
-    for K := 0 to High(FSparseEdges[FID]) do
-    begin
-      TID := FSparseEdges[FID][K].TargetID;
-      if (TID >= 0) and (TID < NumToks) then
-        AddPair(FID, TID);
-    end;
-  if PairCount > 1 then
-    SortPairs(0, PairCount - 1);
+  { 2. Monta o Ramo Wide esparso (CSR — apenas quando EffUseGraph = True) }
+  if EffUseGraph then
+  begin
+    for FID := 0 to Min(High(FSparseEdges), NumFeats - 1) do
+      for K := 0 to High(FSparseEdges[FID]) do
+      begin
+        TID := FSparseEdges[FID][K].TargetID;
+        if (TID >= 0) and (TID < NumToks) then
+          AddPair(FID, TID);
+      end;
+    if PairCount > 1 then
+      SortPairs(0, PairCount - 1);
+  end
+  else
+    PairCount := 0;
 
   SetLength(RowStart, NumFeats + 1);
   for I := 0 to NumFeats do RowStart[I] := 0;
@@ -1883,10 +1916,34 @@ begin
   SharedCtx.NumToks := NumToks;
   SharedCtx.H1 := H1;
   SharedCtx.H2 := H2;
-  SharedCtx.UseDeep := FUseHiddenLayers;
+  SharedCtx.UseGraph := EffUseGraph;
+  SharedCtx.UseDeep := EffUseDeep;
   SharedCtx.UseGELU := FUseGELU;
   SharedCtx.LabelSmooth := EnsureRange(FLabelSmoothing, 0.0, 0.25);
   SharedCtx.DropoutRate := EnsureRange(FDropoutRate, 0.0, 0.5);
+
+  GLAcc := nil;
+  if FUseOpenGL and EffUseDeep then
+  begin
+    GLAcc := TNGOpenGLAccelerator.Create;
+    GLAcc.Initialize;
+    FLastOpenGLStatus := GLAcc.SummaryText;
+    if GLAcc.Available then
+    begin
+      SetLength(BH1Pre, EffBatchSize * H1);
+      SetLength(BH1Act, EffBatchSize * H1);
+      SetLength(BH2Pre, EffBatchSize * H2);
+      SetLength(BH2Act, EffBatchSize * H2);
+      SetLength(BLogits, EffBatchSize * NumToks);
+      SetLength(BProbs, EffBatchSize * NumToks);
+      SetLength(BGradH2, EffBatchSize * H2);
+      SetLength(BGradH2Pre, EffBatchSize * H2);
+      SetLength(BGradH1, EffBatchSize * H1);
+      SetLength(BGradH1Pre, EffBatchSize * H1);
+    end;
+  end
+  else
+    FLastOpenGLStatus := 'CPU Multi-Thread';
 
   SetLength(Workers, NumWorkers);
   for WIdx := 0 to NumWorkers - 1 do
@@ -1915,13 +1972,13 @@ begin
           Perm[J] := SwapTmp;
         end;
 
-      { Warmup suave do Ramo Deep (ativo desde o inicio, sem congelar metade do treino) }
-      if FUseHiddenLayers then
+      { Warmup suave do Ramo Deep (ativo desde a época 1 em 100% quando Sem Grafo) }
+      if EffUseDeep then
       begin
-        if FDeepWarmupEpochs > 1 then
-          DeepScale := Min(1.0, Epoch / FDeepWarmupEpochs)
+        if (not EffUseGraph) or (FDeepWarmupEpochs <= 1) then
+          DeepScale := 1.0
         else
-          DeepScale := 1.0;
+          DeepScale := Min(1.0, Epoch / FDeepWarmupEpochs);
       end
       else
         DeepScale := 0.0;
@@ -1960,26 +2017,17 @@ begin
         SharedCtx.BatchFeatCount := BatchFeatCount;
         SharedCtx.BatchEdgeCount := BatchEdgeCount;
 
-        { Dispara workers paralelos sobre fatias do mini-batch }
-        SliceSize := (BatchLen + NumWorkers - 1) div NumWorkers;
-        for WIdx := 0 to NumWorkers - 1 do
-        begin
-          SliceStart := BatchStart + WIdx * SliceSize;
-          SliceEnd := Min(BatchEnd, SliceStart + SliceSize - 1);
-          if SliceStart <= SliceEnd then
-            Workers[WIdx].RunSlice(SliceStart, SliceEnd);
-        end;
-
-        { Aguarda workers e reduz gradientes em ordem deterministica }
+        { Zera acumuladores de gradiente deste mini-batch }
         for K := 0 to BatchFeatCount - 1 do
         begin
           FID := ActiveFeatList[K];
-          for EIdx := RowStart[FID] to RowStart[FID + 1] - 1 do G_Sp[EIdx] := 0.0;
-          if FUseHiddenLayers then
+          if EffUseGraph then
+            for EIdx := RowStart[FID] to RowStart[FID + 1] - 1 do G_Sp[EIdx] := 0.0;
+          if EffUseDeep then
             FillChar(GradW1[FID * H1], H1 * SizeOf(Single), 0);
         end;
         FillChar(GradBOut[0], NumToks * SizeOf(Single), 0);
-        if FUseHiddenLayers then
+        if EffUseDeep then
         begin
           FillChar(GradB1[0], H1 * SizeOf(Single), 0);
           FillChar(GradW2[0], Length(GradW2) * SizeOf(Single), 0);
@@ -1987,43 +2035,211 @@ begin
           FillChar(GradWOut[0], Length(GradWOut) * SizeOf(Single), 0);
         end;
 
-        BatchWeightSum := 0.0;
-        for WIdx := 0 to NumWorkers - 1 do
+        UseGLNow := Assigned(GLAcc) and GLAcc.Available and EffUseDeep and (DeepScale > 0.0) and
+                    (BatchLen >= 16) and (NumToks >= 64);
+
+        if UseGLNow then
         begin
-          SliceStart := BatchStart + WIdx * SliceSize;
-          SliceEnd := Min(BatchEnd, SliceStart + SliceSize - 1);
-          if SliceStart > SliceEnd then Continue;
-          Workers[WIdx].WaitDone;
+          { Caminho acelerado por GPU OpenGL 4.3+ Compute Shaders }
+          SmoothGL := SharedCtx.LabelSmooth;
+          if NumToks > 0 then SmoothUniGL := SmoothGL / NumToks else SmoothUniGL := 0.0;
+          BatchWeightSum := 0.0;
 
-          EpochLossSum := EpochLossSum + Workers[WIdx].LossSum;
-          EpochAccSum := EpochAccSum + Workers[WIdx].AccCount;
-          EpochWeightSum := EpochWeightSum + Workers[WIdx].WeightSum;
-          BatchWeightSum := BatchWeightSum + Workers[WIdx].WeightSum;
-
-          for J := 0 to NumToks - 1 do
-            GradBOut[J] := GradBOut[J] + Workers[WIdx].LocalGradBOut[J];
-
-          for K := 0 to BatchFeatCount - 1 do
+          { 1. Gather esparso (CPU): FBOut + Ramo Wide (se EffUseGraph) e Feats -> H1 }
+          for BI := 0 to BatchLen - 1 do
           begin
-            FID := ActiveFeatList[K];
-            EOff := LocalEdgeOff[K] - RowStart[FID];
-            for EIdx := RowStart[FID] to RowStart[FID + 1] - 1 do
-              G_Sp[EIdx] := G_Sp[EIdx] + Workers[WIdx].LocalG_Sp[EOff + EIdx];
-            if FUseHiddenLayers and (not FeatIsWithPrev[FID]) then
+            SIdx := Perm[BatchStart + BI];
+            OffTok := BI * NumToks;
+            OffH1 := BI * H1;
+            Move(FBOut[0], BLogits[OffTok], NumToks * SizeOf(Single));
+            Move(FB1[0], BH1Pre[OffH1], H1 * SizeOf(Single));
+
+            for I := 0 to High(Samples[SIdx].Feats) do
             begin
-              RowOff := FID * H1;
-              LFID := K * H1;
-              for J := 0 to H1 - 1 do
-                GradW1[RowOff + J] := GradW1[RowOff + J] + Workers[WIdx].LocalGradW1[LFID + J];
+              FID := Samples[SIdx].Feats[I].FeatureID;
+              Val := Samples[SIdx].Feats[I].Value;
+              if EffUseGraph then
+                for EIdx := RowStart[FID] to RowStart[FID + 1] - 1 do
+                  BLogits[OffTok + EdgeTok[EIdx]] := BLogits[OffTok + EdgeTok[EIdx]] + Val * W_Sp[EIdx];
+              if not FeatIsWithPrev[FID] then
+              begin
+                RowOff := FID * H1;
+                for J := 0 to H1 - 1 do
+                  BH1Pre[OffH1 + J] := BH1Pre[OffH1 + J] + Val * FW1[RowOff + J];
+              end;
+            end;
+            for J := 0 to H1 - 1 do
+              BH1Act[OffH1 + J] := ActFn(BH1Pre[OffH1 + J]);
+          end;
+
+          { 2. Forward H1 -> H2 na GPU OpenGL }
+          GLAcc.MatMul(BH1Act, FW2, BH2Pre, BatchLen, H1, H2, False, 1.0);
+          for BI := 0 to BatchLen - 1 do
+          begin
+            OffH2 := BI * H2;
+            for J := 0 to H2 - 1 do
+            begin
+              BH2Pre[OffH2 + J] := BH2Pre[OffH2 + J] + FB2[J];
+              BH2Act[OffH2 + J] := ActFn(BH2Pre[OffH2 + J]);
             end;
           end;
 
-          if FUseHiddenLayers then
+          { 3. Forward H2 -> Logits (acumulando sobre BLogits) na GPU OpenGL }
+          GLAcc.MatMul(BH2Act, FWOut, BLogits, BatchLen, H2, NumToks, True, DeepScale);
+
+          { 4. Softmax, Loss, Label Smoothing, GradBOut e Grad Wide (se EffUseGraph) }
+          for BI := 0 to BatchLen - 1 do
           begin
-            for I := 0 to H1 - 1 do GradB1[I] := GradB1[I] + Workers[WIdx].LocalGradB1[I];
-            for I := 0 to High(FW2) do GradW2[I] := GradW2[I] + Workers[WIdx].LocalGradW2[I];
-            for I := 0 to H2 - 1 do GradB2[I] := GradB2[I] + Workers[WIdx].LocalGradB2[I];
-            for I := 0 to High(FWOut) do GradWOut[I] := GradWOut[I] + Workers[WIdx].LocalGradWOut[I];
+            SIdx := Perm[BatchStart + BI];
+            TID := Samples[SIdx].TargetID;
+            SWGL := Samples[SIdx].Weight;
+            BatchWeightSum := BatchWeightSum + SWGL;
+            EpochWeightSum := EpochWeightSum + SWGL;
+            OffTok := BI * NumToks;
+
+            MaxLGL := BLogits[OffTok];
+            BestTokGL := 0;
+            for J := 1 to NumToks - 1 do
+              if BLogits[OffTok + J] > MaxLGL then
+              begin
+                MaxLGL := BLogits[OffTok + J];
+                BestTokGL := J;
+              end;
+            if BestTokGL = TID then
+              EpochAccSum := EpochAccSum + SWGL;
+
+            SumExpGL := 0.0;
+            for J := 0 to NumToks - 1 do
+            begin
+              if BLogits[OffTok + J] - MaxLGL > -35.0 then
+                BProbs[OffTok + J] := Exp(BLogits[OffTok + J] - MaxLGL)
+              else
+                BProbs[OffTok + J] := 0.0;
+              SumExpGL := SumExpGL + BProbs[OffTok + J];
+            end;
+            for J := 0 to NumToks - 1 do
+              BProbs[OffTok + J] := BProbs[OffTok + J] / SumExpGL;
+
+            EpochLossSum := EpochLossSum - SWGL * Ln(Max(1e-12, BProbs[OffTok + TID]));
+
+            if SmoothGL > 0.0 then
+            begin
+              for J := 0 to NumToks - 1 do
+                BProbs[OffTok + J] := (BProbs[OffTok + J] - SmoothUniGL) * SWGL;
+              BProbs[OffTok + TID] := BProbs[OffTok + TID] - (1.0 - SmoothGL) * SWGL;
+            end
+            else
+            begin
+              for J := 0 to NumToks - 1 do
+                BProbs[OffTok + J] := BProbs[OffTok + J] * SWGL;
+              BProbs[OffTok + TID] := BProbs[OffTok + TID] - SWGL;
+            end;
+
+            for J := 0 to NumToks - 1 do
+              GradBOut[J] := GradBOut[J] + BProbs[OffTok + J];
+
+            if EffUseGraph then
+              for I := 0 to High(Samples[SIdx].Feats) do
+              begin
+                FID := Samples[SIdx].Feats[I].FeatureID;
+                Val := Samples[SIdx].Feats[I].Value;
+                for EIdx := RowStart[FID] to RowStart[FID + 1] - 1 do
+                  G_Sp[EIdx] := G_Sp[EIdx] + Val * BProbs[OffTok + EdgeTok[EIdx]];
+              end;
+          end;
+
+          { 5. Backward WOut e dH2 na GPU OpenGL }
+          GLAcc.MatMulATB(BH2Act, BProbs, GradWOut, BatchLen, H2, NumToks, False, DeepScale);
+          GLAcc.MatMulABT(BProbs, FWOut, BGradH2, BatchLen, NumToks, H2, False, DeepScale);
+
+          for BI := 0 to BatchLen - 1 do
+          begin
+            OffH2 := BI * H2;
+            for J := 0 to H2 - 1 do
+            begin
+              BGradH2Pre[OffH2 + J] := BGradH2[OffH2 + J] * ActDerivFn(BH2Pre[OffH2 + J]);
+              GradB2[J] := GradB2[J] + BGradH2Pre[OffH2 + J];
+            end;
+          end;
+
+          { 6. Backward W2 e dH1 na GPU OpenGL }
+          GLAcc.MatMulATB(BH1Act, BGradH2Pre, GradW2, BatchLen, H1, H2, False, 1.0);
+          GLAcc.MatMulABT(BGradH2Pre, FW2, BGradH1, BatchLen, H2, H1, False, 1.0);
+
+          { 7. Derivada H1 e scatter esparso em GradW1 }
+          for BI := 0 to BatchLen - 1 do
+          begin
+            SIdx := Perm[BatchStart + BI];
+            OffH1 := BI * H1;
+            for J := 0 to H1 - 1 do
+            begin
+              BGradH1Pre[OffH1 + J] := BGradH1[OffH1 + J] * ActDerivFn(BH1Pre[OffH1 + J]);
+              GradB1[J] := GradB1[J] + BGradH1Pre[OffH1 + J];
+            end;
+            for I := 0 to High(Samples[SIdx].Feats) do
+            begin
+              FID := Samples[SIdx].Feats[I].FeatureID;
+              if FeatIsWithPrev[FID] then Continue;
+              Val := Samples[SIdx].Feats[I].Value;
+              RowOff := FID * H1;
+              for J := 0 to H1 - 1 do
+                GradW1[RowOff + J] := GradW1[RowOff + J] + Val * BGradH1Pre[OffH1 + J];
+            end;
+          end;
+        end
+        else
+        begin
+          { Caminho CPU Multi-Thread paralelo }
+          SliceSize := (BatchLen + NumWorkers - 1) div NumWorkers;
+          for WIdx := 0 to NumWorkers - 1 do
+          begin
+            SliceStart := BatchStart + WIdx * SliceSize;
+            SliceEnd := Min(BatchEnd, SliceStart + SliceSize - 1);
+            if SliceStart <= SliceEnd then
+              Workers[WIdx].RunSlice(SliceStart, SliceEnd);
+          end;
+
+          BatchWeightSum := 0.0;
+          for WIdx := 0 to NumWorkers - 1 do
+          begin
+            SliceStart := BatchStart + WIdx * SliceSize;
+            SliceEnd := Min(BatchEnd, SliceStart + SliceSize - 1);
+            if SliceStart > SliceEnd then Continue;
+            Workers[WIdx].WaitDone;
+
+            EpochLossSum := EpochLossSum + Workers[WIdx].LossSum;
+            EpochAccSum := EpochAccSum + Workers[WIdx].AccCount;
+            EpochWeightSum := EpochWeightSum + Workers[WIdx].WeightSum;
+            BatchWeightSum := BatchWeightSum + Workers[WIdx].WeightSum;
+
+            for J := 0 to NumToks - 1 do
+              GradBOut[J] := GradBOut[J] + Workers[WIdx].LocalGradBOut[J];
+
+            for K := 0 to BatchFeatCount - 1 do
+            begin
+              FID := ActiveFeatList[K];
+              if EffUseGraph then
+              begin
+                EOff := LocalEdgeOff[K] - RowStart[FID];
+                for EIdx := RowStart[FID] to RowStart[FID + 1] - 1 do
+                  G_Sp[EIdx] := G_Sp[EIdx] + Workers[WIdx].LocalG_Sp[EOff + EIdx];
+              end;
+              if EffUseDeep and (not FeatIsWithPrev[FID]) then
+              begin
+                RowOff := FID * H1;
+                LFID := K * H1;
+                for J := 0 to H1 - 1 do
+                  GradW1[RowOff + J] := GradW1[RowOff + J] + Workers[WIdx].LocalGradW1[LFID + J];
+              end;
+            end;
+
+            if EffUseDeep then
+            begin
+              for I := 0 to H1 - 1 do GradB1[I] := GradB1[I] + Workers[WIdx].LocalGradB1[I];
+              for I := 0 to High(FW2) do GradW2[I] := GradW2[I] + Workers[WIdx].LocalGradW2[I];
+              for I := 0 to H2 - 1 do GradB2[I] := GradB2[I] + Workers[WIdx].LocalGradB2[I];
+              for I := 0 to High(FWOut) do GradWOut[I] := GradWOut[I] + Workers[WIdx].LocalGradWOut[I];
+            end;
           end;
         end;
 
@@ -2231,6 +2447,12 @@ begin
         Break;
     end;
   finally
+    if Assigned(GLAcc) then
+    begin
+      if GLAcc.Available then
+        FLastOpenGLStatus := Format('%s (%d dispatches GPU)', [GLAcc.SummaryText, GLAcc.Dispatches]);
+      GLAcc.Free;
+    end;
     for WIdx := 0 to NumWorkers - 1 do
       Workers[WIdx].Free;
   end;
@@ -2358,18 +2580,19 @@ begin
   else
     for J := 0 to NumToks - 1 do Scores[J] := 0.0;
 
-  { 1. Contribuição do Ramo Wide (Grafo Esparso) }
-  for I := 0 to High(ActiveFeats) do
-  begin
-    FID := ActiveFeats[I].FeatureID;
-    ActVal := ActiveFeats[I].Value;
-    if (FID >= 0) and (FID < Length(FSparseEdges)) then
-      for J := 0 to High(FSparseEdges[FID]) do
-      begin
-        TID := FSparseEdges[FID][J].TargetID;
-        Scores[TID] := Scores[TID] + ActVal * FSparseEdges[FID][J].Weight;
-      end;
-  end;
+  { 1. Contribuição do Ramo Wide (Grafo Esparso — apenas quando FUseGraph = True) }
+  if FUseGraph then
+    for I := 0 to High(ActiveFeats) do
+    begin
+      FID := ActiveFeats[I].FeatureID;
+      ActVal := ActiveFeats[I].Value;
+      if (FID >= 0) and (FID < Length(FSparseEdges)) then
+        for J := 0 to High(FSparseEdges[FID]) do
+        begin
+          TID := FSparseEdges[FID][J].TargetID;
+          Scores[TID] := Scores[TID] + ActVal * FSparseEdges[FID][J].Weight;
+        end;
+    end;
 
   { 2. Contribuição do Ramo Deep (Camadas Ocultas Não-Lineares SiLU) }
   if FUseHiddenLayers and (Length(FW1) > 0) and (Length(FWOut) = FHiddenDim2 * NumToks) then
@@ -2622,6 +2845,7 @@ begin
     RootObj.Add('engine', 'pascal-deep-mlp-v8');
     RootObj.Add('decay', FDecay);
     RootObj.Add('confidence', FConfidence);
+    RootObj.Add('use_graph', FUseGraph);
     RootObj.Add('use_hidden_layers', FUseHiddenLayers);
     RootObj.Add('hidden_dim1', FHiddenDim1);
     RootObj.Add('hidden_dim2', FHiddenDim2);
@@ -2993,6 +3217,7 @@ begin
       RootObj := TJSONObject(JData);
       FDecay := RootObj.Get('decay', 0.65);
       FConfidence := RootObj.Get('confidence', 0.10);
+      FUseGraph := RootObj.Get('use_graph', True);
       FUseHiddenLayers := RootObj.Get('use_hidden_layers', False);
       FHiddenDim1 := RootObj.Get('hidden_dim1', 96);
       FHiddenDim2 := RootObj.Get('hidden_dim2', 48);
@@ -3366,6 +3591,7 @@ begin
     RootObj.Add('quantization', 'int8-per-row');
     RootObj.Add('decay', FDecay);
     RootObj.Add('confidence', FConfidence);
+    RootObj.Add('use_graph', FUseGraph);
     RootObj.Add('use_hidden_layers', FUseHiddenLayers);
     RootObj.Add('hidden_dim1', FHiddenDim1);
     RootObj.Add('hidden_dim2', FHiddenDim2);
@@ -3517,6 +3743,7 @@ begin
       Obj := Data as TJSONObject;
       FDecay := Obj.Get('decay', 0.65);
       FConfidence := Obj.Get('confidence', 0.10);
+      FUseGraph := Obj.Get('use_graph', True);
       FUseHiddenLayers := Obj.Get('use_hidden_layers', True);
       FHiddenDim1 := Obj.Get('hidden_dim1', 96);
       FHiddenDim2 := Obj.Get('hidden_dim2', 48);

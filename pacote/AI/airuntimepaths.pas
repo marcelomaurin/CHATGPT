@@ -29,10 +29,19 @@ function AIResolvePythonLibrary(const ARuntimeRoot: string): string;
 function AIResolveLibDataChannel(const ABaseDir: string = ''): string;
 function AIResolveOpenSSLDirectory(const ABaseDir: string = ''): string;
 function AIResolveOpenSSLLibraries(const ABaseDir: string; out ASSLLib, ACryptoLib: string): Boolean;
+function AIEnsureOpenSSLRuntimeLoaded(const ABaseDir: string = ''): Boolean;
 function AILoadRuntimeInfo(const AIniFile: string; out AInfo: TAIRuntimeInfo; out AError: string): Boolean;
 procedure AIFillDefaultRuntimeInfo(out AInfo: TAIRuntimeInfo);
 
 implementation
+
+uses
+  {$IFDEF MSWINDOWS}Windows,{$ENDIF}
+  openssl;
+
+{$IFDEF MSWINDOWS}
+function SetDllDirectoryW(lpPathName: PWideChar): BOOL; stdcall; external 'kernel32.dll' name 'SetDllDirectoryW';
+{$ENDIF}
 
 function AIGetRuntimeFolderName: string;
 begin
@@ -124,8 +133,8 @@ end;
 
 function AIResolveOpenSSLDirectory(const ABaseDir: string): string;
 var
-  SearchRoots: array[0..3] of string;
-  ArchFolder: string;
+  SearchRoots: array[0..4] of string;
+  ArchFolder, SSLFile, CryptoFile: string;
   I: Integer;
   Candidate: string;
 begin
@@ -133,22 +142,42 @@ begin
   {$IFDEF MSWINDOWS}
     {$IFDEF WIN64}
     ArchFolder := 'x64';
+    SSLFile := 'libssl-1_1-x64.dll';
+    CryptoFile := 'libcrypto-1_1-x64.dll';
     {$ELSE}
     ArchFolder := 'X86';
+    SSLFile := 'libssl-1_1.dll';
+    CryptoFile := 'libcrypto-1_1.dll';
     {$ENDIF}
   {$ELSE}
   ArchFolder := '';
+  SSLFile := '';
+  CryptoFile := '';
   {$ENDIF}
 
   SearchRoots[0] := ABaseDir;
   SearchRoots[1] := ExtractFilePath(ParamStr(0));
   SearchRoots[2] := ExpandFileName(ExtractFilePath(ParamStr(0)) + '..' + DirectorySeparator);
   SearchRoots[3] := ExpandFileName(ExtractFilePath(ParamStr(0)) + '..' + DirectorySeparator + '..' + DirectorySeparator);
+  SearchRoots[4] := ExpandFileName(ExtractFilePath(ParamStr(0)) + '..' + DirectorySeparator + '..' + DirectorySeparator + '..' + DirectorySeparator);
 
   for I := 0 to High(SearchRoots) do
   begin
     if SearchRoots[I] = '' then Continue;
-    // Check runtime/OpenSSL/1.1.1.10/
+    {$IFDEF MSWINDOWS}
+    { 1. DLLs instaladas diretamente na pasta do executavel/raiz }
+    if FileExists(AICombinePath(SearchRoots[I], SSLFile)) and
+       FileExists(AICombinePath(SearchRoots[I], CryptoFile)) then
+      Exit(ExcludeTrailingPathDelimiter(SearchRoots[I]));
+
+    { 2. Pasta runtime/openssl (instalador windows-x64/x86) }
+    Candidate := AICombinePath(SearchRoots[I], 'runtime' + DirectorySeparator + 'openssl');
+    if FileExists(AICombinePath(Candidate, SSLFile)) and
+       FileExists(AICombinePath(Candidate, CryptoFile)) then
+      Exit(Candidate);
+    {$ENDIF}
+
+    { 3. Pasta runtime/OpenSSL/1.1.1.10/<x64|X86> do repositorio }
     Candidate := AICombinePath(SearchRoots[I], 'runtime' + DirectorySeparator + 'OpenSSL' + DirectorySeparator + '1.1.1.10' + DirectorySeparator + ArchFolder);
     if DirectoryExists(Candidate) then
       Exit(Candidate);
@@ -197,6 +226,30 @@ begin
   ACryptoLib := 'libcrypto.so.1.1';
   Result := True;
   {$ENDIF}
+end;
+
+function AIEnsureOpenSSLRuntimeLoaded(const ABaseDir: string): Boolean;
+var
+  SSLLib, CryptoLib, SSLDir: string;
+  {$IFDEF MSWINDOWS}
+  WDir: WideString;
+  {$ENDIF}
+begin
+  if IsSSLloaded then Exit(True);
+  {$IFDEF MSWINDOWS}
+  if AIResolveOpenSSLLibraries(ABaseDir, SSLLib, CryptoLib) then
+  begin
+    SSLDir := ExtractFileDir(SSLLib);
+    if SSLDir <> '' then
+    begin
+      WDir := UTF8Decode(SSLDir);
+      SetDllDirectoryW(PWideChar(WDir));
+    end;
+    DLLSSLName3 := SSLLib;
+    DLLUtilName2 := CryptoLib;
+  end;
+  {$ENDIF}
+  Result := InitSSLInterface;
 end;
 
 procedure AIFillDefaultRuntimeInfo(out AInfo: TAIRuntimeInfo);

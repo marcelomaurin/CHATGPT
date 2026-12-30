@@ -1,0 +1,152 @@
+{
+  "base": "base_pretreino",
+  "executado_em": "2026-12-30T17:22:32",
+  "epochs": 50,
+  "learning_rate": 0.05,
+  "confidence_calibrada": 0.12,
+  "tokens": 1627,
+  "features": 27682,
+  "edges_ngs": 1317664,
+  "modelo_ngs": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\modelos\\neurograph_pretreino.ngs",
+  "modelo_ngs_bytes": 16638336,
+  "modelo_ngm": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\modelos\\neurograph_pretreino.ngm",
+  "ngm_info": {
+    "tokens": 1627,
+    "edges": 246711,
+    "bytes": 19615999
+  },
+  "metricas_treino": {
+    "total": 372,
+    "positivos_total": 360,
+    "positivos_acertos_f1_065": 355,
+    "f1_medio_positivos": 0.9847,
+    "negativos_total": 12,
+    "negativos_abstencao_correta": 12,
+    "taxa_abstencao_negativos": 1.0,
+    "amostra": [
+      {
+        "q": "este foi o meu primeiro",
+        "esperado": "romance escrito aí vão muitos anos dado em nova edição não lhe",
+        "predito": "romance escrito aí vão muitos anos dado em nova edição não lhe",
+        "f1": 1.0,
+        "ok": true
+      },
+      {
+        "q": "publicado originalmente em folhetins a",
+        "esperado": "partir de 26091874 em o globo",
+        "predito": "partir de 26091874 em o globo",
+        "f1": 1.0,
+        "ok": true
+      },
+      {
+        "q": "esta nova edição de helena",
+        "esperado": "sai com várias emendas de linguagem e outras que não alteram a",
+        "predito": "sai com várias emendas de linguagem e outras que não alteram a",
+        "f1": 1.0,
+        "ok": true
+      },
+      {
+        "q": "a moça respondeu com um",
+        "esperado": "gesto e deu alguns passos a fim de ir ter com a",
+        "predito": "gesto e deu alguns passos a fim de ir ter com a",
+        "f1": 1.0,
+        "ok": true
+      },
+      {
+        "q": "folhetins a partir de março",
+        "esperado": "de 1880 na revista brasileira",
+        "predito": "de 1880 na revista brasileira",
+        "f1": 1.0,
+        "ok": true
+      },
+      {
+        "q": "aqui está o que contava",
+        "esperado": "há muitos anos um velho cônego da capela imperial",
+        "predito": "há muitos anos um velho cônego da capela imperial",
+        "f1": 1.0,
+        "ok": true
+      },
+      {
+        "q": "publicado em volume pela garnier",
+        "esperado": "rio de janeiro no mesmo ano de 1891 com substanciais diferenças com",
+        "predito": "rio de janeiro no mesmo ano de 1891 com substanciais diferenças com",
+        "f1": 1.0,
+        "ok": true
+      },
+      {
+        "q": "uma noite destas vindo da",
+        "esperado": "cidade para o engenho novo encontrei no trem da central um rapaz",
+        "predito": "cidade para o engenho novo encontrei no trem da central um rapaz",
+        "f1": 1.0,
+        "ok": true
+      }
+    ]
+  },
+  "metricas_validacao_paraphrase_abstencao": {
+    "total": 32,
+    "positivos_total": 24,
+    "positivos_acertos_f1_065": 24,
+    "f1_medio_positivos": 1.0,
+    "negativos_total": 8,
+    "negativos_abstencao_correta": 8,
+    "taxa_abstencao_negativos": 1.0,
+    "amostra": [
+      {
+        "q": "continue este foi o meu primeiro",
+        "esperado": "romance escrito aí vão muitos anos dado em nova edição não lhe",
+        "predito": "romance escrito aí vão muitos anos dado em nova edição não lhe",
+        "f1": 1.0,
+        "ok": true
+      },
+      {
+        "q": "continue uma casa tem muita vez",
+        "esperado": "as suas relíquias lembranças de um dia ou de outro da tristeza",
+        "predito": "as suas relíquias lembranças de um dia ou de outro da tristeza",
+        "f1": 1.0,
+        "ok": true
+      },
+      {
+        "q": "continue diz se muita coisa feroz",
+        "esperado": "a respeito da amizade das mulheres ora este conto tem por objeto",
+        "predito": "a respeito da amizade das mulheres ora este conto tem por objeto",
+        "f1": 1.0,
+        "ok": true
+      },
+      {
+        "q": "continue era uma tarde de agosto",
+        "esperado": "caía o sol e soprava um vento fresco e brando como para",
+        "predito": "caía o sol e soprava um vento fresco e brando como para",
+        "f1": 1.0,
+        "ok": true
+      },
+      {
+        "q": "continue lúcia e maria chamavam se",
+        "esperado": "as duas moças a segunda era antes conhecida pelo diminutivo mariquinhas que",
+        "predito": "as duas moças a segunda era antes conhecida pelo diminutivo mariquinhas que",
+        "f1": 1.0,
+        "ok": true
+      },
+      {
+        "q": "continue esta pergunta era feita pelo",
+        "esperado": "sr mateus com casa de louças à rua da saúde a um",
+        "predito": "sr mateus com casa de louças à rua da saúde a um",
+        "f1": 1.0,
+        "ok": true
+      },
+      {
+        "q": "continue não senhor replicou o dr",
+        "esperado": "leão de um modo grave e triste foi em 1600",
+        "predito": "leão de um modo grave e triste foi em 1600",
+        "f1": 1.0,
+        "ok": true
+      },
+      {
+        "q": "continue de repente honório olhou para",
+        "esperado": "o chão e viu uma carteira abaixar se apanhá la e guardá",
+        "predito": "o chão e viu uma carteira abaixar se apanhá la e guardá",
+        "f1": 1.0,
+        "ok": true
+      }
+    ]
+  }
+}

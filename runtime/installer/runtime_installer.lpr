@@ -5,8 +5,6 @@ program CHATGPTRuntimeInstaller;
 uses
   Interfaces, Forms, uruntimeinstaller;
 
-{$R *.res}
-
 begin
   RequireDerivedFormResource := False;
   Application.Scaled := True;

@@ -162,9 +162,11 @@ type
     FMode: TAINGMode;
     FModelPath: string;
     FMachadoModelDir: string;
+    FUseGraph: Boolean;
     FUseHiddenLayers: Boolean;
     FHiddenDim1: Integer;
     FHiddenDim2: Integer;
+    FUseOpenGL: Boolean;
     FDecay: Single;
     FConfidence: Single;
     FEpochs: Integer;
@@ -244,9 +246,11 @@ type
     property ModelPath: string read FModelPath write FModelPath;
     property MachadoModelDir: string read FMachadoModelDir write FMachadoModelDir;
 
+    property UseGraph: Boolean read FUseGraph write FUseGraph default True;
     property UseHiddenLayers: Boolean read FUseHiddenLayers write FUseHiddenLayers default True;
     property HiddenDim1: Integer read FHiddenDim1 write FHiddenDim1 default 96;
     property HiddenDim2: Integer read FHiddenDim2 write FHiddenDim2 default 48;
+    property UseOpenGL: Boolean read FUseOpenGL write FUseOpenGL default False;
     property Decay: Single read FDecay write FDecay;
     property Confidence: Single read FConfidence write FConfidence;
     property Epochs: Integer read FEpochs write FEpochs default 120;
@@ -1720,9 +1724,11 @@ begin
   FPrompt := 'Componente TAINeuroGraph: motor neural híbrido (Grafo Esparso + Deep MLP + TinyGPT int8 estilo Machadinho) 100% Free Pascal.';
 
   FMode := ngmWideDeep;
+  FUseGraph := True;
   FUseHiddenLayers := True;
   FHiddenDim1 := 96;
   FHiddenDim2 := 48;
+  FUseOpenGL := False;
   FDecay := 0.65;
   FConfidence := 0.10;
   FEpochs := 120;
@@ -1795,9 +1801,11 @@ end;
 
 procedure TAINeuroGraph.SyncEngineConfig;
 begin
+  FEngine.UseGraph := FUseGraph;
   FEngine.UseHiddenLayers := FUseHiddenLayers;
   FEngine.HiddenDim1 := FHiddenDim1;
   FEngine.HiddenDim2 := FHiddenDim2;
+  FEngine.UseOpenGL := FUseOpenGL;
   FEngine.Decay := FDecay;
   FEngine.Confidence := FConfidence;
   FEngine.UseCosineDecay := FUseCosineDecay;

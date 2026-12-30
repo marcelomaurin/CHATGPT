@@ -149,3 +149,12 @@ NeuroGraph/treino/.stop_training
 
 # Arquivos temporarios de gravacao de modelos do NeuroGraph
 NeuroGraph/**/*.tmp
+
+# Corpus baixados e binarios gerados nas bases de pre-treino do NeuroGraph
+NeuroGraph/treino/bases/*/documentos_referencia/
+NeuroGraph/treino/bases/*/dados/corpus_*.txt
+NeuroGraph/treino/bases/*/modelos/*.ngs
+NeuroGraph/treino/bases/*/modelos/*.ngm
+NeuroGraph/treino/bases/*/modelos/*.ngq8
+NeuroGraph/treino/bases/*/modelos/**/modelo.bin
+NeuroGraph/treino/bases/base_legado_backup/

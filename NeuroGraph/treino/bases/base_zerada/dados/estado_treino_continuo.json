@@ -1,0 +1,12 @@
+{
+  "ultimo_ciclo_sessao": 0,
+  "total_ciclos": 0,
+  "ultimo_assunto": "",
+  "pares_gerados_sessao": 0,
+  "videos_pt_processados": 0,
+  "paginas_web_processadas": 0,
+  "total_dataset_acumulado": 0,
+  "tokens_matriz_ngm": 0,
+  "arestas_matriz_ngm": 0,
+  "assuntos_visitados": []
+}

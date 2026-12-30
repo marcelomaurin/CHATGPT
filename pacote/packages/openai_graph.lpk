@@ -97,6 +97,14 @@
         <UnitName Value="NeuroGraphPaths"/>
       </Item>
       <Item>
+        <Filename Value="..\..\NeuroGraph\src\NeuroGraphOpenGL.pas"/>
+        <UnitName Value="NeuroGraphOpenGL"/>
+      </Item>
+      <Item>
+        <Filename Value="..\..\NeuroGraph\src\fsetmain.pas"/>
+        <UnitName Value="fsetmain"/>
+      </Item>
+      <Item>
         <Filename Value="..\AI Graph\aineurograph.pas"/>
         <HasRegisterProc Value="True"/>
         <UnitName Value="aineurograph"/>

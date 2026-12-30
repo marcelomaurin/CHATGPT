@@ -259,7 +259,117 @@ class TokenGraph:
         outside it. NumPy and SciPy are needed here, but not for generation.
         """
         import numpy as np
-        from scipy.sparse import csr_matrix
+        try:
+            from scipy.sparse import csr_matrix
+        except ImportError:
+            class _NumpySparseCSR:
+                """Fallback esparso rápido em NumPy puro (sem scipy) usando buckets por grau."""
+                def __init__(self, rows_a, cols_a, vals_a, shape):
+                    self._rows = np.asarray(rows_a, dtype=np.int32)
+                    self._cols = np.asarray(cols_a, dtype=np.int32)
+                    self._vals = np.asarray(vals_a, dtype=np.float32)
+                    self.shape = shape
+                    self.indices = self._cols
+                    self._buckets = None
+                    self._heavy = None
+                    self._t_cache = None
+
+                def _compile(self):
+                    if self._buckets is not None:
+                        return
+                    n_rows, n_cols = self.shape
+                    if len(self._rows) == 0:
+                        self._buckets, self._heavy = [], []
+                        return
+                    order = np.argsort(self._rows, kind="mergesort")
+                    rs = self._rows[order]
+                    cs = self._cols[order]
+                    vs = self._vals[order]
+                    deg = np.bincount(rs, minlength=n_rows)
+                    starts = np.zeros(n_rows + 1, dtype=np.int32)
+                    np.cumsum(deg, out=starts[1:])
+
+                    buckets = []
+                    prev_cap = 0
+                    for cap in (4, 8, 16, 32):
+                        sel = np.flatnonzero((deg > prev_cap) & (deg <= cap))
+                        prev_cap = cap
+                        if len(sel) == 0:
+                            continue
+                        b_cols = np.full((len(sel), cap), n_cols, dtype=np.int32)
+                        b_vals = np.zeros((len(sel), cap), dtype=np.float32)
+                        d_sel = deg[sel]
+                        s_sel = starts[sel]
+                        for k in range(cap):
+                            m = d_sel > k
+                            if not np.any(m):
+                                break
+                            idx = s_sel[m] + k
+                            b_cols[m, k] = cs[idx]
+                            b_vals[m, k] = vs[idx]
+                        buckets.append((sel.astype(np.int32), b_cols, b_vals))
+
+                    heavy_rows = np.flatnonzero(deg > 32)
+                    heavy = [
+                        (int(r), cs[starts[r]:starts[r + 1]], vs[starts[r]:starts[r + 1]])
+                        for r in heavy_rows
+                    ]
+                    self._buckets = buckets
+                    self._heavy = heavy
+
+                def __matmul__(self, mat):
+                    self._compile()
+                    n_rows, n_cols = self.shape
+                    k_dim = mat.shape[1]
+                    out = np.zeros((n_rows, k_dim), dtype=np.float32)
+                    if not self._buckets and not self._heavy:
+                        return out
+                    if self._buckets:
+                        mat_pad = np.vstack([mat, np.zeros((1, k_dim), dtype=np.float32)])
+                        for sel, b_cols, b_vals in self._buckets:
+                            cap = b_cols.shape[1]
+                            chunk = max(64, 16384 // max(1, cap))
+                            for i in range(0, len(sel), chunk):
+                                r_c = sel[i:i + chunk]
+                                c_c = b_cols[i:i + chunk]
+                                v_c = b_vals[i:i + chunk]
+                                # Soma ponderada de cada coluna do bucket sem alocar tensor 3D gigante
+                                acc = mat_pad[c_c[:, 0]] * v_c[:, 0:1]
+                                for col_k in range(1, cap):
+                                    acc += mat_pad[c_c[:, col_k]] * v_c[:, col_k:col_k + 1]
+                                out[r_c] = acc
+                    for r, c_idx, v_idx in self._heavy:
+                        out[r] = v_idx @ mat[c_idx]
+                    return out
+
+                @property
+                def T(self):
+                    if self._t_cache is None:
+                        self._t_cache = _NumpySparseCSR(
+                            self._cols, self._rows, self._vals,
+                            (self.shape[1], self.shape[0]),
+                        )
+                    return self._t_cache
+
+                def __getitem__(self, key):
+                    if isinstance(key, tuple):
+                        _, col_sel = key
+                        col_sel = np.asarray(col_sel, dtype=np.int32)
+                        remap = np.full(self.shape[1], -1, dtype=np.int32)
+                        remap[col_sel] = np.arange(len(col_sel), dtype=np.int32)
+                        mapped = remap[self._cols]
+                        mask = mapped >= 0
+                        return _NumpySparseCSR(self._rows[mask], mapped[mask], self._vals[mask], (self.shape[0], len(col_sel)))
+                    row_sel = np.asarray(key, dtype=np.int32)
+                    remap = np.full(self.shape[0], -1, dtype=np.int32)
+                    remap[row_sel] = np.arange(len(row_sel), dtype=np.int32)
+                    mapped = remap[self._rows]
+                    mask = mapped >= 0
+                    return _NumpySparseCSR(mapped[mask], self._cols[mask], self._vals[mask], (len(row_sel), self.shape[1]))
+
+            def csr_matrix(arg, shape):
+                vals_a, (rows_a, cols_a) = arg
+                return _NumpySparseCSR(rows_a, cols_a, vals_a, shape)
         if not examples or epochs < 1 or learning_rate <= 0 or regularization < 0:
             raise ValueError("Invalid training configuration")
         samples, targets = [], []

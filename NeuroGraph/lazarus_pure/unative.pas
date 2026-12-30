@@ -9,7 +9,7 @@ uses
   Classes, SysUtils, Math, Forms, Controls, Graphics, Dialogs, StdCtrls,
   ExtCtrls, ComCtrls, Grids, Spin, Menus, IniFiles, fpjson, jsonparser,
   LazUTF8, chatgpt, aillmmodelcatalog, tokenizer, aidatasetgenerator,
-  aineurograph, NeuroGraphEngine, NeuroGraphPaths;
+  aineurograph, NeuroGraphEngine, NeuroGraphOpenGL, NeuroGraphPaths, fsetmain;
 
 type
   { TfrmNeuroGraphNative — Studio Completo 100% Free Pascal Puro (Componentes CHATGPT: TAINeuroGraph, TTokenList, TAIDatasetGenerator) }
@@ -26,6 +26,8 @@ type
     FIsBusy: Boolean;
     FAbortRequested: Boolean;
     FConfigLoaded: Boolean;
+    FSyncingSetup: Boolean;
+    FSetMain: TSetMain;
 
     // Painel Superior (Linha 1: OpenAI + Status + Salvar Config; Linha 2: Rede Alvo + Procurar + Regerar NGM; Linha 3: Deep MLP H1/H2/Épocas/LR)
     PnlTop: TPanel;
@@ -59,6 +61,20 @@ type
     FTabDataset: TTabSheet;
     FTabBenchmark: TTabSheet;
     FTabMachadinho: TTabSheet;
+    FTabSetup: TTabSheet;
+
+    // Aba 10: Setup (CPU vs. Placa Gráfica OpenGL — persistido via fsetmain.pas)
+    FRgDeviceTreino: TRadioGroup;
+    FSpinSetupThreads: TSpinEdit;
+    FChkSetupUseGraph: TCheckBox;
+    FEditSetupDocsRef: TEdit;
+    FBtnTestarGPU: TButton;
+    FLblGPUInfo: TLabel;
+    FLblSetupResumo: TLabel;
+    FLblSetupCfgPath: TLabel;
+    FBtnSalvarSetup: TButton;
+    FBtnResetSetup: TButton;
+    FMemoSetupPreview: TMemo;
 
     // Aba 9: Machadinho (TinyGPT int8 + BPE + Corpus Literario)
     FEditMachadoModelDir: TEdit;
@@ -157,6 +173,16 @@ type
     FBtnAddPair: TButton;
     FBtnReloadBase: TButton;
     FBtnRetreinarTudo: TButton;
+    FBtnZerarDataset: TButton;
+    FBtnCarregarPreTreino: TButton;
+    FBtnExecutarPreTreino: TButton;
+    FEditDocsRefPreTreino: TEdit;
+    FBtnEscolherDocsRef: TButton;
+    FSelectDirDocsRef: TSelectDirectoryDialog;
+    FChkUseGraph: TCheckBox;
+    FChkUseOpenGL: TCheckBox;
+    FBtnTreinarTodosDocs: TButton;
+    FBtnCompararGrafo: TButton;
     FLblTotalDataset: TLabel;
     FGridDataset: TStringGrid;
 
@@ -201,6 +227,16 @@ type
     procedure ConstruirAbaTreinoContinuo;
     procedure ConstruirAbaChatGPT;
     procedure ConstruirAbaMachadinho;
+    procedure ConstruirAbaSetup;
+    procedure AplicarSetupNaUI;
+    procedure SincronizarUIParaFSetMain(const ASalvarArquivo: Boolean);
+    procedure AtualizarPreviewSetupCfg;
+    procedure OnSetupDeviceChange(Sender: TObject);
+    procedure OnSetupOptionChange(Sender: TObject);
+    procedure OnDatasetHardwareToggle(Sender: TObject);
+    procedure OnTestarGPUClick(Sender: TObject);
+    procedure OnSalvarSetupClick(Sender: TObject);
+    procedure OnResetSetupClick(Sender: TObject);
     procedure BuildTraySystem;
     procedure GerarIconesEstado;
     procedure AtualizarIconeRelogio;
@@ -280,6 +316,14 @@ type
     procedure OnLoadModelClick(Sender: TObject);
     procedure OnAddPairClick(Sender: TObject);
     procedure OnReloadBaseClick(Sender: TObject);
+    procedure OnZerarDatasetClick(Sender: TObject);
+    procedure OnCarregarPreTreinoClick(Sender: TObject);
+    procedure OnExecutarPreTreinoClick(Sender: TObject);
+    procedure OnEscolherDocsRefClick(Sender: TObject);
+    procedure OnTreinarTodosDocsClick(Sender: TObject);
+    procedure OnCompararGrafoClick(Sender: TObject);
+    procedure SelecionarRedeAlvo(const ACaminho: string);
+    procedure GravarBaseAtivaJSON(const ANome, ATipo, AModeloNGS: string; AIncluirLegado: Boolean; ATotalTreino, ATotalVal: Integer);
     procedure OnAskClick(Sender: TObject);
     procedure OnChatKeyPress(Sender: TObject; var Key: char);
     procedure OnClearChatClick(Sender: TObject);
@@ -375,7 +419,9 @@ begin
   FIsBusy := False;
   FAbortRequested := False;
   FConfigLoaded := False;
+  FSyncingSetup := False;
   FIsTestingConnection := False;
+  FSetMain := EnsureSetMain;
 
   FTokenizer := TTokenList.Create(Self);
   FDatasetGen := TAIDatasetGenerator.Create(Self);
@@ -988,7 +1034,7 @@ begin
   PnlAddPair := TPanel.Create(Self);
   PnlAddPair.Parent := FTabDataset;
   PnlAddPair.Align := alTop;
-  PnlAddPair.Height := 46;
+  PnlAddPair.Height := 152;
   PnlAddPair.BevelOuter := bvNone;
 
   Lbl := TLabel.Create(Self);
@@ -1028,6 +1074,73 @@ begin
   FBtnRetreinarTudo.SetBounds(896, 8, 195, 28);
   FBtnRetreinarTudo.Caption := '⚡ Retreinar Todo o Dataset';
   FBtnRetreinarTudo.OnClick := @OnTrainPascalClick;
+
+  FBtnZerarDataset := TButton.Create(Self);
+  FBtnZerarDataset.Parent := PnlAddPair;
+  FBtnZerarDataset.SetBounds(8, 44, 215, 28);
+  FBtnZerarDataset.Caption := '🆕 Nova Base (Zerar Dataset)';
+  FBtnZerarDataset.OnClick := @OnZerarDatasetClick;
+
+  FBtnCarregarPreTreino := TButton.Create(Self);
+  FBtnCarregarPreTreino.Parent := PnlAddPair;
+  FBtnCarregarPreTreino.SetBounds(231, 44, 225, 28);
+  FBtnCarregarPreTreino.Caption := '📚 Carregar Base Pré-Treino';
+  FBtnCarregarPreTreino.OnClick := @OnCarregarPreTreinoClick;
+
+  FBtnExecutarPreTreino := TButton.Create(Self);
+  FBtnExecutarPreTreino.Parent := PnlAddPair;
+  FBtnExecutarPreTreino.SetBounds(464, 44, 235, 28);
+  FBtnExecutarPreTreino.Caption := '🎓 Pré-Treinar Base (Pascal)';
+  FBtnExecutarPreTreino.Font.Style := [fsBold];
+  FBtnExecutarPreTreino.OnClick := @OnExecutarPreTreinoClick;
+
+  Lbl := TLabel.Create(Self);
+  Lbl.Parent := PnlAddPair;
+  Lbl.SetBounds(8, 84, 175, 18);
+  Lbl.Caption := 'Docs Referência (Pré-Treino):';
+
+  FEditDocsRefPreTreino := TEdit.Create(Self);
+  FEditDocsRefPreTreino.Parent := PnlAddPair;
+  FEditDocsRefPreTreino.SetBounds(185, 80, 585, 24);
+  FEditDocsRefPreTreino.Text := GetNeuroGraphRootDir + 'treino\bases\base_pretreino\documentos_referencia';
+
+  FBtnEscolherDocsRef := TButton.Create(Self);
+  FBtnEscolherDocsRef.Parent := PnlAddPair;
+  FBtnEscolherDocsRef.SetBounds(778, 78, 145, 28);
+  FBtnEscolherDocsRef.Caption := '📁 Escolher Pasta...';
+  FBtnEscolherDocsRef.OnClick := @OnEscolherDocsRefClick;
+
+  FSelectDirDocsRef := TSelectDirectoryDialog.Create(Self);
+  FSelectDirDocsRef.Title := 'Selecionar Pasta de Documentos de Referência (.txt)';
+
+  FChkUseGraph := TCheckBox.Create(Self);
+  FChkUseGraph.Parent := PnlAddPair;
+  FChkUseGraph.SetBounds(8, 118, 190, 22);
+  FChkUseGraph.Caption := 'Usar Grafo Associativo';
+  FChkUseGraph.Checked := True;
+  FChkUseGraph.Font.Style := [fsBold];
+  FChkUseGraph.OnClick := @OnDatasetHardwareToggle;
+
+  FChkUseOpenGL := TCheckBox.Create(Self);
+  FChkUseOpenGL.Parent := PnlAddPair;
+  FChkUseOpenGL.SetBounds(206, 118, 168, 22);
+  FChkUseOpenGL.Caption := '🎮 Usar OpenGL (GPU)';
+  FChkUseOpenGL.Checked := False;
+  FChkUseOpenGL.Font.Style := [fsBold];
+  FChkUseOpenGL.OnClick := @OnDatasetHardwareToggle;
+
+  FBtnTreinarTodosDocs := TButton.Create(Self);
+  FBtnTreinarTodosDocs.Parent := PnlAddPair;
+  FBtnTreinarTodosDocs.SetBounds(382, 114, 200, 28);
+  FBtnTreinarTodosDocs.Caption := '📚 Treinar Todos os Docs';
+  FBtnTreinarTodosDocs.OnClick := @OnTreinarTodosDocsClick;
+
+  FBtnCompararGrafo := TButton.Create(Self);
+  FBtnCompararGrafo.Parent := PnlAddPair;
+  FBtnCompararGrafo.SetBounds(590, 114, 240, 28);
+  FBtnCompararGrafo.Caption := '⚖️ Comparar Com vs. Sem Grafo';
+  FBtnCompararGrafo.Font.Style := [fsBold];
+  FBtnCompararGrafo.OnClick := @OnCompararGrafoClick;
 
   FLblTotalDataset := TLabel.Create(Self);
   FLblTotalDataset.Parent := FTabDataset;
@@ -1120,6 +1233,351 @@ begin
   FGridEval.Cells[6, 0] := 'Status';
 
   ConstruirAbaMachadinho;
+  ConstruirAbaSetup;
+end;
+
+procedure TfrmNeuroGraphNative.ConstruirAbaSetup;
+var
+  GrpHW, GrpArq, GrpPersist: TGroupBox;
+  Lbl: TLabel;
+begin
+  FTabSetup := CriarAba('  ⚙️ Setup  ');
+
+  GrpHW := TGroupBox.Create(Self);
+  GrpHW.Parent := FTabSetup;
+  GrpHW.Align := alTop;
+  GrpHW.Height := 168;
+  GrpHW.Caption := ' Hardware de Treinamento (CPU vs. Placa Gráfica OpenGL) ';
+
+  FRgDeviceTreino := TRadioGroup.Create(Self);
+  FRgDeviceTreino.Parent := GrpHW;
+  FRgDeviceTreino.Caption := ' Selecione o Processador de Treinamento ';
+  FRgDeviceTreino.SetBounds(14, 18, 540, 82);
+  FRgDeviceTreino.Items.Add('💻 CPU — Processador Multi-Thread (Compatibilidade Universal)');
+  FRgDeviceTreino.Items.Add('🎮 Placa Gráfica — GPU (OpenGL 4.3+ Compute Shaders — NVIDIA / AMD / Intel)');
+  FRgDeviceTreino.ItemIndex := NG_DEVICE_CPU;
+  FRgDeviceTreino.OnClick := @OnSetupDeviceChange;
+
+  Lbl := TLabel.Create(Self);
+  Lbl.Parent := GrpHW;
+  Lbl.Caption := 'Threads CPU (0 = Automático):';
+  Lbl.SetBounds(572, 28, 185, 18);
+
+  FSpinSetupThreads := TSpinEdit.Create(Self);
+  FSpinSetupThreads.Parent := GrpHW;
+  FSpinSetupThreads.SetBounds(762, 24, 72, 24);
+  FSpinSetupThreads.MinValue := 0;
+  FSpinSetupThreads.MaxValue := 64;
+  FSpinSetupThreads.Value := 0;
+  FSpinSetupThreads.OnChange := @OnSetupOptionChange;
+
+  FBtnTestarGPU := TButton.Create(Self);
+  FBtnTestarGPU.Parent := GrpHW;
+  FBtnTestarGPU.Caption := '🧪 Testar Placa Gráfica (OpenGL)';
+  FBtnTestarGPU.SetBounds(572, 60, 262, 34);
+  FBtnTestarGPU.Font.Style := [fsBold];
+  FBtnTestarGPU.OnClick := @OnTestarGPUClick;
+
+  FLblGPUInfo := TLabel.Create(Self);
+  FLblGPUInfo.Parent := GrpHW;
+  FLblGPUInfo.SetBounds(14, 112, 1040, 38);
+  FLblGPUInfo.WordWrap := True;
+  FLblGPUInfo.Font.Style := [fsBold];
+  FLblGPUInfo.Font.Color := clNavy;
+  FLblGPUInfo.Caption := 'Status GPU: Clique em "Testar Placa Gráfica (OpenGL)" para verificar sua GPU e medir o ganho sobre a CPU.';
+
+  GrpArq := TGroupBox.Create(Self);
+  GrpArq.Parent := FTabSetup;
+  GrpArq.Align := alTop;
+  GrpArq.Height := 102;
+  GrpArq.Caption := ' Arquitetura & Preferências de Treinamento ';
+
+  FChkSetupUseGraph := TCheckBox.Create(Self);
+  FChkSetupUseGraph.Parent := GrpArq;
+  FChkSetupUseGraph.Caption := 'Usar Grafo Associativo (Wide+Deep) — desmarque para treinar somente MLP Puro (Sem Grafo)';
+  FChkSetupUseGraph.SetBounds(14, 18, 660, 22);
+  FChkSetupUseGraph.Checked := True;
+  FChkSetupUseGraph.Font.Style := [fsBold];
+  FChkSetupUseGraph.OnClick := @OnSetupOptionChange;
+
+  Lbl := TLabel.Create(Self);
+  Lbl.Parent := GrpArq;
+  Lbl.Caption := 'Pasta Docs Referência:';
+  Lbl.SetBounds(14, 48, 140, 18);
+
+  FEditSetupDocsRef := TEdit.Create(Self);
+  FEditSetupDocsRef.Parent := GrpArq;
+  FEditSetupDocsRef.SetBounds(158, 44, 620, 24);
+  FEditSetupDocsRef.Text := GetNeuroGraphRootDir + 'treino\bases\base_pretreino\documentos_referencia';
+  FEditSetupDocsRef.OnExit := @OnSetupOptionChange;
+
+  FLblSetupResumo := TLabel.Create(Self);
+  FLblSetupResumo.Parent := GrpArq;
+  FLblSetupResumo.SetBounds(14, 74, 1020, 18);
+  FLblSetupResumo.Font.Style := [fsBold];
+  FLblSetupResumo.Font.Color := $00006600;
+  FLblSetupResumo.Caption := 'Modo Ativo: CPU (Processador Multi-Thread) | Grafo Associativo: ATIVO';
+
+  GrpPersist := TGroupBox.Create(Self);
+  GrpPersist.Parent := FTabSetup;
+  GrpPersist.Align := alClient;
+  GrpPersist.Caption := ' Persistência via fsetmain.pas (Padrão MNote2 — neurograph.cfg) ';
+
+  FLblSetupCfgPath := TLabel.Create(Self);
+  FLblSetupCfgPath.Parent := GrpPersist;
+  FLblSetupCfgPath.SetBounds(14, 18, 720, 20);
+  FLblSetupCfgPath.Font.Style := [fsBold];
+  FLblSetupCfgPath.Caption := 'Arquivo de Setup (fsetmain.pas): ' + FSetMain.ConfigFilePath;
+
+  FBtnSalvarSetup := TButton.Create(Self);
+  FBtnSalvarSetup.Parent := GrpPersist;
+  FBtnSalvarSetup.Caption := '💾 Salvar Setup (fsetmain.pas)';
+  FBtnSalvarSetup.SetBounds(14, 44, 235, 32);
+  FBtnSalvarSetup.Font.Style := [fsBold];
+  FBtnSalvarSetup.OnClick := @OnSalvarSetupClick;
+
+  FBtnResetSetup := TButton.Create(Self);
+  FBtnResetSetup.Parent := GrpPersist;
+  FBtnResetSetup.Caption := '↩️ Restaurar Padrões';
+  FBtnResetSetup.SetBounds(258, 44, 175, 32);
+  FBtnResetSetup.OnClick := @OnResetSetupClick;
+
+  FMemoSetupPreview := TMemo.Create(Self);
+  FMemoSetupPreview.Parent := GrpPersist;
+  FMemoSetupPreview.SetBounds(14, 84, 1040, 120);
+  FMemoSetupPreview.Anchors := [akTop, akLeft, akRight, akBottom];
+  FMemoSetupPreview.ReadOnly := True;
+  FMemoSetupPreview.ScrollBars := ssVertical;
+  FMemoSetupPreview.Font.Name := 'Consolas';
+  FMemoSetupPreview.Font.Size := 9;
+  FMemoSetupPreview.Color := $00F7F9FB;
+end;
+
+procedure TfrmNeuroGraphNative.AplicarSetupNaUI;
+var
+  ThLabel: string;
+begin
+  if not Assigned(FSetMain) then FSetMain := EnsureSetMain;
+  FSyncingSetup := True;
+  try
+    if Assigned(FRgDeviceTreino) then
+    begin
+      if FSetMain.UseOpenGL then
+        FRgDeviceTreino.ItemIndex := NG_DEVICE_GPU_OPENGL
+      else
+        FRgDeviceTreino.ItemIndex := NG_DEVICE_CPU;
+    end;
+    if Assigned(FChkUseOpenGL) then
+      FChkUseOpenGL.Checked := FSetMain.UseOpenGL;
+    if Assigned(FSpinSetupThreads) then
+      FSpinSetupThreads.Value := FSetMain.CPUThreads;
+    if Assigned(FChkSetupUseGraph) then
+      FChkSetupUseGraph.Checked := FSetMain.UseGraph;
+    if Assigned(FChkUseGraph) then
+      FChkUseGraph.Checked := FSetMain.UseGraph;
+    if (FSetMain.DocsReferenciaDir <> '') then
+    begin
+      if Assigned(FEditSetupDocsRef) then
+        FEditSetupDocsRef.Text := FSetMain.DocsReferenciaDir;
+      if Assigned(FEditDocsRefPreTreino) then
+        FEditDocsRefPreTreino.Text := FSetMain.DocsReferenciaDir;
+    end;
+    if Assigned(FEngine) then
+    begin
+      FEngine.UseOpenGL := FSetMain.UseOpenGL;
+      FEngine.UseGraph := FSetMain.UseGraph;
+      FEngine.NumThreads := FSetMain.CPUThreads;
+    end;
+    if Assigned(FLblSetupCfgPath) then
+      FLblSetupCfgPath.Caption := 'Arquivo de Setup (fsetmain.pas): ' + FSetMain.ConfigFilePath;
+    if Assigned(FLblSetupResumo) then
+    begin
+      if FSetMain.CPUThreads <= 0 then ThLabel := 'Auto' else ThLabel := IntToStr(FSetMain.CPUThreads);
+      FLblSetupResumo.Caption := Format('Modo Ativo: %s | Grafo Associativo: %s | Threads CPU: %s',
+        [FSetMain.DeviceDisplayName, BoolToStr(FSetMain.UseGraph, 'ATIVO', 'DESATIVADO (MLP Puro)'), ThLabel]);
+    end;
+  finally
+    FSyncingSetup := False;
+  end;
+  AtualizarPreviewSetupCfg;
+end;
+
+procedure TfrmNeuroGraphNative.SincronizarUIParaFSetMain(const ASalvarArquivo: Boolean);
+var
+  ThLabel: string;
+begin
+  if not Assigned(FSetMain) then FSetMain := EnsureSetMain;
+  if Assigned(FRgDeviceTreino) then
+    FSetMain.TrainingDevice := FRgDeviceTreino.ItemIndex
+  else if Assigned(FChkUseOpenGL) then
+    FSetMain.UseOpenGL := FChkUseOpenGL.Checked;
+
+  if Assigned(FSpinSetupThreads) then
+    FSetMain.CPUThreads := FSpinSetupThreads.Value;
+  if Assigned(FChkSetupUseGraph) then
+    FSetMain.UseGraph := FChkSetupUseGraph.Checked
+  else if Assigned(FChkUseGraph) then
+    FSetMain.UseGraph := FChkUseGraph.Checked;
+
+  if Assigned(FChkHiddenLayers) then FSetMain.UseHiddenLayers := FChkHiddenLayers.Checked;
+  if Assigned(FSpinH1) then FSetMain.HiddenDim1 := FSpinH1.Value;
+  if Assigned(FSpinH2) then FSetMain.HiddenDim2 := FSpinH2.Value;
+  if Assigned(FSpinEpochs) then FSetMain.Epochs := FSpinEpochs.Value;
+  if Assigned(FSpinBatchSize) then FSetMain.BatchSize := FSpinBatchSize.Value;
+  if Assigned(FEditLR) then FSetMain.LearningRate := Trim(FEditLR.Text);
+  if Assigned(FEditLabelSmooth) then FSetMain.LabelSmoothing := Trim(FEditLabelSmooth.Text);
+  if Assigned(FCmbRedeAlvo) then FSetMain.RedeAlvo := Trim(FCmbRedeAlvo.Text);
+  if Assigned(FEditSetupDocsRef) and (Trim(FEditSetupDocsRef.Text) <> '') then
+    FSetMain.DocsReferenciaDir := Trim(FEditSetupDocsRef.Text)
+  else if Assigned(FEditDocsRefPreTreino) and (Trim(FEditDocsRefPreTreino.Text) <> '') then
+    FSetMain.DocsReferenciaDir := Trim(FEditDocsRefPreTreino.Text);
+
+  FSetMain.PosX := Left;
+  FSetMain.PosY := Top;
+  FSetMain.Width := Width;
+  FSetMain.Height := Height;
+
+  if Assigned(FEngine) then
+  begin
+    FEngine.UseOpenGL := FSetMain.UseOpenGL;
+    FEngine.UseGraph := FSetMain.UseGraph;
+    FEngine.NumThreads := FSetMain.CPUThreads;
+  end;
+
+  if Assigned(FLblSetupResumo) then
+  begin
+    if FSetMain.CPUThreads <= 0 then ThLabel := 'Auto' else ThLabel := IntToStr(FSetMain.CPUThreads);
+    FLblSetupResumo.Caption := Format('Modo Ativo: %s | Grafo Associativo: %s | Threads CPU: %s',
+      [FSetMain.DeviceDisplayName, BoolToStr(FSetMain.UseGraph, 'ATIVO', 'DESATIVADO (MLP Puro)'), ThLabel]);
+  end;
+
+  if ASalvarArquivo then
+  begin
+    FSetMain.SalvaContexto(False);
+    AtualizarPreviewSetupCfg;
+  end;
+end;
+
+procedure TfrmNeuroGraphNative.AtualizarPreviewSetupCfg;
+begin
+  if (not Assigned(FMemoSetupPreview)) or (not Assigned(FSetMain)) then Exit;
+  if FileExists(FSetMain.ConfigFilePath) then
+  begin
+    try
+      FMemoSetupPreview.Lines.LoadFromFile(FSetMain.ConfigFilePath);
+    except
+    end;
+  end
+  else
+  begin
+    FMemoSetupPreview.Clear;
+    FMemoSetupPreview.Lines.Add('(Ainda não salvo — clique em "Salvar Setup (fsetmain.pas)" para gravar ' + FSetMain.ConfigFilePath + ')');
+  end;
+end;
+
+procedure TfrmNeuroGraphNative.OnSetupDeviceChange(Sender: TObject);
+begin
+  if FSyncingSetup then Exit;
+  FSyncingSetup := True;
+  try
+    if Assigned(FChkUseOpenGL) and Assigned(FRgDeviceTreino) then
+      FChkUseOpenGL.Checked := (FRgDeviceTreino.ItemIndex = NG_DEVICE_GPU_OPENGL);
+  finally
+    FSyncingSetup := False;
+  end;
+  SincronizarUIParaFSetMain(FConfigLoaded);
+  AtualizarStatusGeral;
+  if FConfigLoaded then
+    LogMsg('[SETUP fsetmain.pas] Dispositivo de treinamento salvo: ' + FSetMain.DeviceDisplayName);
+end;
+
+procedure TfrmNeuroGraphNative.OnSetupOptionChange(Sender: TObject);
+begin
+  if FSyncingSetup then Exit;
+  FSyncingSetup := True;
+  try
+    if Assigned(FChkUseGraph) and Assigned(FChkSetupUseGraph) then
+      FChkUseGraph.Checked := FChkSetupUseGraph.Checked;
+    if Assigned(FEditDocsRefPreTreino) and Assigned(FEditSetupDocsRef) and (Trim(FEditSetupDocsRef.Text) <> '') then
+      FEditDocsRefPreTreino.Text := FEditSetupDocsRef.Text;
+  finally
+    FSyncingSetup := False;
+  end;
+  SincronizarUIParaFSetMain(FConfigLoaded);
+  AtualizarStatusGeral;
+end;
+
+procedure TfrmNeuroGraphNative.OnDatasetHardwareToggle(Sender: TObject);
+begin
+  if FSyncingSetup then Exit;
+  FSyncingSetup := True;
+  try
+    if Assigned(FRgDeviceTreino) and Assigned(FChkUseOpenGL) then
+    begin
+      if FChkUseOpenGL.Checked then
+        FRgDeviceTreino.ItemIndex := NG_DEVICE_GPU_OPENGL
+      else
+        FRgDeviceTreino.ItemIndex := NG_DEVICE_CPU;
+    end;
+    if Assigned(FChkSetupUseGraph) and Assigned(FChkUseGraph) then
+      FChkSetupUseGraph.Checked := FChkUseGraph.Checked;
+  finally
+    FSyncingSetup := False;
+  end;
+  SincronizarUIParaFSetMain(FConfigLoaded);
+  AtualizarStatusGeral;
+  if FConfigLoaded then
+    LogMsg(Format('[SETUP fsetmain.pas] Sincronizado: %s | Grafo=%s',
+      [FSetMain.DeviceDisplayName, BoolToStr(FSetMain.UseGraph, 'ON', 'OFF')]));
+end;
+
+procedure TfrmNeuroGraphNative.OnTestarGPUClick(Sender: TObject);
+var
+  GLProbe: TNGOpenGLAccelerator;
+  MaxErr: Single;
+  GpuMs, CpuMs, Speedup: Double;
+begin
+  GLProbe := TNGOpenGLAccelerator.Create;
+  try
+    if GLProbe.RunSelfTest(MaxErr, GpuMs, CpuMs) then
+    begin
+      if GpuMs > 0.001 then Speedup := CpuMs / GpuMs else Speedup := 1.0;
+      FLblGPUInfo.Font.Color := $00006600;
+      FLblGPUInfo.Caption := Format('✔ %s | SelfTest OK (MaxErr=%.2e | GPU=%.2f ms vs CPU=%.2f ms -> %.2fx)',
+        [GLProbe.SummaryText, MaxErr, GpuMs, CpuMs, Speedup]);
+      LogMsg('[GPU OPENGL OK] ' + FLblGPUInfo.Caption);
+    end
+    else
+    begin
+      FLblGPUInfo.Font.Color := $000000B0;
+      FLblGPUInfo.Caption := '⚠️ ' + GLProbe.SummaryText + ' — Recomendado usar modo CPU.';
+      LogMsg('[GPU OPENGL AVISO] ' + FLblGPUInfo.Caption);
+    end;
+  finally
+    GLProbe.Free;
+  end;
+end;
+
+procedure TfrmNeuroGraphNative.OnSalvarSetupClick(Sender: TObject);
+begin
+  FConfigLoaded := True;
+  SincronizarUIParaFSetMain(True);
+  SalvarConfiguracoes;
+  AtualizarStatusGeral;
+  LogMsg(Format('[SETUP SALVO via fsetmain.pas] %s | Dispositivo: %s | Grafo: %s',
+    [FSetMain.ConfigFilePath, FSetMain.DeviceDisplayName, BoolToStr(FSetMain.UseGraph, 'SIM', 'NÃO')]));
+  ShowMessage('Setup salvo via fsetmain.pas com sucesso!'#13#10 +
+    'Dispositivo: ' + FSetMain.DeviceDisplayName + #13#10 +
+    'Arquivo: ' + FSetMain.ConfigFilePath);
+end;
+
+procedure TfrmNeuroGraphNative.OnResetSetupClick(Sender: TObject);
+begin
+  FSetMain.Default;
+  FSetMain.SalvaContexto(False);
+  AplicarSetupNaUI;
+  AtualizarStatusGeral;
+  LogMsg('[SETUP fsetmain.pas] Padrões restaurados (CPU Multi-Thread + Grafo Ativo) e salvos em: ' + FSetMain.ConfigFilePath);
 end;
 
 procedure TfrmNeuroGraphNative.ConstruirAbaMachadinho;
@@ -1165,7 +1623,10 @@ begin
   FEditMachadoCorpusDir := TEdit.Create(Self);
   FEditMachadoCorpusDir.Parent := FTabMachadinho;
   FEditMachadoCorpusDir.SetBounds(14, 112, 520, 24);
-  FEditMachadoCorpusDir.Text := 'C:\projetos\machadinho\treino\dados';
+  if DirectoryExists(GetNeuroGraphRootDir + 'treino\bases\base_pretreino\documentos_referencia') then
+    FEditMachadoCorpusDir.Text := GetNeuroGraphRootDir + 'treino\bases\base_pretreino\documentos_referencia'
+  else
+    FEditMachadoCorpusDir.Text := 'C:\projetos\machadinho\treino\dados';
 
   FBtnTreinarCorpusMachado := TButton.Create(Self);
   FBtnTreinarCorpusMachado.Parent := FTabMachadinho;
@@ -2041,19 +2502,21 @@ end;
 
 procedure TfrmNeuroGraphNative.PopularRedesDisponiveis;
 var
-  Pastas: array[0..4] of string;
-  Root, Pasta, CaminhoPadrao: string;
+  Pastas: array[0..6] of string;
+  Root, Pasta, BasesDir, SubMod, CaminhoPadrao: string;
   i: Integer;
-  SR: TSearchRec;
+  SR, SRBase: TSearchRec;
 begin
   FCmbRedeAlvo.Items.Clear;
   Root := GetNeuroGraphRootDir;
 
-  Pastas[0] := Root + 'treino\modelos';
-  Pastas[1] := ExcludeTrailingPathDelimiter(Root);
-  Pastas[2] := Root + 'experiments\contextual_v7\results';
-  Pastas[3] := Root + 'experiments\contextual_v7\baseline_v6';
-  Pastas[4] := Root + 'history\2026-11-12';
+  Pastas[0] := Root + 'treino\bases\base_pretreino\modelos';
+  Pastas[1] := Root + 'treino\bases\base_zerada\modelos';
+  Pastas[2] := Root + 'treino\modelos';
+  Pastas[3] := ExcludeTrailingPathDelimiter(Root);
+  Pastas[4] := Root + 'experiments\contextual_v7\results';
+  Pastas[5] := Root + 'experiments\contextual_v7\baseline_v6';
+  Pastas[6] := Root + 'history\2026-11-12';
 
   for i := 0 to High(Pastas) do
   begin
@@ -2078,6 +2541,30 @@ begin
         until FindNext(SR) <> 0;
         FindClose(SR);
       end;
+    end;
+  end;
+
+  BasesDir := Root + 'treino\bases';
+  if DirectoryExists(BasesDir) and (FindFirst(BasesDir + '\*', faDirectory, SRBase) = 0) then
+  begin
+    try
+      repeat
+        if ((SRBase.Attr and faDirectory) <> 0) and (SRBase.Name <> '.') and (SRBase.Name <> '..') then
+        begin
+          SubMod := BasesDir + '\' + SRBase.Name + '\modelos';
+          if DirectoryExists(SubMod) and (FindFirst(SubMod + '\*.ngs', faAnyFile, SR) = 0) then
+          begin
+            repeat
+              if (SR.Attr and faDirectory) = 0 then
+                if FCmbRedeAlvo.Items.IndexOf(SubMod + '\' + SR.Name) < 0 then
+                  FCmbRedeAlvo.Items.Add(SubMod + '\' + SR.Name);
+            until FindNext(SR) <> 0;
+            FindClose(SR);
+          end;
+        end;
+      until FindNext(SRBase) <> 0;
+    finally
+      FindClose(SRBase);
     end;
   end;
 
@@ -2112,15 +2599,17 @@ begin
     if FileExists(CaminhoModelo) and (FindFirst(CaminhoModelo, faAnyFile, Info) = 0) then
     begin
       TamMB := Info.Size / (1024.0 * 1024.0);
-      FLblModelStatus.Caption := Format('Rede: %s (%.2f MB | %d tok | %d arestas)',
-        [ExtractFileName(CaminhoModelo), TamMB, FEngine.TokenCount, FEngine.EdgeCount]);
+      FLblModelStatus.Caption := Format('Rede: %s (%.2f MB | %d tok | %d arestas | %s)',
+        [ExtractFileName(CaminhoModelo), TamMB, FEngine.TokenCount, FEngine.EdgeCount,
+         BoolToStr(EnsureSetMain.UseOpenGL, 'GPU OpenGL', 'CPU')]);
       FLblModelStatus.Font.Color := $007000;
       FindClose(Info);
     end
     else
     begin
-      FLblModelStatus.Caption := Format('Rede: %s (%d tok | %d arestas)',
-        [ExtractFileName(CaminhoModelo), FEngine.TokenCount, FEngine.EdgeCount]);
+      FLblModelStatus.Caption := Format('Rede: %s (%d tok | %d arestas | %s)',
+        [ExtractFileName(CaminhoModelo), FEngine.TokenCount, FEngine.EdgeCount,
+         BoolToStr(EnsureSetMain.UseOpenGL, 'GPU OpenGL', 'CPU')]);
       FLblModelStatus.Font.Color := clNavy;
     end;
   end;
@@ -2128,19 +2617,62 @@ end;
 
 procedure TfrmNeuroGraphNative.LoadDefaultDatasets;
 var
-  Root, BenchPath, CuradoPath: string;
+  Root, BenchPath, CuradoPath, ValPath, BaseAtivaPath, NomeBase: string;
   CuradoEx: TNGExampleArray;
+  IncluirLegado: Boolean;
+  FS: TFileStream;
+  BaseData: TJSONData;
   I, OldLen: Integer;
 begin
   Root := GetNeuroGraphRootDir;
   BenchPath := Root + 'experiments' + DirectorySeparator + 'contextual_v7' +
     DirectorySeparator + 'data' + DirectorySeparator + 'benchmark.json';
   CuradoPath := GetCuradoJSONPath;
+  ValPath := ExtractFilePath(CuradoPath) + 'dataset_validacao.json';
+  BaseAtivaPath := ExtractFilePath(CuradoPath) + 'base_ativa.json';
+  IncluirLegado := True;
+  NomeBase := 'padrão';
+
+  if FileExists(BaseAtivaPath) then
+  begin
+    try
+      FS := TFileStream.Create(BaseAtivaPath, fmOpenRead or fmShareDenyNone);
+      try
+        BaseData := GetJSON(FS);
+        try
+          if Assigned(BaseData) and (BaseData.JSONType = jtObject) then
+          begin
+            IncluirLegado := TJSONObject(BaseData).Get('incluir_base_legado', True);
+            NomeBase := TJSONObject(BaseData).Get('nome', 'padrão');
+          end;
+        finally
+          if Assigned(BaseData) then BaseData.Free;
+        end;
+      finally
+        FS.Free;
+      end;
+    except
+    end;
+  end;
 
   try
-    FTrainExamples := TNGDeepEngine.LoadExamplesFromJSONFile(BenchPath, 'train');
-    FValExamples := TNGDeepEngine.LoadExamplesFromJSONFile(BenchPath, 'validation');
-    FTestExamples := TNGDeepEngine.LoadExamplesFromJSONFile(BenchPath, 'test');
+    if IncluirLegado and FileExists(BenchPath) then
+    begin
+      FTrainExamples := TNGDeepEngine.LoadExamplesFromJSONFile(BenchPath, 'train');
+      FValExamples := TNGDeepEngine.LoadExamplesFromJSONFile(BenchPath, 'validation');
+      FTestExamples := TNGDeepEngine.LoadExamplesFromJSONFile(BenchPath, 'test');
+    end
+    else
+    begin
+      SetLength(FTrainExamples, 0);
+      SetLength(FValExamples, 0);
+      SetLength(FTestExamples, 0);
+      if FileExists(ValPath) then
+      begin
+        FValExamples := TNGDeepEngine.LoadExamplesFromJSONFile(ValPath, '');
+        FTestExamples := Copy(FValExamples, 0, Length(FValExamples));
+      end;
+    end;
 
     if FileExists(CuradoPath) then
     begin
@@ -2155,8 +2687,8 @@ begin
     end;
 
     RefreshDatasetGrid;
-    LogMsg(Format('Datasets carregados em Pascal: %d treino | %d validação | %d teste holdout.',
-      [Length(FTrainExamples), Length(FValExamples), Length(FTestExamples)]));
+    LogMsg(Format('Base ativa "%s" carregada em Pascal: %d treino | %d validação | %d teste holdout.',
+      [NomeBase, Length(FTrainExamples), Length(FValExamples), Length(FTestExamples)]));
   except
     on E: Exception do
       LogMsg('[AVISO] Falha ao carregar dataset inicial: ' + E.Message);
@@ -2385,9 +2917,12 @@ begin
 
   LR := StrToFloatDef(StringReplace(FEditLR.Text, ',', '.', [rfReplaceAll]), 0.04);
   FEngine.Clear;
-  FEngine.UseHiddenLayers := FChkHiddenLayers.Checked;
+  if Assigned(FChkUseGraph) then FEngine.UseGraph := FChkUseGraph.Checked else FEngine.UseGraph := True;
+  FEngine.UseHiddenLayers := FChkHiddenLayers.Checked or (not FEngine.UseGraph);
   FEngine.HiddenDim1 := FSpinH1.Value;
   FEngine.HiddenDim2 := FSpinH2.Value;
+  if Assigned(FChkUseOpenGL) then FEngine.UseOpenGL := FChkUseOpenGL.Checked else FEngine.UseOpenGL := EnsureSetMain.UseOpenGL;
+  FEngine.NumThreads := EnsureSetMain.CPUThreads;
   if Assigned(FChkCosineDecay) then FEngine.UseCosineDecay := FChkCosineDecay.Checked;
   if Assigned(FChkUseGELU) then FEngine.UseGELU := FChkUseGELU.Checked;
   if Assigned(FChkAutoBalance) then FEngine.AutoBalanceWeights := FChkAutoBalance.Checked;
@@ -2414,8 +2949,9 @@ begin
     FEngine.SaveMatrixNGM(CaminhoNGMRaiz);
 
   if ALogDetalhado then
-    LogMsg(Format('[MATRIZ NGM & REDE NGS SALVAS] %s | Tokens: %d | Features: %d | Arestas: %d',
-      [ExtractFileName(CaminhoNGS), FEngine.TokenCount, FEngine.FeatureCount, FEngine.EdgeCount]));
+    LogMsg(Format('[MATRIZ NGM & REDE NGS SALVAS] %s | Grafo: %s | %s | Tokens: %d | Features: %d | Arestas: %d',
+      [ExtractFileName(CaminhoNGS), BoolToStr(FEngine.UseGraph, 'SIM', 'NÃO (MLP Puro)'),
+       FEngine.LastOpenGLStatus, FEngine.TokenCount, FEngine.FeatureCount, FEngine.EdgeCount]));
   AtualizarStatusGeral;
 end;
 
@@ -3215,6 +3751,391 @@ begin
   LoadDefaultDatasets;
 end;
 
+procedure TfrmNeuroGraphNative.SelecionarRedeAlvo(const ACaminho: string);
+var
+  Idx: Integer;
+begin
+  if (not Assigned(FCmbRedeAlvo)) or (Trim(ACaminho) = '') then Exit;
+  Idx := FCmbRedeAlvo.Items.IndexOf(ACaminho);
+  if Idx < 0 then
+  begin
+    FCmbRedeAlvo.Items.Insert(0, ACaminho);
+    Idx := 0;
+  end;
+  FCmbRedeAlvo.ItemIndex := Idx;
+  OnCmbRedeAlvoChange(FCmbRedeAlvo);
+end;
+
+procedure TfrmNeuroGraphNative.GravarBaseAtivaJSON(const ANome, ATipo, AModeloNGS: string;
+  AIncluirLegado: Boolean; ATotalTreino, ATotalVal: Integer);
+var
+  Obj: TJSONObject;
+  SL: TStringList;
+  ArqBaseAtiva: string;
+begin
+  ArqBaseAtiva := ExtractFilePath(GetCuradoJSONPath) + 'base_ativa.json';
+  ForceDirectories(ExtractFilePath(ArqBaseAtiva));
+  Obj := TJSONObject.Create;
+  SL := TStringList.Create;
+  try
+    Obj.Add('nome', ANome);
+    Obj.Add('tipo', ATipo);
+    Obj.Add('incluir_base_legado', AIncluirLegado);
+    Obj.Add('total_treino', ATotalTreino);
+    Obj.Add('total_validacao', ATotalVal);
+    Obj.Add('modelo_ngs', AModeloNGS);
+    SL.Text := Obj.FormatJSON;
+    SL.SaveToFile(ArqBaseAtiva);
+  finally
+    SL.Free;
+    Obj.Free;
+  end;
+end;
+
+procedure TfrmNeuroGraphNative.OnZerarDatasetClick(Sender: TObject);
+var
+  Root, CuradoPath, ValPath, TopPath, BackupDir, ZeroDir, AlvoNGS, AlvoNGM: string;
+  SL: TStringList;
+begin
+  if FIsBusy then Exit;
+  if MessageDlg(
+    'Nova Base — Zerar Dataset',
+    'Deseja zerar o dataset ativo (0 fatos) e criar/selecionar a base zerada?'#13#10 +
+    'O dataset anterior permanece salvo em treino\bases\base_legado_backup.',
+    mtConfirmation, [mbYes, mbNo], 0
+  ) <> mrYes then
+    Exit;
+
+  Root := GetNeuroGraphRootDir;
+  CuradoPath := GetCuradoJSONPath;
+  ValPath := ExtractFilePath(CuradoPath) + 'dataset_validacao.json';
+  TopPath := GetUltimoTreinoTopicosPath;
+  BackupDir := Root + 'treino\bases\base_legado_backup\dados';
+  ZeroDir := Root + 'treino\bases\base_zerada';
+  AlvoNGS := ZeroDir + '\modelos\neurograph_zerado.ngs';
+  AlvoNGM := ZeroDir + '\modelos\neurograph_zerado.ngm';
+
+  ForceDirectories(ExtractFilePath(CuradoPath));
+  ForceDirectories(ZeroDir + '\dados');
+  ForceDirectories(ZeroDir + '\modelos');
+
+  // Backup automático de segurança se ainda não existir
+  if FileExists(CuradoPath) and (not FileExists(BackupDir + '\dataset_curado.json')) then
+  begin
+    ForceDirectories(BackupDir);
+    SL := TStringList.Create;
+    try
+      SL.LoadFromFile(CuradoPath);
+      if Length(Trim(SL.Text)) > 4 then
+        SL.SaveToFile(BackupDir + '\dataset_curado.json');
+    finally
+      SL.Free;
+    end;
+  end;
+
+  SL := TStringList.Create;
+  try
+    SL.Text := '[]';
+    SL.SaveToFile(CuradoPath);
+    SL.SaveToFile(ValPath);
+    SL.SaveToFile(TopPath);
+    SL.SaveToFile(ZeroDir + '\dados\dataset_curado.json');
+    SL.SaveToFile(ZeroDir + '\dados\dataset_validacao.json');
+  finally
+    SL.Free;
+  end;
+
+  SetLength(FTrainExamples, 0);
+  SetLength(FValExamples, 0);
+  SetLength(FTestExamples, 0);
+  FEngine.Clear;
+  FSession.Clear;
+  FEngine.SaveToFile(AlvoNGS);
+  FEngine.SaveMatrixNGM(AlvoNGM);
+
+  GravarBaseAtivaJSON('base_zerada', 'zerada', AlvoNGS, False, 0, 0);
+  PopularRedesDisponiveis;
+  SelecionarRedeAlvo(AlvoNGS);
+  RefreshDatasetGrid;
+  AtualizarStatusGeral;
+  SalvarConfiguracoes;
+  LogMsg('[OK] Base zerada ativada (0 fatos) e modelo virgem salvo em: ' + AlvoNGS);
+end;
+
+procedure TfrmNeuroGraphNative.OnEscolherDocsRefClick(Sender: TObject);
+begin
+  if DirectoryExists(Trim(FEditDocsRefPreTreino.Text)) then
+    FSelectDirDocsRef.InitialDir := Trim(FEditDocsRefPreTreino.Text);
+  if FSelectDirDocsRef.Execute then
+  begin
+    FEditDocsRefPreTreino.Text := FSelectDirDocsRef.FileName;
+    if Assigned(FEditSetupDocsRef) then
+      FEditSetupDocsRef.Text := FSelectDirDocsRef.FileName;
+    if Assigned(FEditMachadoCorpusDir) then
+      FEditMachadoCorpusDir.Text := FSelectDirDocsRef.FileName;
+    SincronizarUIParaFSetMain(FConfigLoaded);
+    LogMsg('[BASE] Pasta de documentos de referência definida: ' + FEditDocsRefPreTreino.Text);
+  end;
+end;
+
+procedure TfrmNeuroGraphNative.OnCarregarPreTreinoClick(Sender: TObject);
+var
+  Root, PreDir, DefaultDocsDir, DocsDir, PreCompleto, PreTreinoJson, PreValJson, AlvoNGS, CuradoPath, ValPath: string;
+  TrTxt, VlTxt: string;
+  NFiles, I: Integer;
+  SL: TStringList;
+begin
+  if FIsBusy then Exit;
+  Root := GetNeuroGraphRootDir;
+  PreDir := Root + 'treino\bases\base_pretreino';
+  DefaultDocsDir := PreDir + '\documentos_referencia';
+  DocsDir := Trim(FEditDocsRefPreTreino.Text);
+  if DocsDir = '' then DocsDir := DefaultDocsDir;
+  PreCompleto := PreDir + '\dados\pretreino_completo.json';
+  PreTreinoJson := PreDir + '\dados\dataset_pretreino.json';
+  PreValJson := PreDir + '\dados\dataset_validacao.json';
+  AlvoNGS := PreDir + '\modelos\neurograph_pretreino.ngs';
+
+  if Assigned(FEditMachadoCorpusDir) and DirectoryExists(DocsDir) then
+    FEditMachadoCorpusDir.Text := DocsDir;
+
+  // Se o usuário apontou uma pasta customizada de documentos de referência, carrega diretamente via TAIDatasetGenerator
+  if DirectoryExists(DocsDir) and (not SameFileName(DocsDir, DefaultDocsDir)) then
+  begin
+    if FDatasetGen.LoadMachadoCorpusDir(DocsDir, TrTxt, VlTxt, NFiles) then
+    begin
+      FDatasetGen.Clear;
+      FDatasetGen.BuildContinuationPairsFromCorpus(TrTxt, 300, 5, 12);
+      SetLength(FTrainExamples, FDatasetGen.Count);
+      for I := 0 to FDatasetGen.Count - 1 do
+      begin
+        FTrainExamples[I].Question := TDatasetItem(FDatasetGen.Items[I]).Input;
+        FTrainExamples[I].Answer := TDatasetItem(FDatasetGen.Items[I]).Output;
+        FTrainExamples[I].IsRefusal := False;
+        FTrainExamples[I].Category := 'pretreino_referencia';
+        FTrainExamples[I].Context := nil;
+      end;
+      SetLength(FValExamples, 0);
+      SetLength(FTestExamples, 0);
+      if VlTxt <> '' then
+      begin
+        FDatasetGen.Clear;
+        FDatasetGen.BuildContinuationPairsFromCorpus(VlTxt, 40, 5, 12);
+        SetLength(FValExamples, FDatasetGen.Count);
+        for I := 0 to FDatasetGen.Count - 1 do
+        begin
+          FValExamples[I].Question := TDatasetItem(FDatasetGen.Items[I]).Input;
+          FValExamples[I].Answer := TDatasetItem(FDatasetGen.Items[I]).Output;
+          FValExamples[I].IsRefusal := False;
+          FValExamples[I].Category := 'holdout_documento';
+          FValExamples[I].Context := nil;
+        end;
+        FTestExamples := Copy(FValExamples, 0, Length(FValExamples));
+      end;
+      GravarBaseAtivaJSON('base_pretreino', 'pretreino_referencia', AlvoNGS, False, Length(FTrainExamples), Length(FValExamples));
+      PopularRedesDisponiveis;
+      SelecionarRedeAlvo(AlvoNGS);
+      RefreshDatasetGrid;
+      AtualizarStatusGeral;
+      SalvarConfiguracoes;
+      LogMsg(Format('[OK] Documentos de referência carregados (%d arquivos de %s): %d treino | %d validação.',
+        [NFiles, DocsDir, Length(FTrainExamples), Length(FValExamples)]));
+      Exit;
+    end;
+  end;
+
+  if (not FileExists(PreCompleto)) and (not FileExists(PreTreinoJson)) then
+  begin
+    ShowMessage('Base de pré-treino não encontrada em: ' + PreDir + #13#10 +
+      'Execute: python treino\gerenciador_bases.py --criar-pretreino');
+    Exit;
+  end;
+
+  if FileExists(PreCompleto) then
+  begin
+    FTrainExamples := TNGDeepEngine.LoadExamplesFromJSONFile(PreCompleto, 'train');
+    FValExamples := TNGDeepEngine.LoadExamplesFromJSONFile(PreCompleto, 'validation');
+    FTestExamples := TNGDeepEngine.LoadExamplesFromJSONFile(PreCompleto, 'test');
+  end
+  else
+  begin
+    FTrainExamples := TNGDeepEngine.LoadExamplesFromJSONFile(PreTreinoJson, '');
+    if FileExists(PreValJson) then
+    begin
+      FValExamples := TNGDeepEngine.LoadExamplesFromJSONFile(PreValJson, '');
+      FTestExamples := Copy(FValExamples, 0, Length(FValExamples));
+    end
+    else
+    begin
+      SetLength(FValExamples, 0);
+      SetLength(FTestExamples, 0);
+    end;
+  end;
+
+  // Sincroniza base ativa com dados/processados
+  CuradoPath := GetCuradoJSONPath;
+  ValPath := ExtractFilePath(CuradoPath) + 'dataset_validacao.json';
+  ForceDirectories(ExtractFilePath(CuradoPath));
+  SL := TStringList.Create;
+  try
+    if FileExists(PreTreinoJson) then
+    begin
+      SL.LoadFromFile(PreTreinoJson);
+      SL.SaveToFile(CuradoPath);
+    end;
+    if FileExists(PreValJson) then
+    begin
+      SL.LoadFromFile(PreValJson);
+      SL.SaveToFile(ValPath);
+    end;
+  finally
+    SL.Free;
+  end;
+
+  GravarBaseAtivaJSON('base_pretreino', 'pretreino_referencia', AlvoNGS, False, Length(FTrainExamples), Length(FValExamples));
+  PopularRedesDisponiveis;
+  SelecionarRedeAlvo(AlvoNGS);
+  RefreshDatasetGrid;
+  AtualizarStatusGeral;
+  SalvarConfiguracoes;
+  LogMsg(Format('[OK] Base de pré-treino (documentos de referência) carregada: %d exemplos de treino | %d holdout.',
+    [Length(FTrainExamples), Length(FValExamples)]));
+end;
+
+procedure TfrmNeuroGraphNative.OnExecutarPreTreinoClick(Sender: TObject);
+var
+  T0: QWord;
+  Summary: TNGEvalSummary;
+  AlvoNGS: string;
+begin
+  if FIsBusy then Exit;
+  OnCarregarPreTreinoClick(nil);
+  if Length(FTrainExamples) = 0 then Exit;
+
+  FAbortRequested := False;
+  SetBusy(True);
+  try
+    AlvoNGS := DefaultModelPath;
+    LogMsg('================================================================');
+    LogMsg(Format('[PRÉ-TREINO PASCAL] Iniciando pré-treino limpo: %d treino | %d holdout | %d épocas',
+      [Length(FTrainExamples), Length(FValExamples), FSpinEpochs.Value]));
+    T0 := GetTickCount64;
+    TreinarESalvarRedeAlvo(FSpinEpochs.Value, True);
+    FEngine.SaveQuantizedInt8(ChangeFileExt(AlvoNGS, '.ngq8'));
+    if Length(FTestExamples) > 0 then
+    begin
+      Summary := FEngine.EvaluateDataset(FTestExamples);
+      LogMsg(Format('[PRÉ-TREINO HOLDOUT] %d/%d corretas (%.2f%%) | F1: %.2f%% | Latência: %.3f ms | Tempo: %.2f s',
+        [Summary.CorrectCount, Summary.TotalQuestions, Summary.ApprovalRatePct,
+         Summary.F1ScorePct, Summary.AvgLatencyMs, (GetTickCount64 - T0) / 1000.0]));
+    end;
+    LogMsg('[OK] Pré-treino concluído (.ngs, .ngm e .ngq8 salvos).');
+  finally
+    SetBusy(False);
+  end;
+end;
+
+procedure TfrmNeuroGraphNative.OnTreinarTodosDocsClick(Sender: TObject);
+var
+  Root, TodosComp: string;
+begin
+  if FIsBusy then Exit;
+  Root := GetNeuroGraphRootDir;
+  TodosComp := Root + 'treino\bases\base_pretreino\dados\todos_documentos_completo.json';
+  if FileExists(TodosComp) then
+  begin
+    FTrainExamples := TNGDeepEngine.LoadExamplesFromJSONFile(TodosComp, 'train');
+    FValExamples := TNGDeepEngine.LoadExamplesFromJSONFile(TodosComp, 'validation');
+    FTestExamples := TNGDeepEngine.LoadExamplesFromJSONFile(TodosComp, 'test');
+    RefreshDatasetGrid;
+    LogMsg(Format('[TODOS OS DOCS] Carregado dataset completo de todos os documentos: %d treino | %d validação.',
+      [Length(FTrainExamples), Length(FValExamples)]));
+  end
+  else
+    OnCarregarPreTreinoClick(nil);
+
+  if Length(FTrainExamples) = 0 then Exit;
+  OnTrainPascalClick(nil);
+end;
+
+procedure TfrmNeuroGraphNative.OnCompararGrafoClick(Sender: TObject);
+var
+  EngCom, EngSem: TNGDeepEngine;
+  RepCom, RepSem: TNGEpochReportArray;
+  SumCom, SumSem: TNGEvalSummary;
+  T0, TCom, TSem: QWord;
+  LR, DiffF1: Single;
+  Veredito: string;
+begin
+  if FIsBusy then Exit;
+  if Length(FTrainExamples) = 0 then
+    OnCarregarPreTreinoClick(nil);
+  if Length(FTrainExamples) = 0 then
+  begin
+    ShowMessage('Carregue um dataset antes de comparar Com Grafo vs. Sem Grafo.');
+    Exit;
+  end;
+
+  LR := StrToFloatDef(StringReplace(FEditLR.Text, ',', '.', [rfReplaceAll]), 0.04);
+  SetBusy(True);
+  EngCom := TNGDeepEngine.Create(True, FSpinH1.Value, FSpinH2.Value, 0.65, 0.10);
+  EngSem := TNGDeepEngine.Create(True, FSpinH1.Value, FSpinH2.Value, 0.65, 0.10);
+  try
+    EngCom.UseGraph := True;
+    EngCom.UseOpenGL := FChkUseOpenGL.Checked;
+    EngCom.NumThreads := EnsureSetMain.CPUThreads;
+    EngCom.BatchSize := FSpinBatchSize.Value;
+    EngSem.UseGraph := False;
+    EngSem.UseOpenGL := FChkUseOpenGL.Checked;
+    EngSem.NumThreads := EnsureSetMain.CPUThreads;
+    EngSem.BatchSize := FSpinBatchSize.Value;
+
+    LogMsg('================================================================');
+    LogMsg(Format('[COMPARATIVO A/B] Com Grafo vs. Sem Grafo (%d treino | %d validação | %d épocas | OpenGL=%s)',
+      [Length(FTrainExamples), Length(FValExamples), FSpinEpochs.Value,
+       BoolToStr(FChkUseOpenGL.Checked, 'ON', 'OFF')]));
+
+    T0 := GetTickCount64;
+    RepCom := EngCom.FitWithValidation(FTrainExamples, FValExamples, FSpinEpochs.Value, LR, 0.0001);
+    TCom := GetTickCount64 - T0;
+    if Length(FValExamples) > 0 then EngCom.CalibrateConfidence(FValExamples);
+    SumCom := EngCom.EvaluateDataset(FTestExamples);
+
+    T0 := GetTickCount64;
+    RepSem := EngSem.FitWithValidation(FTrainExamples, FValExamples, FSpinEpochs.Value, LR, 0.0001);
+    TSem := GetTickCount64 - T0;
+    if Length(FValExamples) > 0 then EngSem.CalibrateConfidence(FValExamples);
+    SumSem := EngSem.EvaluateDataset(FTestExamples);
+
+    DiffF1 := SumCom.F1ScorePct - SumSem.F1ScorePct;
+    if DiffF1 > 1.0 then
+      Veredito := Format('GRAFO AJUDOU (+%.2f%% F1 no holdout)', [DiffF1])
+    else if DiffF1 < -1.0 then
+      Veredito := Format('SEM GRAFO FOI MELHOR (+%.2f%% F1 no holdout)', [-DiffF1])
+    else
+      Veredito := Format('EMPATE TÉCNICO (%+.2f%% F1 no holdout)', [DiffF1]);
+
+    FMemoBenchReport.Clear;
+    FMemoBenchReport.Lines.Add('=== COMPARATIVO A/B: COM GRAFO vs. SEM GRAFO ===');
+    FMemoBenchReport.Lines.Add('Aceleração: ' + EngSem.LastOpenGLStatus);
+    FMemoBenchReport.Lines.Add(Format('COM GRAFO (Wide+Deep) : %d/%d (%.2f%%) | F1=%.2f%% | Arestas=%d | Treino=%d ms | Lat=%.2f ms',
+      [SumCom.CorrectCount, SumCom.TotalQuestions, SumCom.ApprovalRatePct, SumCom.F1ScorePct, EngCom.EdgeCount, TCom, SumCom.AvgLatencyMs]));
+    FMemoBenchReport.Lines.Add(Format('SEM GRAFO (MLP Puro)  : %d/%d (%.2f%%) | F1=%.2f%% | Arestas=%d | Treino=%d ms | Lat=%.2f ms',
+      [SumSem.CorrectCount, SumSem.TotalQuestions, SumSem.ApprovalRatePct, SumSem.F1ScorePct, EngSem.EdgeCount, TSem, SumSem.AvgLatencyMs]));
+    FMemoBenchReport.Lines.Add('VEREDITO: ' + Veredito);
+    if Length(RepCom) > 0 then
+      FMemoBenchReport.Lines.Add(Format('Val Loss -> Com Grafo: %.4f | Sem Grafo: %.4f',
+        [RepCom[High(RepCom)].ValCrossEntropyLoss, RepSem[High(RepSem)].ValCrossEntropyLoss]));
+
+    LogMsg(FMemoBenchReport.Lines.Text);
+    FPageControl.ActivePage := FTabBenchmark;
+  finally
+    EngSem.Free;
+    EngCom.Free;
+    SetBusy(False);
+  end;
+end;
+
 procedure TfrmNeuroGraphNative.OnAskClick(Sender: TObject);
 var
   Q: string;
@@ -3496,9 +4417,10 @@ begin
     GravarNoArquivo(ObterCaminhoIni);
     if DirectoryExists(ExtractFilePath(ObterCaminhoIniStudio)) then
       GravarNoArquivo(ObterCaminhoIniStudio);
+    SincronizarUIParaFSetMain(True);
   except
     on E: Exception do
-      LogMsg('[AVISO] Erro ao salvar INI: ' + E.Message);
+      LogMsg('[AVISO] Erro ao salvar INI / fsetmain: ' + E.Message);
   end;
 end;
 
@@ -3508,6 +4430,11 @@ var
   CaminhoLeitura, ProvName, ModName, KeyVal, EpVal, TokVal, TempVal, TemaVal, UrlVal, PdfVal, ItemStr: string;
   Idx, i, CountItems: Integer;
 begin
+  // Carrega primeiro os parâmetros persistidos via fsetmain.pas (CPU vs GPU OpenGL, Grafo, Threads)
+  if not Assigned(FSetMain) then FSetMain := EnsureSetMain;
+  FSetMain.IdentificaArquivo(True);
+  AplicarSetupNaUI;
+
   if FileExists(ObterCaminhoIni) then
     CaminhoLeitura := ObterCaminhoIni
   else if FileExists(ObterCaminhoIniStudio) then
@@ -3643,6 +4570,8 @@ begin
         FChkApenasPortugues.Checked := Ini.ReadBool('TreinoContinuo', 'ApenasPortugues', True);
 
       LogMsg('[INFO] Configurações e listas carregadas de: ' + CaminhoLeitura);
+      LogMsg(Format('[INFO] Setup (fsetmain.pas): %s | Grafo=%s | Arquivo=%s',
+        [FSetMain.DeviceDisplayName, BoolToStr(FSetMain.UseGraph, 'ON', 'OFF'), FSetMain.ConfigFilePath]));
     finally
       Ini.Free;
     end;
@@ -3663,17 +4592,24 @@ end;
 function RunCLIMode: Boolean;
 var
   I: Integer;
-  Arg, Root, BenchPath, CuradoPath, OutModelPath, AskQuery, MachadoModelDir, MachadoCorpusDir, SaveGPTDir: string;
+  Arg, Root, BenchPath, CuradoPath, OutModelPath, AskQuery, MachadoModelDir, MachadoCorpusDir, SaveGPTDir, CustomDatasetPath: string;
   DoSelfTest, DoTrain, DoEval, DoRegerarNGM, DoQuantInt8, DoTrainGPT, DoFineTuneGPT, DoBenchMachado, DoNoCurado, ExplicitModel: Boolean;
-  CLIBatchSize, CLIThreads, CLIGPTSteps: Integer;
+  DoCompareGraph, DoBenchOpenGL, CLIUseGraph, CLIUseOpenGL: Boolean;
+  CLIBatchSize, CLIThreads, CLIGPTSteps, CLIEpochs: Integer;
   CLILabelSmooth: Single;
   NGComp: TAINeuroGraph;
   TokComp: TTokenList;
   DSComp: TAIDatasetGenerator;
-  Engine, EngLin: TNGDeepEngine;
+  Engine, EngLin, EngSem: TNGDeepEngine;
   TrainEx, ValEx, TestEx, CuradoEx: TNGExampleArray;
-  Reports: TNGEpochReportArray;
-  Summary, SumLin: TNGEvalSummary;
+  Reports, RepSem: TNGEpochReportArray;
+  Summary, SumLin, SumSem: TNGEvalSummary;
+  GLProbe: TNGOpenGLAccelerator;
+  GLMaxErr: Single;
+  GLMs, CPUMs: Double;
+  TCom, TSem: QWord;
+  DiffF1: Double;
+  Veredito: string;
   GPTRes: TMachadoTrainResult;
   MachMetrics: TNGMachadoMetrics;
   Gen: TNGGeneration;
@@ -3719,15 +4655,21 @@ begin
   DoFineTuneGPT := False;
   DoBenchMachado := False;
   DoNoCurado := False;
+  DoCompareGraph := False;
+  DoBenchOpenGL := False;
+  CLIUseGraph := EnsureSetMain.UseGraph;
+  CLIUseOpenGL := EnsureSetMain.UseOpenGL;
   CLIBatchSize := 64;
-  CLIThreads := 0;
+  CLIThreads := EnsureSetMain.CPUThreads;
   CLIGPTSteps := 20;
+  CLIEpochs := 120;
   CLILabelSmooth := 0.05;
   AskQuery := '';
   OutModelPath := '';
   MachadoModelDir := '';
   MachadoCorpusDir := '';
   SaveGPTDir := '';
+  CustomDatasetPath := '';
 
   I := 1;
   while I <= ParamCount do
@@ -3741,8 +4683,15 @@ begin
     else if Arg = '--finetune-gpt' then DoFineTuneGPT := True
     else if Arg = '--bench-machado' then DoBenchMachado := True
     else if Arg = '--no-curado' then DoNoCurado := True
+    else if Arg = '--com-grafo' then CLIUseGraph := True
+    else if Arg = '--sem-grafo' then CLIUseGraph := False
+    else if Arg = '--comparar-grafo' then DoCompareGraph := True
+    else if Arg = '--usar-opengl' then CLIUseOpenGL := True
+    else if Arg = '--usar-cpu' then CLIUseOpenGL := False
+    else if Arg = '--bench-opengl' then DoBenchOpenGL := True
     else if Arg = '--eval' then DoEval := True
     else if Copy(Arg, 1, 6) = '--ask=' then AskQuery := Copy(Arg, 7, MaxInt)
+    else if Copy(Arg, 1, 9) = '--epochs=' then CLIEpochs := Max(5, StrToIntDef(Copy(Arg, 10, MaxInt), 120))
     else if Copy(Arg, 1, 13) = '--batch-size=' then CLIBatchSize := StrToIntDef(Copy(Arg, 14, MaxInt), 64)
     else if Copy(Arg, 1, 10) = '--threads=' then CLIThreads := StrToIntDef(Copy(Arg, 11, MaxInt), 0)
     else if Copy(Arg, 1, 12) = '--gpt-steps=' then CLIGPTSteps := StrToIntDef(Copy(Arg, 13, MaxInt), 20)
@@ -3771,6 +4720,19 @@ begin
     begin
       Inc(I);
       SaveGPTDir := ParamStr(I);
+    end
+    else if ((Arg = '--dataset') or (Arg = '--pretreino-dataset')) and (I < ParamCount) then
+    begin
+      Inc(I);
+      CustomDatasetPath := ParamStr(I);
+      DoNoCurado := True;
+    end
+    else if Arg = '--pretreinar' then
+    begin
+      DoTrain := True;
+      DoNoCurado := True;
+      DoQuantInt8 := True;
+      CustomDatasetPath := '__BASE_PRETREINO__';
     end;
     Inc(I);
   end;
@@ -3778,10 +4740,26 @@ begin
 
   if (not DoSelfTest) and (not DoTrain) and (not DoEval) and (AskQuery = '') and
      (MachadoModelDir = '') and (MachadoCorpusDir = '') and (not DoTrainGPT) and
-     (not DoFineTuneGPT) and (not DoBenchMachado) then
+     (not DoFineTuneGPT) and (not DoBenchMachado) and (not DoCompareGraph) and
+     (not DoBenchOpenGL) then
     Exit(False);
 
   Result := True;
+  if DoBenchOpenGL then
+  begin
+    GLProbe := TNGOpenGLAccelerator.Create;
+    try
+      if GLProbe.RunSelfTest(GLMaxErr, GLMs, CPUMs) then
+        CLIOut(Format('[OK] %s | SelfTest=PASS | MaxErr=%.7f | GPU=%.3f ms | CPU=%.3f ms',
+          [GLProbe.SummaryText, GLMaxErr, GLMs, CPUMs]))
+      else
+        CLIOut('[AVISO] ' + GLProbe.SummaryText);
+    finally
+      GLProbe.Free;
+    end;
+    if (not DoTrain) and (not DoCompareGraph) and (not DoSelfTest) and (not DoEval) and (AskQuery = '') then
+      Exit;
+  end;
   Root := NeuroGraphRoot;
   if Root = '' then
   begin
@@ -3790,8 +4768,21 @@ begin
     Exit;
   end;
 
-  BenchPath := Root + 'experiments' + DirectorySeparator + 'contextual_v7' +
-    DirectorySeparator + 'data' + DirectorySeparator + 'benchmark.json';
+  if CustomDatasetPath = '__BASE_PRETREINO__' then
+  begin
+    CustomDatasetPath := Root + 'treino' + DirectorySeparator + 'bases' +
+      DirectorySeparator + 'base_pretreino' + DirectorySeparator + 'dados' +
+      DirectorySeparator + 'pretreino_completo.json';
+    if OutModelPath = '' then
+      OutModelPath := Root + 'treino' + DirectorySeparator + 'bases' +
+        DirectorySeparator + 'base_pretreino' + DirectorySeparator + 'modelos' +
+        DirectorySeparator + 'neurograph_pretreino.ngs';
+  end;
+  if CustomDatasetPath <> '' then
+    BenchPath := CustomDatasetPath
+  else
+    BenchPath := Root + 'experiments' + DirectorySeparator + 'contextual_v7' +
+      DirectorySeparator + 'data' + DirectorySeparator + 'benchmark.json';
   CuradoPath := Root + 'treino' + DirectorySeparator + 'dados' +
     DirectorySeparator + 'processados' + DirectorySeparator + 'dataset_curado.json';
   if OutModelPath = '' then
@@ -3815,10 +4806,14 @@ begin
   NGComp.BatchSize := CLIBatchSize;
   NGComp.NumThreads := CLIThreads;
   NGComp.LabelSmoothing := CLILabelSmooth;
+  NGComp.UseGraph := CLIUseGraph;
+  NGComp.UseOpenGL := CLIUseOpenGL;
   Engine := NGComp.Engine;
   Engine.BatchSize := CLIBatchSize;
   Engine.NumThreads := CLIThreads;
   Engine.LabelSmoothing := CLILabelSmooth;
+  Engine.UseGraph := CLIUseGraph;
+  Engine.UseOpenGL := CLIUseOpenGL;
   try
     if MachadoModelDir <> '' then
     begin
@@ -3903,7 +4898,64 @@ begin
         [GetTickCount64 - T0, TokComp.BPEVocabCount, NGComp.LastResult]));
     end;
 
-    if DoSelfTest or DoTrain then
+    if DoCompareGraph then
+    begin
+      TrainEx := TNGDeepEngine.LoadExamplesFromJSONFile(BenchPath, 'train');
+      ValEx := TNGDeepEngine.LoadExamplesFromJSONFile(BenchPath, 'validation');
+      TestEx := TNGDeepEngine.LoadExamplesFromJSONFile(BenchPath, 'test');
+      CLIOut('======================================================================');
+      CLIOut(Format('=== COMPARATIVO A/B: COM GRAFO vs. SEM GRAFO (%d treino | %d holdout | %d epocas | OpenGL=%s) ===',
+        [Length(TrainEx), Length(TestEx), CLIEpochs, BoolToStr(CLIUseOpenGL, 'ON', 'OFF')]));
+      CLIOut('======================================================================');
+
+      Engine.Clear;
+      Engine.UseGraph := True;
+      Engine.UseHiddenLayers := True;
+      Engine.UseOpenGL := CLIUseOpenGL;
+      T0 := GetTickCount64;
+      Reports := Engine.FitWithValidation(TrainEx, ValEx, CLIEpochs, 0.04, 0.0001);
+      TCom := GetTickCount64 - T0;
+      Engine.CalibrateConfidence(ValEx);
+      Engine.SaveToFile(ChangeFileExt(OutModelPath, '.ngs'));
+      Summary := Engine.EvaluateDataset(TestEx);
+      CLIOut(Format('[COM GRAFO (Wide+Deep)] %d/%d (%.2f%%) | F1=%.2f%% | Arestas=%d | Tempo=%d ms | Lat=%.2f ms | %s',
+        [Summary.CorrectCount, Summary.TotalQuestions, Summary.ApprovalRatePct,
+         Summary.F1ScorePct, Engine.EdgeCount, TCom, Summary.AvgLatencyMs, Engine.LastOpenGLStatus]));
+
+      EngSem := TNGDeepEngine.Create(True, 96, 48, 0.65, 0.10);
+      try
+        EngSem.UseGraph := False;
+        EngSem.UseHiddenLayers := True;
+        EngSem.UseOpenGL := CLIUseOpenGL;
+        EngSem.BatchSize := CLIBatchSize;
+        EngSem.NumThreads := CLIThreads;
+        EngSem.LabelSmoothing := CLILabelSmooth;
+        T0 := GetTickCount64;
+        RepSem := EngSem.FitWithValidation(TrainEx, ValEx, CLIEpochs, 0.04, 0.0001);
+        TSem := GetTickCount64 - T0;
+        EngSem.CalibrateConfidence(ValEx);
+        EngSem.SaveToFile(ChangeFileExt(OutModelPath, '_sem_grafo.ngs'));
+        SumSem := EngSem.EvaluateDataset(TestEx);
+        CLIOut(Format('[SEM GRAFO (MLP Puro) ] %d/%d (%.2f%%) | F1=%.2f%% | Arestas=%d | Tempo=%d ms | Lat=%.2f ms | %s',
+          [SumSem.CorrectCount, SumSem.TotalQuestions, SumSem.ApprovalRatePct,
+           SumSem.F1ScorePct, EngSem.EdgeCount, TSem, SumSem.AvgLatencyMs, EngSem.LastOpenGLStatus]));
+      finally
+        EngSem.Free;
+      end;
+
+      DiffF1 := Summary.F1ScorePct - SumSem.F1ScorePct;
+      if DiffF1 > 1.0 then
+        Veredito := Format('GRAFO AJUDOU (+%.2f%% F1 no holdout)', [DiffF1])
+      else if DiffF1 < -1.0 then
+        Veredito := Format('SEM GRAFO FOI MELHOR (+%.2f%% F1 no holdout)', [-DiffF1])
+      else
+        Veredito := Format('EMPATE TECNICO (%+.2f%% F1 no holdout)', [DiffF1]);
+      if (Length(Reports) > 0) and (Length(RepSem) > 0) then
+        CLIOut(Format('Val Loss -> Com Grafo: %.4f | Sem Grafo: %.4f',
+          [Reports[High(Reports)].ValCrossEntropyLoss, RepSem[High(RepSem)].ValCrossEntropyLoss]));
+      CLIOut('=== VEREDITO: ' + Veredito + ' ===');
+    end
+    else if DoSelfTest or DoTrain then
     begin
       TrainEx := TNGDeepEngine.LoadExamplesFromJSONFile(BenchPath, 'train');
       ValEx := TNGDeepEngine.LoadExamplesFromJSONFile(BenchPath, 'validation');
@@ -3921,13 +4973,14 @@ begin
         end;
       end;
 
-      CLIOut('=== NeuroGraph v8+ Native (100% Free Pascal — Mini-Batch Multi-Thread AdamW + Best-Checkpoint) ===');
-      CLIOut(Format('Exemplos carregados: Treino=%d | Validacao=%d | Teste=%d | Batch=%d | Smooth=%.2f',
-        [Length(TrainEx), Length(ValEx), Length(TestEx), Engine.BatchSize, Engine.LabelSmoothing]));
+      CLIOut(Format('=== NeuroGraph v8+ Native (Grafo=%s | OpenGL=%s | Mini-Batch AdamW) ===',
+        [BoolToStr(Engine.UseGraph, 'COM GRAFO', 'SEM GRAFO'), BoolToStr(Engine.UseOpenGL, 'GPU', 'CPU')]));
+      CLIOut(Format('Exemplos carregados: Treino=%d | Validacao=%d | Teste=%d | Batch=%d | Epocas=%d | Smooth=%.2f',
+        [Length(TrainEx), Length(ValEx), Length(TestEx), Engine.BatchSize, CLIEpochs, Engine.LabelSmoothing]));
 
       T0 := GetTickCount64;
-      Reports := Engine.FitWithValidation(TrainEx, ValEx, 120, 0.04, 0.0001);
-      CLIOut(Format('Treinamento Deep MLP (96x48) concluido em %d ms na CPU!', [GetTickCount64 - T0]));
+      Reports := Engine.FitWithValidation(TrainEx, ValEx, CLIEpochs, 0.04, 0.0001);
+      CLIOut(Format('Treinamento concluido em %d ms! (%s)', [GetTickCount64 - T0, Engine.LastOpenGLStatus]));
       if Length(Reports) > 0 then
         CLIOut(Format('Loss Inicial: %.4f -> Loss Final: %.4f | Val Loss: %.4f | Acuracia Tokens: %.2f%%',
           [Reports[0].CrossEntropyLoss, Reports[High(Reports)].CrossEntropyLoss,

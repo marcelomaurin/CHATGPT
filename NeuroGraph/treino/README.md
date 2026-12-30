@@ -141,3 +141,44 @@ python app_treino.py --perguntar "o que é buraco negro"
 - `dados/processados/dataset_curado.json`: Coleção cumulativa de fatos conceituais `{question, answer}` prontos para o NeuroGraph.
 - `modelos/neurograph_youtube.ngs`: Pesos binários do NeuroGraph gerados após o treinamento.
 - `config.json`: Configurações de hiperparâmetros e limites.
+- `bases/`: Bases isoladas gerenciadas por `gerenciador_bases.py`:
+  - `bases/base_zerada/`: Base completamente zerada (`0` fatos em `dados/dataset_curado.json`, `incluir_base_legado: false`, modelos virgens `modelos/neurograph_zerado.ngs` e `.ngm`) para começar um dataset do zero sem contaminação.
+  - `bases/base_pretreino/`: Base de pré-treino construída diretamente a partir dos **documentos de referência** (por padrão, as 243 obras públicas de Machado de Assis do projeto exemplo Machadinho — `machado.zip` / `machado.mec.gov.br`, com limpeza `limpar`, `FORA`, filtro `TRAVA` e split por documento inteiro `231` treino / `12` validação holdout — ou qualquer pasta/arquivos `.txt`, `.md`, `.pdf` passados pelo usuário via `--docs-referencia`):
+    - `documentos_referencia/`: Documentos de referência limpos/armazenados localmente.
+    - `dados/corpus_treino.txt` e `dados/corpus_validacao.txt`: Corpus textual contínuo para pré-treino BPE / TinyGPT.
+    - `dados/tokenizador_bpe.json`: Tokenizador BPE (1.024 fichas) treinado nos documentos de referência.
+    - `dados/dataset_pretreino.json`, `dados/dataset_validacao.json`, `dados/pretreino_completo.json` e `dados/documentos_index.json`: Pares de continuação e catálogo extraídos diretamente dos documentos de referência.
+    - `modelos/`: Pesos pré-treinados `.ngs`, `.ngm`, `.ngq8` e TinyGPT `int8` (`tinygpt_pretreino/`).
+  - `bases/base_legado_backup/`: Backup automático de segurança do acervo anterior antes de qualquer reset ou troca de base.
+
+### Comandos de Gerenciamento de Bases e Pré-Treino
+
+```powershell
+# Criar/ativar base zerada (faz backup automático do acervo atual e zera o dataset)
+python treino\app_treino.py --zerar-dataset
+
+# Montar/ativar a base de pré-treino com os documentos de referência (padrão: Machado/Machadinho)
+python treino\app_treino.py --criar-base-pretreino --ativar-base base_pretreino
+
+# Montar a base de pré-treino com documentos de referência próprios do usuário (.txt, .md, .pdf)
+python treino\app_treino.py --criar-base-pretreino --docs-referencia "C:\meus_documentos_referencia"
+
+# Executar pré-treino limpo sobre os documentos de referência (Python TokenGraph)
+python treino\app_treino.py --pretreinar base_pretreino
+
+# Executar pré-treino nativo Free Pascal (Deep MLP + int8 e TinyGPT BPE com auditoria medir.py)
+NeuroGraph\bin\neurograph_native.exe --pretreinar
+NeuroGraph\bin\neurograph_native.exe --train-gpt --machado-corpus NeuroGraph\treino\bases\base_pretreino\documentos_referencia --gpt-steps=40 --save-gpt NeuroGraph\treino\bases\base_pretreino\modelos\tinygpt_pretreino --bench-machado
+
+# Treinar TODOS os documentos de referência (com grafo, sem grafo ou comparativo A/B + GPU OpenGL)
+python treino\app_treino.py --treinar-todos-docs --com-grafo --usar-opengl
+python treino\app_treino.py --treinar-todos-docs --sem-grafo --usar-opengl
+python treino\app_treino.py --comparar-grafo --usar-opengl --epochs 40
+
+# Testar aceleração GPU OpenGL 4.3+ Compute Shaders (Free Pascal e Python)
+NeuroGraph\bin\neurograph_native.exe --bench-opengl
+python treino\app_treino.py --bench-opengl
+
+# Listar todas as bases disponíveis
+python treino\app_treino.py --listar-bases
+```

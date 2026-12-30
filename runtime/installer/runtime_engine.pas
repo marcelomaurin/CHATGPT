@@ -43,6 +43,7 @@ type
     function CalculateSHA256(const AFileName: string; out AHash: string): Boolean;
     function WriteRuntimeINI: Boolean;
     function LocateRuntimeFile(const ARelativeCandidates: array of string): string;
+    function InstallLocalOpenSSLIfAvailable: Boolean;
   public
     constructor Create;
     destructor Destroy; override;
@@ -89,7 +90,7 @@ end;
 
 function TRuntimeInstallerEngine.DetectPlatform: string;
 begin
-  {$IFDEF Windows}
+  {$IF Defined(Windows)}
     {$IFDEF CPU64}
     Result := 'windows-x64';
     {$ELSE}
@@ -354,6 +355,8 @@ begin
     I.WriteString('tools', 'pdftotext', LocateRuntimeFile(['poppler\Library\bin\pdftotext.exe','poppler/bin/pdftotext','bin/pdftotext.exe','bin/pdftotext']));
     I.WriteString('tools', 'f5tts', LocateRuntimeFile(['f5-tts\src\f5_tts\infer\infer_cli.py','f5-tts/src/f5_tts/infer/infer_cli.py']));
     I.WriteString('tools', 'parakeet', LocateRuntimeFile(['parakeet\parakeet-tts.exe','parakeet/parakeet-tts','python\aisound_cpu_worker.py','python/aisound_cpu_worker.py']));
+    I.WriteString('tools', 'openssl_ssl', LocateRuntimeFile(['openssl\libssl-1_1-x64.dll','openssl\libssl-1_1.dll','libssl-1_1-x64.dll','libssl-1_1.dll']));
+    I.WriteString('tools', 'openssl_crypto', LocateRuntimeFile(['openssl\libcrypto-1_1-x64.dll','openssl\libcrypto-1_1.dll','libcrypto-1_1-x64.dll','libcrypto-1_1.dll']));
     I.WriteString('voice', 'tts_model', 'parakeet');
     I.WriteString('voice', 'parakeet_model_dir', IncludeTrailingPathDelimiter(FInstallDir) + 'models' + PathDelim + 'parakeet');
     I.UpdateFile;
@@ -367,6 +370,45 @@ function TRuntimeInstallerEngine.RuntimeAlreadyInstalled: Boolean;
 begin
   Result := (FInstallDir <> '') and FileExists(
     IncludeTrailingPathDelimiter(FInstallDir) + 'chatgpt_ai_runtime.ini');
+end;
+
+function TRuntimeInstallerEngine.InstallLocalOpenSSLIfAvailable: Boolean;
+var
+  ArchFolder, BaseRoot, SrcDir, DstDir, SSLName, CryptoName: string;
+begin
+  Result := True;
+  {$IFDEF Windows}
+  if FPlatformID = 'windows-x64' then
+  begin
+    ArchFolder := 'x64';
+    SSLName := 'libssl-1_1-x64.dll';
+    CryptoName := 'libcrypto-1_1-x64.dll';
+  end
+  else
+  begin
+    ArchFolder := 'X86';
+    SSLName := 'libssl-1_1.dll';
+    CryptoName := 'libcrypto-1_1.dll';
+  end;
+
+  BaseRoot := ExpandFileName(ExtractFilePath(ParamStr(0)) + '..' + PathDelim + '..');
+  SrcDir := IncludeTrailingPathDelimiter(BaseRoot) + 'runtime' + PathDelim +
+            'OpenSSL' + PathDelim + '1.1.1.10' + PathDelim + ArchFolder;
+  if not DirectoryExists(SrcDir) then
+    SrcDir := IncludeTrailingPathDelimiter(ExtractFilePath(ParamStr(0))) + '..' + PathDelim +
+              'OpenSSL' + PathDelim + '1.1.1.10' + PathDelim + ArchFolder;
+
+  if DirectoryExists(SrcDir) and
+     FileExists(IncludeTrailingPathDelimiter(SrcDir) + SSLName) and
+     FileExists(IncludeTrailingPathDelimiter(SrcDir) + CryptoName) then
+  begin
+    DstDir := IncludeTrailingPathDelimiter(FInstallDir) + 'openssl';
+    ForceDirectories(DstDir);
+    CopyFile(IncludeTrailingPathDelimiter(SrcDir) + SSLName, IncludeTrailingPathDelimiter(DstDir) + SSLName, [cffOverwriteFile]);
+    CopyFile(IncludeTrailingPathDelimiter(SrcDir) + CryptoName, IncludeTrailingPathDelimiter(DstDir) + CryptoName, [cffOverwriteFile]);
+    Log(Format('[OK] OpenSSL 1.1.1 (%s) instalado em %s', [ArchFolder, DstDir]));
+  end;
+  {$ENDIF}
 end;
 
 function TRuntimeInstallerEngine.DownloadAndInstall: Boolean;
@@ -412,6 +454,7 @@ begin
       on E: Exception do begin Log('[ERRO] Extração: ' + E.Message); Exit; end;
     end;
   finally U.Free; end;
+  InstallLocalOpenSSLIfAvailable;
   if not WriteRuntimeINI then
   begin Log('[ERRO] Falha ao gerar chatgpt_ai_runtime.ini'); Exit; end;
   Log('[OK] Runtime instalado em ' + FInstallDir);
@@ -447,6 +490,10 @@ begin
       CheckTool('pdftotext', False);
       CheckTool('f5tts', False);
       CheckTool('parakeet', False);
+      {$IFDEF Windows}
+      CheckTool('openssl_ssl', True);
+      CheckTool('openssl_crypto', True);
+      {$ENDIF}
     finally I.Free; end;
     AReport := L.Text;
   finally L.Free; end;

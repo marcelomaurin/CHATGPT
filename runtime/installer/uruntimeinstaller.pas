@@ -5,7 +5,7 @@ unit uruntimeinstaller;
 interface
 
 uses
-  Classes, SysUtils, Forms, Controls, StdCtrls, ExtCtrls, ComCtrls, Dialogs,
+  Classes, SysUtils, Graphics, Forms, Controls, StdCtrls, ExtCtrls, ComCtrls, Dialogs,
   runtime_engine;
 
 type

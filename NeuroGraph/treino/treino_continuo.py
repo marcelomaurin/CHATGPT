@@ -121,23 +121,45 @@ def higienizar_datasets_processados() -> dict[str, int]:
             if not isinstance(itens, list):
                 continue
             limpos = []
-            vistos: set[str] = set()
+            vistos: set[tuple[str, tuple[str, ...]]] = set()
             removidos = 0
             for it in itens:
                 if not isinstance(it, dict):
                     removidos += 1
                     continue
                 q = normalizar_texto_neurograph(it.get("question", ""))
-                a = normalizar_texto_neurograph(it.get("answer", ""))
-                if not q or not a or q in vistos:
+                raw_ctx = it.get("context", [])
+                ctx_k = tuple(str(c) for c in raw_ctx) if isinstance(raw_ctx, list) else ()
+                if not q or (q, ctx_k) in vistos:
                     removidos += 1
                     continue
-                if q in SAUDACOES_PERMITIDAS or eh_par_conceitual_valido(q, a):
+                # Preserva exemplos negativos de calibração (answer: null)
+                if "answer" in it and it.get("answer") is None:
+                    it_neg = dict(it)
+                    it_neg["question"] = q
+                    it_neg["answer"] = None
+                    limpos.append(it_neg)
+                    vistos.add((q, ctx_k))
+                    continue
+                a = normalizar_texto_neurograph(it.get("answer", ""))
+                if not a:
+                    removidos += 1
+                    continue
+                cat = str(it.get("category", ""))
+                origem = str(it.get("origem", ""))
+                if (
+                    q in SAUDACOES_PERMITIDAS
+                    or cat == "context"
+                    or cat.startswith("pretreino_")
+                    or origem.startswith("base_pretreino")
+                    or origem.startswith("documentos_referencia")
+                    or eh_par_conceitual_valido(q, a)
+                ):
                     it_novo = dict(it)
                     it_novo["question"] = q
                     it_novo["answer"] = a
                     limpos.append(it_novo)
-                    vistos.add(q)
+                    vistos.add((q, ctx_k))
                 else:
                     removidos += 1
 

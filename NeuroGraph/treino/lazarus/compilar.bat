@@ -29,5 +29,6 @@ if errorlevel 1 (
 
 echo [OK] Compilacao concluida com sucesso!
 echo Executavel gerado em: %~dp0..\..\bin\neurograph_studio.exe
+powershell -NoProfile -Command "$e='%~dp0..\..\bin\neurograph_studio.exe'; if(Test-Path $e){ $b=[IO.File]::ReadAllBytes($e); $o=[BitConverter]::ToInt32($b,60); $m=[BitConverter]::ToUInt16($b,$o+4); $a=if($m -eq 0x8664){'x64'}else{'X86'}; Copy-Item ('%~dp0..\..\..\runtime\OpenSSL\1.1.1.10\'+$a+'\*.dll') '%~dp0..\..\bin\' -Force; Write-Host ('[OK] OpenSSL ('+$a+') atualizado em NeuroGraph\bin') }"
 pause
 exit /b 0

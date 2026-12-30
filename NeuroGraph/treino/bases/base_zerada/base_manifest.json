@@ -1,0 +1,15 @@
+{
+  "nome": "base_zerada",
+  "tipo": "zerada",
+  "descricao": "Base limpa e zerada (0 fatos) para começar um dataset e treinamento do zero sem herdar dados antigos.",
+  "criado_em": "2026-12-30T16:51:12",
+  "incluir_base_legado": false,
+  "total_treino": 0,
+  "total_validacao": 0,
+  "dataset_treino": "dados/dataset_curado.json",
+  "dataset_validacao": "dados/dataset_validacao.json",
+  "corpus_treino": "dados/corpus_treino.txt",
+  "corpus_validacao": "dados/corpus_validacao.txt",
+  "modelo_ngs": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_zerada\\modelos\\neurograph_zerado.ngs",
+  "modelo_ngm": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_zerada\\modelos\\neurograph_zerado.ngm"
+}

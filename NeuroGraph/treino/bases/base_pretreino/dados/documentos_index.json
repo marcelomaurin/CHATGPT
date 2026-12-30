@@ -1,0 +1,1703 @@
+[
+  {
+    "arquivo": "marm01.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\romance\\marm01.txt",
+    "genero": "romance",
+    "particao": "treino",
+    "caracteres": 210913
+  },
+  {
+    "arquivo": "marm02.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\romance\\marm02.txt",
+    "genero": "romance",
+    "particao": "treino",
+    "caracteres": 200857
+  },
+  {
+    "arquivo": "marm03.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\romance\\marm03.txt",
+    "genero": "romance",
+    "particao": "treino",
+    "caracteres": 322770
+  },
+  {
+    "arquivo": "marm04.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\romance\\marm04.txt",
+    "genero": "romance",
+    "particao": "treino",
+    "caracteres": 325747
+  },
+  {
+    "arquivo": "marm05.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\romance\\marm05.txt",
+    "genero": "romance",
+    "particao": "treino",
+    "caracteres": 335773
+  },
+  {
+    "arquivo": "marm06.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\romance\\marm06.txt",
+    "genero": "romance",
+    "particao": "treino",
+    "caracteres": 124837
+  },
+  {
+    "arquivo": "marm07.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\romance\\marm07.txt",
+    "genero": "romance",
+    "particao": "treino",
+    "caracteres": 425333
+  },
+  {
+    "arquivo": "marm08.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\romance\\marm08.txt",
+    "genero": "romance",
+    "particao": "treino",
+    "caracteres": 355013
+  },
+  {
+    "arquivo": "marm09.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\romance\\marm09.txt",
+    "genero": "romance",
+    "particao": "treino",
+    "caracteres": 397194
+  },
+  {
+    "arquivo": "marm10.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\romance\\marm10.txt",
+    "genero": "romance",
+    "particao": "treino",
+    "caracteres": 271725
+  },
+  {
+    "arquivo": "macn001.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn001.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 321259
+  },
+  {
+    "arquivo": "macn002.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn002.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 236688
+  },
+  {
+    "arquivo": "macn003.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn003.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 295854
+  },
+  {
+    "arquivo": "macn004.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn004.txt",
+    "genero": "contos",
+    "particao": "validacao",
+    "caracteres": 239017
+  },
+  {
+    "arquivo": "macn005.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn005.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 202062
+  },
+  {
+    "arquivo": "macn006.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn006.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 125220
+  },
+  {
+    "arquivo": "macn007.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn007.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 164830
+  },
+  {
+    "arquivo": "macn008.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn008.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 3856
+  },
+  {
+    "arquivo": "macn009.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn009.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 27354
+  },
+  {
+    "arquivo": "macn010.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn010.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 28278
+  },
+  {
+    "arquivo": "macn011.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn011.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 28377
+  },
+  {
+    "arquivo": "macn012.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn012.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 34975
+  },
+  {
+    "arquivo": "macn013.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn013.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 86818
+  },
+  {
+    "arquivo": "macn014.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn014.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 31939
+  },
+  {
+    "arquivo": "macn015.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn015.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 31086
+  },
+  {
+    "arquivo": "macn016.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn016.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 20321
+  },
+  {
+    "arquivo": "macn017.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn017.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 45811
+  },
+  {
+    "arquivo": "macn018.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn018.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 33944
+  },
+  {
+    "arquivo": "macn019.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn019.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 11600
+  },
+  {
+    "arquivo": "macn020.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn020.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 55491
+  },
+  {
+    "arquivo": "macn021.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn021.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 49993
+  },
+  {
+    "arquivo": "macn022.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn022.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 31652
+  },
+  {
+    "arquivo": "macn023.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn023.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 28883
+  },
+  {
+    "arquivo": "macn024.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn024.txt",
+    "genero": "contos",
+    "particao": "validacao",
+    "caracteres": 23864
+  },
+  {
+    "arquivo": "macn025.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn025.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 32549
+  },
+  {
+    "arquivo": "macn026.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn026.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 38870
+  },
+  {
+    "arquivo": "macn027.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn027.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 47406
+  },
+  {
+    "arquivo": "macn028.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn028.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 26847
+  },
+  {
+    "arquivo": "macn029.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn029.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 34973
+  },
+  {
+    "arquivo": "macn030.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn030.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 70913
+  },
+  {
+    "arquivo": "macn031.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn031.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 44374
+  },
+  {
+    "arquivo": "macn032.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn032.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 28371
+  },
+  {
+    "arquivo": "macn033.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn033.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 27889
+  },
+  {
+    "arquivo": "macn034.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn034.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 39634
+  },
+  {
+    "arquivo": "macn035.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn035.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 19045
+  },
+  {
+    "arquivo": "macn036.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn036.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 65781
+  },
+  {
+    "arquivo": "macn037.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn037.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 31333
+  },
+  {
+    "arquivo": "macn038.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn038.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 25656
+  },
+  {
+    "arquivo": "macn039.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn039.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 36694
+  },
+  {
+    "arquivo": "macn040.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn040.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 92529
+  },
+  {
+    "arquivo": "macn041.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn041.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 43087
+  },
+  {
+    "arquivo": "macn042.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn042.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 50614
+  },
+  {
+    "arquivo": "macn043.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn043.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 25264
+  },
+  {
+    "arquivo": "macn044.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn044.txt",
+    "genero": "contos",
+    "particao": "validacao",
+    "caracteres": 27150
+  },
+  {
+    "arquivo": "macn045.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn045.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 75121
+  },
+  {
+    "arquivo": "macn046.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn046.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 25494
+  },
+  {
+    "arquivo": "macn047.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn047.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 20871
+  },
+  {
+    "arquivo": "macn048.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn048.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 42975
+  },
+  {
+    "arquivo": "macn049.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn049.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 33597
+  },
+  {
+    "arquivo": "macn050.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn050.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 37135
+  },
+  {
+    "arquivo": "macn051.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn051.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 31625
+  },
+  {
+    "arquivo": "macn052.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn052.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 48514
+  },
+  {
+    "arquivo": "macn053.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn053.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 44907
+  },
+  {
+    "arquivo": "macn054.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn054.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 20831
+  },
+  {
+    "arquivo": "macn055.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn055.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 22535
+  },
+  {
+    "arquivo": "macn056.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn056.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 30585
+  },
+  {
+    "arquivo": "macn057.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn057.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 11313
+  },
+  {
+    "arquivo": "macn058.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn058.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 29864
+  },
+  {
+    "arquivo": "macn059.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn059.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 16025
+  },
+  {
+    "arquivo": "macn060.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn060.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 25247
+  },
+  {
+    "arquivo": "macn061.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn061.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 28543
+  },
+  {
+    "arquivo": "macn062.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn062.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 18848
+  },
+  {
+    "arquivo": "macn063.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn063.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 44455
+  },
+  {
+    "arquivo": "macn064.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn064.txt",
+    "genero": "contos",
+    "particao": "validacao",
+    "caracteres": 63159
+  },
+  {
+    "arquivo": "macn065.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn065.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 19720
+  },
+  {
+    "arquivo": "macn066.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn066.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 32608
+  },
+  {
+    "arquivo": "macn067.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn067.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 29318
+  },
+  {
+    "arquivo": "macn068.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn068.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 29508
+  },
+  {
+    "arquivo": "macn069.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn069.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 29384
+  },
+  {
+    "arquivo": "macn070.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn070.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 37514
+  },
+  {
+    "arquivo": "macn071.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn071.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 32902
+  },
+  {
+    "arquivo": "macn072.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn072.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 44385
+  },
+  {
+    "arquivo": "macn073.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn073.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 8150
+  },
+  {
+    "arquivo": "macn074.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn074.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 12569
+  },
+  {
+    "arquivo": "macn075.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn075.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 12954
+  },
+  {
+    "arquivo": "macn076.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn076.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 32958
+  },
+  {
+    "arquivo": "macn077.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn077.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 43533
+  },
+  {
+    "arquivo": "macn078.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn078.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 12120
+  },
+  {
+    "arquivo": "macn079.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn079.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 11605
+  },
+  {
+    "arquivo": "macn080.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn080.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 16141
+  },
+  {
+    "arquivo": "macn081.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn081.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 22308
+  },
+  {
+    "arquivo": "macn082.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn082.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 14549
+  },
+  {
+    "arquivo": "macn083.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn083.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 36369
+  },
+  {
+    "arquivo": "macn084.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn084.txt",
+    "genero": "contos",
+    "particao": "validacao",
+    "caracteres": 36568
+  },
+  {
+    "arquivo": "macn085.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn085.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 25640
+  },
+  {
+    "arquivo": "macn086.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn086.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 33885
+  },
+  {
+    "arquivo": "macn087.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn087.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 21392
+  },
+  {
+    "arquivo": "macn088.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn088.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 41842
+  },
+  {
+    "arquivo": "macn089.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn089.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 14820
+  },
+  {
+    "arquivo": "macn090.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn090.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 11183
+  },
+  {
+    "arquivo": "macn091.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn091.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 2335
+  },
+  {
+    "arquivo": "macn092.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn092.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 6629
+  },
+  {
+    "arquivo": "macn093.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn093.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 22906
+  },
+  {
+    "arquivo": "macn094.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn094.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 9061
+  },
+  {
+    "arquivo": "macn095.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn095.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 7257
+  },
+  {
+    "arquivo": "macn096.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn096.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 6869
+  },
+  {
+    "arquivo": "macn097.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn097.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 18158
+  },
+  {
+    "arquivo": "macn098.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn098.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 5889
+  },
+  {
+    "arquivo": "macn099.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn099.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 18627
+  },
+  {
+    "arquivo": "macn100.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn100.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 6592
+  },
+  {
+    "arquivo": "macn101.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn101.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 7382
+  },
+  {
+    "arquivo": "macn102.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn102.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 5513
+  },
+  {
+    "arquivo": "macn103.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn103.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 14357
+  },
+  {
+    "arquivo": "macn104.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn104.txt",
+    "genero": "contos",
+    "particao": "validacao",
+    "caracteres": 18511
+  },
+  {
+    "arquivo": "macn105.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn105.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 7820
+  },
+  {
+    "arquivo": "macn106.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn106.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 32740
+  },
+  {
+    "arquivo": "macn107.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn107.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 9902
+  },
+  {
+    "arquivo": "macn108.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn108.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 15969
+  },
+  {
+    "arquivo": "macn109.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn109.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 11446
+  },
+  {
+    "arquivo": "macn110.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn110.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 18724
+  },
+  {
+    "arquivo": "macn111.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn111.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 5516
+  },
+  {
+    "arquivo": "macn112.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn112.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 5092
+  },
+  {
+    "arquivo": "macn113.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn113.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 34440
+  },
+  {
+    "arquivo": "macn114.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn114.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 15221
+  },
+  {
+    "arquivo": "macn115.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn115.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 13852
+  },
+  {
+    "arquivo": "macn116.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn116.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 6989
+  },
+  {
+    "arquivo": "macn117.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn117.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 20188
+  },
+  {
+    "arquivo": "macn118.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn118.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 15038
+  },
+  {
+    "arquivo": "macn119.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn119.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 20257
+  },
+  {
+    "arquivo": "macn120.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn120.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 7911
+  },
+  {
+    "arquivo": "macn121.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn121.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 21957
+  },
+  {
+    "arquivo": "macn122.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn122.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 19806
+  },
+  {
+    "arquivo": "macn123.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn123.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 28861
+  },
+  {
+    "arquivo": "macn124.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn124.txt",
+    "genero": "contos",
+    "particao": "validacao",
+    "caracteres": 25189
+  },
+  {
+    "arquivo": "macn125.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn125.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 29813
+  },
+  {
+    "arquivo": "macn126.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn126.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 18410
+  },
+  {
+    "arquivo": "macn127.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn127.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 23346
+  },
+  {
+    "arquivo": "macn128.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn128.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 7353
+  },
+  {
+    "arquivo": "macn129.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn129.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 25662
+  },
+  {
+    "arquivo": "macn130.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn130.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 5046
+  },
+  {
+    "arquivo": "macn131.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn131.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 8490
+  },
+  {
+    "arquivo": "macn132.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn132.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 45683
+  },
+  {
+    "arquivo": "macn133.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn133.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 8501
+  },
+  {
+    "arquivo": "macn134.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn134.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 16363
+  },
+  {
+    "arquivo": "macn135.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn135.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 20326
+  },
+  {
+    "arquivo": "macn136.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn136.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 30670
+  },
+  {
+    "arquivo": "macn137.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\contos\\macn137.txt",
+    "genero": "contos",
+    "particao": "treino",
+    "caracteres": 38722
+  },
+  {
+    "arquivo": "macr01.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\cronica\\macr01.txt",
+    "genero": "cronica",
+    "particao": "treino",
+    "caracteres": 125772
+  },
+  {
+    "arquivo": "macr02.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\cronica\\macr02.txt",
+    "genero": "cronica",
+    "particao": "treino",
+    "caracteres": 116447
+  },
+  {
+    "arquivo": "macr03.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\cronica\\macr03.txt",
+    "genero": "cronica",
+    "particao": "treino",
+    "caracteres": 114000
+  },
+  {
+    "arquivo": "macr04.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\cronica\\macr04.txt",
+    "genero": "cronica",
+    "particao": "treino",
+    "caracteres": 448442
+  },
+  {
+    "arquivo": "macr05.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\cronica\\macr05.txt",
+    "genero": "cronica",
+    "particao": "treino",
+    "caracteres": 18373
+  },
+  {
+    "arquivo": "macr06.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\cronica\\macr06.txt",
+    "genero": "cronica",
+    "particao": "treino",
+    "caracteres": 59075
+  },
+  {
+    "arquivo": "macr07.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\cronica\\macr07.txt",
+    "genero": "cronica",
+    "particao": "validacao",
+    "caracteres": 111663
+  },
+  {
+    "arquivo": "macr08.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\cronica\\macr08.txt",
+    "genero": "cronica",
+    "particao": "treino",
+    "caracteres": 12624
+  },
+  {
+    "arquivo": "macr09.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\cronica\\macr09.txt",
+    "genero": "cronica",
+    "particao": "treino",
+    "caracteres": 94003
+  },
+  {
+    "arquivo": "macr10.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\cronica\\macr10.txt",
+    "genero": "cronica",
+    "particao": "treino",
+    "caracteres": 177755
+  },
+  {
+    "arquivo": "macr11.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\cronica\\macr11.txt",
+    "genero": "cronica",
+    "particao": "treino",
+    "caracteres": 117727
+  },
+  {
+    "arquivo": "macr12.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\cronica\\macr12.txt",
+    "genero": "cronica",
+    "particao": "treino",
+    "caracteres": 1474646
+  },
+  {
+    "arquivo": "macr13.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\cronica\\macr13.txt",
+    "genero": "cronica",
+    "particao": "treino",
+    "caracteres": 16153
+  },
+  {
+    "arquivo": "macr14.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\cronica\\macr14.txt",
+    "genero": "cronica",
+    "particao": "treino",
+    "caracteres": 5036
+  },
+  {
+    "arquivo": "macr15.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\cronica\\macr15.txt",
+    "genero": "cronica",
+    "particao": "treino",
+    "caracteres": 32176
+  },
+  {
+    "arquivo": "macr16.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\cronica\\macr16.txt",
+    "genero": "cronica",
+    "particao": "treino",
+    "caracteres": 1688
+  },
+  {
+    "arquivo": "macr17.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\cronica\\macr17.txt",
+    "genero": "cronica",
+    "particao": "treino",
+    "caracteres": 2815
+  },
+  {
+    "arquivo": "macr18.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\cronica\\macr18.txt",
+    "genero": "cronica",
+    "particao": "treino",
+    "caracteres": 459
+  },
+  {
+    "arquivo": "macr19.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\cronica\\macr19.txt",
+    "genero": "cronica",
+    "particao": "treino",
+    "caracteres": 4543
+  },
+  {
+    "arquivo": "macr20.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\cronica\\macr20.txt",
+    "genero": "cronica",
+    "particao": "treino",
+    "caracteres": 3159
+  },
+  {
+    "arquivo": "macr21.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\cronica\\macr21.txt",
+    "genero": "cronica",
+    "particao": "treino",
+    "caracteres": 27495
+  },
+  {
+    "arquivo": "macr22.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\cronica\\macr22.txt",
+    "genero": "cronica",
+    "particao": "treino",
+    "caracteres": 3334
+  },
+  {
+    "arquivo": "macr23.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\cronica\\macr23.txt",
+    "genero": "cronica",
+    "particao": "treino",
+    "caracteres": 1068
+  },
+  {
+    "arquivo": "macr24.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\cronica\\macr24.txt",
+    "genero": "cronica",
+    "particao": "treino",
+    "caracteres": 24724
+  },
+  {
+    "arquivo": "matt01.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\teatro\\matt01.txt",
+    "genero": "teatro",
+    "particao": "treino",
+    "caracteres": 48938
+  },
+  {
+    "arquivo": "matt02.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\teatro\\matt02.txt",
+    "genero": "teatro",
+    "particao": "treino",
+    "caracteres": 23776
+  },
+  {
+    "arquivo": "matt03.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\teatro\\matt03.txt",
+    "genero": "teatro",
+    "particao": "validacao",
+    "caracteres": 46206
+  },
+  {
+    "arquivo": "matt04.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\teatro\\matt04.txt",
+    "genero": "teatro",
+    "particao": "treino",
+    "caracteres": 68844
+  },
+  {
+    "arquivo": "matt05.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\teatro\\matt05.txt",
+    "genero": "teatro",
+    "particao": "treino",
+    "caracteres": 28689
+  },
+  {
+    "arquivo": "matt06.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\teatro\\matt06.txt",
+    "genero": "teatro",
+    "particao": "treino",
+    "caracteres": 33925
+  },
+  {
+    "arquivo": "matt07.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\teatro\\matt07.txt",
+    "genero": "teatro",
+    "particao": "treino",
+    "caracteres": 7673
+  },
+  {
+    "arquivo": "matt08.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\teatro\\matt08.txt",
+    "genero": "teatro",
+    "particao": "treino",
+    "caracteres": 39123
+  },
+  {
+    "arquivo": "matt09.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\teatro\\matt09.txt",
+    "genero": "teatro",
+    "particao": "treino",
+    "caracteres": 31134
+  },
+  {
+    "arquivo": "matt10.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\teatro\\matt10.txt",
+    "genero": "teatro",
+    "particao": "treino",
+    "caracteres": 33681
+  },
+  {
+    "arquivo": "mact01.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\critica\\mact01.txt",
+    "genero": "critica",
+    "particao": "treino",
+    "caracteres": 13283
+  },
+  {
+    "arquivo": "mact02.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\critica\\mact02.txt",
+    "genero": "critica",
+    "particao": "treino",
+    "caracteres": 23452
+  },
+  {
+    "arquivo": "mact03.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\critica\\mact03.txt",
+    "genero": "critica",
+    "particao": "treino",
+    "caracteres": 140850
+  },
+  {
+    "arquivo": "mact04.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\critica\\mact04.txt",
+    "genero": "critica",
+    "particao": "treino",
+    "caracteres": 163756
+  },
+  {
+    "arquivo": "mact05.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\critica\\mact05.txt",
+    "genero": "critica",
+    "particao": "treino",
+    "caracteres": 10763
+  },
+  {
+    "arquivo": "mact06.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\critica\\mact06.txt",
+    "genero": "critica",
+    "particao": "treino",
+    "caracteres": 9136
+  },
+  {
+    "arquivo": "mact07.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\critica\\mact07.txt",
+    "genero": "critica",
+    "particao": "treino",
+    "caracteres": 4516
+  },
+  {
+    "arquivo": "mact08.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\critica\\mact08.txt",
+    "genero": "critica",
+    "particao": "treino",
+    "caracteres": 30953
+  },
+  {
+    "arquivo": "mact09.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\critica\\mact09.txt",
+    "genero": "critica",
+    "particao": "treino",
+    "caracteres": 12954
+  },
+  {
+    "arquivo": "mact10.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\critica\\mact10.txt",
+    "genero": "critica",
+    "particao": "treino",
+    "caracteres": 5774
+  },
+  {
+    "arquivo": "mact11.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\critica\\mact11.txt",
+    "genero": "critica",
+    "particao": "treino",
+    "caracteres": 9133
+  },
+  {
+    "arquivo": "mact12.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\critica\\mact12.txt",
+    "genero": "critica",
+    "particao": "treino",
+    "caracteres": 28842
+  },
+  {
+    "arquivo": "mact13.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\critica\\mact13.txt",
+    "genero": "critica",
+    "particao": "validacao",
+    "caracteres": 10314
+  },
+  {
+    "arquivo": "mact14.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\critica\\mact14.txt",
+    "genero": "critica",
+    "particao": "treino",
+    "caracteres": 6603
+  },
+  {
+    "arquivo": "mact15.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\critica\\mact15.txt",
+    "genero": "critica",
+    "particao": "treino",
+    "caracteres": 80782
+  },
+  {
+    "arquivo": "mact16.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\critica\\mact16.txt",
+    "genero": "critica",
+    "particao": "treino",
+    "caracteres": 11078
+  },
+  {
+    "arquivo": "mact17.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\critica\\mact17.txt",
+    "genero": "critica",
+    "particao": "treino",
+    "caracteres": 14898
+  },
+  {
+    "arquivo": "mact18.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\critica\\mact18.txt",
+    "genero": "critica",
+    "particao": "treino",
+    "caracteres": 14969
+  },
+  {
+    "arquivo": "mact19.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\critica\\mact19.txt",
+    "genero": "critica",
+    "particao": "treino",
+    "caracteres": 12585
+  },
+  {
+    "arquivo": "mact20.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\critica\\mact20.txt",
+    "genero": "critica",
+    "particao": "treino",
+    "caracteres": 4394
+  },
+  {
+    "arquivo": "mact21.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\critica\\mact21.txt",
+    "genero": "critica",
+    "particao": "treino",
+    "caracteres": 6605
+  },
+  {
+    "arquivo": "mact22.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\critica\\mact22.txt",
+    "genero": "critica",
+    "particao": "treino",
+    "caracteres": 16049
+  },
+  {
+    "arquivo": "mact23.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\critica\\mact23.txt",
+    "genero": "critica",
+    "particao": "treino",
+    "caracteres": 3988
+  },
+  {
+    "arquivo": "mact24.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\critica\\mact24.txt",
+    "genero": "critica",
+    "particao": "treino",
+    "caracteres": 17270
+  },
+  {
+    "arquivo": "mact25.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\critica\\mact25.txt",
+    "genero": "critica",
+    "particao": "treino",
+    "caracteres": 23787
+  },
+  {
+    "arquivo": "mact26.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\critica\\mact26.txt",
+    "genero": "critica",
+    "particao": "treino",
+    "caracteres": 4857
+  },
+  {
+    "arquivo": "mact27.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\critica\\mact27.txt",
+    "genero": "critica",
+    "particao": "treino",
+    "caracteres": 32097
+  },
+  {
+    "arquivo": "mact28.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\critica\\mact28.txt",
+    "genero": "critica",
+    "particao": "treino",
+    "caracteres": 5223
+  },
+  {
+    "arquivo": "mact29.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\critica\\mact29.txt",
+    "genero": "critica",
+    "particao": "treino",
+    "caracteres": 81305
+  },
+  {
+    "arquivo": "mact30.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\critica\\mact30.txt",
+    "genero": "critica",
+    "particao": "treino",
+    "caracteres": 3853
+  },
+  {
+    "arquivo": "mact31.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\critica\\mact31.txt",
+    "genero": "critica",
+    "particao": "treino",
+    "caracteres": 4884
+  },
+  {
+    "arquivo": "mact32.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\critica\\mact32.txt",
+    "genero": "critica",
+    "particao": "treino",
+    "caracteres": 5599
+  },
+  {
+    "arquivo": "mact33.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\critica\\mact33.txt",
+    "genero": "critica",
+    "particao": "validacao",
+    "caracteres": 2480
+  },
+  {
+    "arquivo": "mact34.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\critica\\mact34.txt",
+    "genero": "critica",
+    "particao": "treino",
+    "caracteres": 1799
+  },
+  {
+    "arquivo": "mact35.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\critica\\mact35.txt",
+    "genero": "critica",
+    "particao": "treino",
+    "caracteres": 10566
+  },
+  {
+    "arquivo": "mact36.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\critica\\mact36.txt",
+    "genero": "critica",
+    "particao": "treino",
+    "caracteres": 31850
+  },
+  {
+    "arquivo": "mact37.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\critica\\mact37.txt",
+    "genero": "critica",
+    "particao": "treino",
+    "caracteres": 5953
+  },
+  {
+    "arquivo": "mact38.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\critica\\mact38.txt",
+    "genero": "critica",
+    "particao": "treino",
+    "caracteres": 8365
+  },
+  {
+    "arquivo": "mact39.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\critica\\mact39.txt",
+    "genero": "critica",
+    "particao": "treino",
+    "caracteres": 9496
+  },
+  {
+    "arquivo": "mact40.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\critica\\mact40.txt",
+    "genero": "critica",
+    "particao": "treino",
+    "caracteres": 4933
+  },
+  {
+    "arquivo": "mact41.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\critica\\mact41.txt",
+    "genero": "critica",
+    "particao": "treino",
+    "caracteres": 2100
+  },
+  {
+    "arquivo": "mact42.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\critica\\mact42.txt",
+    "genero": "critica",
+    "particao": "treino",
+    "caracteres": 4068
+  },
+  {
+    "arquivo": "mact43.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\critica\\mact43.txt",
+    "genero": "critica",
+    "particao": "treino",
+    "caracteres": 8367
+  },
+  {
+    "arquivo": "mact44.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\critica\\mact44.txt",
+    "genero": "critica",
+    "particao": "treino",
+    "caracteres": 3925
+  },
+  {
+    "arquivo": "mact45.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\critica\\mact45.txt",
+    "genero": "critica",
+    "particao": "treino",
+    "caracteres": 5886
+  },
+  {
+    "arquivo": "mams01.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\miscelanea\\mams01.txt",
+    "genero": "miscelanea",
+    "particao": "treino",
+    "caracteres": 5835
+  },
+  {
+    "arquivo": "mams02.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\miscelanea\\mams02.txt",
+    "genero": "miscelanea",
+    "particao": "treino",
+    "caracteres": 19574
+  },
+  {
+    "arquivo": "mams03.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\miscelanea\\mams03.txt",
+    "genero": "miscelanea",
+    "particao": "treino",
+    "caracteres": 8583
+  },
+  {
+    "arquivo": "mams04.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\miscelanea\\mams04.txt",
+    "genero": "miscelanea",
+    "particao": "treino",
+    "caracteres": 3248
+  },
+  {
+    "arquivo": "mams05.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\miscelanea\\mams05.txt",
+    "genero": "miscelanea",
+    "particao": "treino",
+    "caracteres": 6054
+  },
+  {
+    "arquivo": "mams06.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\miscelanea\\mams06.txt",
+    "genero": "miscelanea",
+    "particao": "treino",
+    "caracteres": 1045
+  },
+  {
+    "arquivo": "mams07.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\miscelanea\\mams07.txt",
+    "genero": "miscelanea",
+    "particao": "treino",
+    "caracteres": 3549
+  },
+  {
+    "arquivo": "mams08.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\miscelanea\\mams08.txt",
+    "genero": "miscelanea",
+    "particao": "validacao",
+    "caracteres": 7095
+  },
+  {
+    "arquivo": "mams09.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\miscelanea\\mams09.txt",
+    "genero": "miscelanea",
+    "particao": "treino",
+    "caracteres": 4085
+  },
+  {
+    "arquivo": "mams10.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\miscelanea\\mams10.txt",
+    "genero": "miscelanea",
+    "particao": "treino",
+    "caracteres": 5669
+  },
+  {
+    "arquivo": "maps01.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\poesia\\maps01.txt",
+    "genero": "poesia",
+    "particao": "treino",
+    "caracteres": 70526
+  },
+  {
+    "arquivo": "maps02.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\poesia\\maps02.txt",
+    "genero": "poesia",
+    "particao": "treino",
+    "caracteres": 97736
+  },
+  {
+    "arquivo": "maps03.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\poesia\\maps03.txt",
+    "genero": "poesia",
+    "particao": "treino",
+    "caracteres": 99077
+  },
+  {
+    "arquivo": "maps04.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\poesia\\maps04.txt",
+    "genero": "poesia",
+    "particao": "treino",
+    "caracteres": 113579
+  },
+  {
+    "arquivo": "maps05.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\poesia\\maps05.txt",
+    "genero": "poesia",
+    "particao": "treino",
+    "caracteres": 41123
+  },
+  {
+    "arquivo": "maps06.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\poesia\\maps06.txt",
+    "genero": "poesia",
+    "particao": "treino",
+    "caracteres": 99144
+  },
+  {
+    "arquivo": "maps07.txt",
+    "caminho": "C:\\projetos\\maurinsoft\\CHATGPT\\NeuroGraph\\treino\\bases\\base_pretreino\\documentos_referencia\\machado\\poesia\\maps07.txt",
+    "genero": "poesia",
+    "particao": "treino",
+    "caracteres": 129339
+  }
+]

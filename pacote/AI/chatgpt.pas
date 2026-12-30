@@ -6,7 +6,7 @@ interface
 
 uses
   Classes, SysUtils, LazUTF8, IniFiles, fpjson, jsonparser,
-  fphttpclient, opensslsockets, LResources, aibase, aillmproviders,
+  fphttpclient, opensslsockets, LResources, aibase, airuntimepaths, aillmproviders,
   aillmmodelcatalog, aitracebridge, aiantigravitybridge, aicodexbridge;
 
 const
@@ -1356,5 +1356,6 @@ end;
 
 initialization
   {$I chatgpt_icon.lrs}
+  AIEnsureOpenSSLRuntimeLoaded;
 
 end.

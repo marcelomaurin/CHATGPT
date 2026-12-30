@@ -372,12 +372,95 @@ def main():
     parser.add_argument("--perguntar", type=str, help="Envia uma pergunta para o modelo treinado")
     parser.add_argument("--modelo", type=str, help="Caminho opcional para arquivo de pesos (.ngs)")
 
+    parser.add_argument("--criar-base-zerada", nargs="?", const="base_zerada", help="Cria uma nova base zerada (0 fatos)")
+    parser.add_argument("--zerar-dataset", action="store_true", help="Faz backup do acervo atual e ativa a base zerada (0 fatos)")
+    parser.add_argument("--criar-base-pretreino", nargs="?", const="base_pretreino", help="Cria uma nova base de pré-treino a partir dos documentos de referência")
+    parser.add_argument("--docs-referencia", nargs="+", default=None, help="Pasta(s) ou arquivo(s) .txt/.md/.pdf de referência para o pré-treino")
+    parser.add_argument("--ativar-base", type=str, help="Ativa uma base em treino/bases/ (ex: base_zerada, base_pretreino)")
+    parser.add_argument("--pretreinar", nargs="?", const="base_pretreino", help="Executa o pré-treino limpo da base de pré-treino")
+    parser.add_argument("--epochs", type=int, default=80, help="Épocas de treinamento (padrão: 80)")
+    parser.add_argument("--listar-bases", action="store_true", help="Lista todas as bases disponíveis")
+    parser.add_argument("--sem-base-legado", action="store_true", help="Não mescla o benchmark legado antigo durante o treino")
+    parser.add_argument("--treinar-todos-docs", action="store_true", help="Usa a lógica do usuário para treinar TODOS os documentos de referência")
+    parser.add_argument("--comparar-grafo", action="store_true", help="Treina e compara Com Grafo vs. Sem Grafo sobre todos os documentos")
+    parser.add_argument("--com-grafo", action="store_true", help="Inclui o grafo associativo no treinamento (padrão)")
+    parser.add_argument("--sem-grafo", action="store_true", help="Treina SOMENTE a rede neural (sem grafo associativo)")
+    parser.add_argument("--usar-opengl", action="store_true", help="Força aceleração GPU via OpenGL 4.3+ Compute Shaders")
+    parser.add_argument("--usar-cpu", action="store_true", help="Força treinamento em CPU (ignora GPU do fsetmain.pas)")
+    parser.add_argument("--usar-llm", action="store_true", help="Ativa curadoria via LLM configurado no INI ao processar todos os documentos")
+    parser.add_argument("--pares-por-doc", type=int, default=3, help="Quantidade alvo de pares por documento em --treinar-todos-docs")
+    parser.add_argument("--bench-opengl", action="store_true", help="Testa e mede a aceleração GPU OpenGL 4.3+ disponível na máquina")
+
     parser.add_argument("--professora-dataset", type=Path, help="JSON revisado com train e validation para IA professora")
     parser.add_argument("--professora-epocas", type=int, default=60)
 
     args = parser.parse_args()
 
-    if args.professora_dataset:
+    if args.bench_opengl:
+        from opengl_gpu import OpenGLGPUAccelerator
+        acc = OpenGLGPUAccelerator()
+        print(acc.summary())
+        print("Benchmark OpenGL GPU:", acc.benchmark())
+        acc.close()
+    elif args.treinar_todos_docs or args.comparar_grafo:
+        from treino_documentos import executar_comparativo_ou_treino
+        if args.comparar_grafo:
+            modo = "comparar"
+        elif args.sem_grafo:
+            modo = "sem_grafo"
+        else:
+            modo = "com_grafo"
+        if args.usar_opengl:
+            usar_gl = True
+        elif args.usar_cpu:
+            usar_gl = False
+        else:
+            usar_gl = None
+        executar_comparativo_ou_treino(
+            nome_base="base_pretreino",
+            docs_referencia=args.docs_referencia,
+            modo=modo,
+            usar_opengl=usar_gl,
+            usar_llm=args.usar_llm,
+            pares_por_doc=max(1, args.pares_por_doc),
+            epochs=max(10, args.epochs),
+            api_key=args.api_key,
+        )
+    elif args.criar_base_zerada or args.zerar_dataset or args.criar_base_pretreino or args.ativar_base or args.pretreinar or args.listar_bases:
+        from gerenciador_bases import (
+            ativar_base,
+            criar_base_pretreino,
+            criar_base_zerada,
+            executar_pretreino,
+            ler_base_ativa,
+            listar_bases,
+        )
+        if args.criar_base_zerada:
+            criar_base_zerada(args.criar_base_zerada, ativar=False)
+        if args.zerar_dataset:
+            criar_base_zerada("base_zerada", ativar=True)
+        if args.criar_base_pretreino:
+            criar_base_pretreino(args.criar_base_pretreino, docs_referencia=args.docs_referencia, ativar=False)
+        if args.ativar_base:
+            ativar_base(args.ativar_base, fazer_backup=True)
+        if args.pretreinar:
+            caminho_mod = Path(args.modelo) if args.modelo else None
+            executar_pretreino(
+                nome_base=args.pretreinar,
+                docs_referencia=args.docs_referencia,
+                epochs=max(10, args.epochs),
+                caminho_modelo_saida=caminho_mod,
+                ativar=False,
+            )
+        if args.listar_bases:
+            ativa = ler_base_ativa().get("nome", "(padrão legado)")
+            print(f"\n=== BASES NEUROGRAPH (Ativa: {ativa}) ===")
+            for b in listar_bases():
+                print(
+                    f"  - {b.get('nome'):20s} | tipo={b.get('tipo'):14s} | "
+                    f"treino={b.get('total_treino', 0):4d} | val={b.get('total_validacao', 0):3d}"
+                )
+    elif args.professora_dataset:
         from treino_professora import executar_treino_professora
         alvo = Path(args.modelo) if args.modelo else DIR_TREINO / "modelos" / "neurograph_professora.ngs"
         try:
@@ -414,9 +497,13 @@ def main():
             caminho_modelo=caminho_mod,
         )
     elif args.treinar:
-        exemplos, _ = preparar_exemplos(incluir_base=True)
+        incluir_legado = False if args.sem_base_legado else None
+        exemplos, _ = preparar_exemplos(incluir_base=incluir_legado)
+        if not exemplos:
+            print("[AVISO] O dataset atual está zerado (0 exemplos). Adicione fatos ou ative a base_pretreino antes de treinar.")
+            return
         caminho_saida = Path(args.modelo) if args.modelo else (DIR_TREINO / "modelos" / "neurograph_youtube.ngs")
-        treinar_neurograph(exemplos, epochs=140, caminho_saida=caminho_saida)
+        treinar_neurograph(exemplos, epochs=max(10, args.epochs), caminho_saida=caminho_saida)
     elif args.pdf:
         caminho_mod = Path(args.modelo) if args.modelo else None
         processar_pdf_completo(args.pdf, max_pares=args.max_pares, api_key=args.api_key, executar_treino=True, caminho_modelo=caminho_mod)

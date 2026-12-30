@@ -75,19 +75,33 @@ def carregar_dados_curados_youtube(caminho_curado: Path | None = None) -> list[d
 
 
 def preparar_exemplos(
-    incluir_base: bool = True,
+    incluir_base: bool | None = None,
     caminho_curado: Path | None = None,
 ) -> tuple[list[Example], list[dict]]:
-    """Combina a base pré-existente e os novos fatos validados em objetos Example."""
+    """Combina a base pré-existente (quando ativa) e os novos fatos validados em objetos Example."""
     todos_dados: list[dict] = []
-    perguntas_existentes: set[str] = set()
+    perguntas_existentes: set[tuple[str, tuple[str, ...]]] = set()
+
+    if incluir_base is None:
+        try:
+            from gerenciador_bases import deve_incluir_base_legado
+            incluir_base = deve_incluir_base_legado(padrao=True)
+        except Exception:
+            incluir_base = True
+    elif incluir_base:
+        try:
+            from gerenciador_bases import deve_incluir_base_legado
+            incluir_base = deve_incluir_base_legado(padrao=True)
+        except Exception:
+            pass
 
     if incluir_base:
         base = carregar_dados_base()
         for d in base:
             todos_dados.append(d)
             if d.get("question"):
-                perguntas_existentes.add(d["question"].strip().lower())
+                ctx_k = tuple(str(c) for c in d.get("context", [])) if isinstance(d.get("context"), list) else ()
+                perguntas_existentes.add((d["question"].strip().lower(), ctx_k))
         logging.info("Carregados %d exemplos da base pré-existente.", len(base))
 
     novos = carregar_dados_curados_youtube(caminho_curado)
@@ -98,12 +112,36 @@ def preparar_exemplos(
         if not isinstance(item, dict):
             continue
         q = normalizar_texto_neurograph(item.get("question", ""))
-        a = normalizar_texto_neurograph(item.get("answer", ""))
-        if not q or not a or q in perguntas_existentes:
+        raw_ctx = item.get("context", [])
+        ctx_k = tuple(str(c) for c in raw_ctx) if isinstance(raw_ctx, list) else ()
+        if not q or (q, ctx_k) in perguntas_existentes:
             continue
 
-        # Permite saudações curtas ou pares conceituais que passam na validação rigorosa
-        if q not in SAUDACOES_PERMITIDAS and not eh_par_conceitual_valido(q, a):
+        # Preserva exemplos negativos explícitos de calibração de abstenção (answer: null)
+        if "answer" in item and item.get("answer") is None:
+            item_neg = dict(item)
+            item_neg["question"] = q
+            item_neg["answer"] = None
+            todos_dados.append(item_neg)
+            perguntas_existentes.add((q, ctx_k))
+            adicionados += 1
+            continue
+
+        a = normalizar_texto_neurograph(item.get("answer", ""))
+        if not a:
+            continue
+
+        # Permite saudações curtas, contexto ou pares conceituais que passam na validação rigorosa
+        cat = str(item.get("category", ""))
+        origem = str(item.get("origem", ""))
+        if (
+            q not in SAUDACOES_PERMITIDAS
+            and cat != "context"
+            and not cat.startswith("pretreino_")
+            and not origem.startswith("base_pretreino")
+            and not origem.startswith("documentos_referencia")
+            and not eh_par_conceitual_valido(q, a)
+        ):
             ignorados_ruido += 1
             continue
 
@@ -111,7 +149,7 @@ def preparar_exemplos(
         item_limpo["question"] = q
         item_limpo["answer"] = a
         todos_dados.append(item_limpo)
-        perguntas_existentes.add(q)
+        perguntas_existentes.add((q, ctx_k))
         adicionados += 1
 
     if ignorados_ruido > 0:
@@ -150,7 +188,7 @@ def preparar_exemplos(
             "quem descobriu netuno",
         ]
         for q_neg in negativos_calibracao:
-            if q_neg not in perguntas_existentes:
+            if (q_neg, ()) not in perguntas_existentes:
                 exemplos.append(Example(question=q_neg, answer=None, context=()))
 
     return exemplos, todos_dados

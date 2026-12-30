@@ -1,0 +1,20 @@
+{
+  "ultimo_ciclo_sessao": 0,
+  "total_ciclos": 0,
+  "ultimo_assunto": "pré-treino sobre documentos de referência",
+  "pares_gerados_sessao": 372,
+  "videos_pt_processados": 0,
+  "paginas_web_processadas": 0,
+  "total_dataset_acumulado": 372,
+  "tokens_matriz_ngm": 0,
+  "arestas_matriz_ngm": 0,
+  "assuntos_visitados": [
+    "contos",
+    "critica",
+    "cronica",
+    "miscelanea",
+    "poesia",
+    "romance",
+    "teatro"
+  ]
+}

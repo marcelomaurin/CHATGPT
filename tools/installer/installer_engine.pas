@@ -81,7 +81,9 @@ type
     function CompileSamples(AList, AResult: TStrings): Boolean;
     function ValidateDocumentation(AResult: TStrings): Boolean;
     function CopyDocumentation(const ADestination: string; AResult: TStrings): Boolean;
-    function InstallOpenSSLRuntime(const ADestDir: string = ''): Boolean;
+    function DetectPEBits(const AExeFile: string): Integer;
+    function InstallOpenSSLRuntime(const ADestDir: string = ''; const ATargetBits: Integer = 0): Boolean;
+    function InstallNeuroGraphOpenSSL: Boolean;
 
     property RepoRoot: string read FRepoRoot write FRepoRoot;
     property LazBuild: string read FLazBuild write FLazBuild;
@@ -1029,21 +1031,103 @@ begin
   Result := True;
 end;
 
-function TInstallerEngine.InstallOpenSSLRuntime(const ADestDir: string): Boolean;
+function TInstallerEngine.DetectPEBits(const AExeFile: string): Integer;
+var
+  FS: TFileStream;
+  MZ: Word;
+  PEOff: LongWord;
+  PESig: LongWord;
+  Machine: Word;
+begin
+  Result := 0;
+  if not FileExists(AExeFile) then Exit;
+  try
+    FS := TFileStream.Create(AExeFile, fmOpenRead or fmShareDenyNone);
+    try
+      if FS.Size < 64 then Exit;
+      FS.ReadBuffer(MZ, 2);
+      if MZ <> $5A4D then Exit; // 'MZ'
+      FS.Seek(60, soBeginning);
+      FS.ReadBuffer(PEOff, 4);
+      if Int64(PEOff) + 6 > FS.Size then Exit;
+      FS.Seek(PEOff, soBeginning);
+      FS.ReadBuffer(PESig, 4);
+      if PESig <> $00004550 then Exit; // 'PE'#0#0
+      FS.ReadBuffer(Machine, 2);
+      if Machine = $8664 then Result := 64
+      else if Machine = $014C then Result := 32;
+    finally
+      FS.Free;
+    end;
+  except
+    Result := 0;
+  end;
+end;
+
+function TInstallerEngine.InstallOpenSSLRuntime(const ADestDir: string; const ATargetBits: Integer): Boolean;
 var
   SrcDir, DstDir, ArchFolder: string;
   SR: TSearchRec;
   SrcFile, DstFile: string;
-  CopiedCount: Integer;
+  CopiedCount, EffBits: Integer;
+
+  procedure RemoveOppositeArchDLLs(const Dir: string; Is64: Boolean);
+  begin
+    if Is64 then
+    begin
+      if FileExists(IncludeTrailingPathDelimiter(Dir) + 'libssl-1_1.dll') then
+        DeleteFile(IncludeTrailingPathDelimiter(Dir) + 'libssl-1_1.dll');
+      if FileExists(IncludeTrailingPathDelimiter(Dir) + 'libcrypto-1_1.dll') then
+        DeleteFile(IncludeTrailingPathDelimiter(Dir) + 'libcrypto-1_1.dll');
+    end
+    else
+    begin
+      if FileExists(IncludeTrailingPathDelimiter(Dir) + 'libssl-1_1-x64.dll') then
+        DeleteFile(IncludeTrailingPathDelimiter(Dir) + 'libssl-1_1-x64.dll');
+      if FileExists(IncludeTrailingPathDelimiter(Dir) + 'libcrypto-1_1-x64.dll') then
+        DeleteFile(IncludeTrailingPathDelimiter(Dir) + 'libcrypto-1_1-x64.dll');
+    end;
+  end;
+
 begin
   Result := True;
   CopiedCount := 0;
 
   {$IFDEF MSWINDOWS}
-    if (FTargetBits = 64) or SameText(FTargetCPU, 'x86_64') or SameText(FTargetCPU, 'x64') then
-      ArchFolder := 'x64'
+    if ADestDir <> '' then
+      DstDir := ADestDir
+    else if FLazBuild <> '' then
+      DstDir := ExtractFilePath(FLazBuild)
     else
-      ArchFolder := 'X86';
+      DstDir := ExtractFilePath(ParamStr(0));
+
+    EffBits := ATargetBits;
+    if (EffBits <> 32) and (EffBits <> 64) then
+    begin
+      { Tenta detectar automaticamente a arquitetura (32/64 bits) de um .exe na pasta alvo }
+      if FindFirst(IncludeTrailingPathDelimiter(DstDir) + '*.exe', faAnyFile, SR) = 0 then
+      try
+        repeat
+          if (SR.Attr and faDirectory) = 0 then
+          begin
+            EffBits := DetectPEBits(IncludeTrailingPathDelimiter(DstDir) + SR.Name);
+            if (EffBits = 32) or (EffBits = 64) then Break;
+          end;
+        until FindNext(SR) <> 0;
+      finally
+        FindClose(SR);
+      end;
+    end;
+
+    if (EffBits <> 32) and (EffBits <> 64) then
+    begin
+      if (FTargetBits = 64) or SameText(FTargetCPU, 'x86_64') or SameText(FTargetCPU, 'x64') then
+        EffBits := 64
+      else
+        EffBits := 32;
+    end;
+
+    if EffBits = 64 then ArchFolder := 'x64' else ArchFolder := 'X86';
 
     SrcDir := IncludeTrailingPathDelimiter(FRepoRoot) + 'runtime' + DirectorySeparator +
               'OpenSSL' + DirectorySeparator + '1.1.1.10' + DirectorySeparator + ArchFolder;
@@ -1054,16 +1138,11 @@ begin
       Exit(False);
     end;
 
-    if ADestDir <> '' then
-      DstDir := ADestDir
-    else if FLazBuild <> '' then
-      DstDir := ExtractFilePath(FLazBuild)
-    else
-      DstDir := ExtractFilePath(ParamStr(0));
-
     ForceDirectories(DstDir);
-    Log(Format('[OPENSSL] Copiando bibliotecas OpenSSL 1.1.1.10 (%s) de "%s" para "%s"...',
-      [ArchFolder, SrcDir, DstDir]));
+    RemoveOppositeArchDLLs(DstDir, EffBits = 64);
+
+    Log(Format('[OPENSSL] Copiando bibliotecas OpenSSL 1.1.1.10 (%d bits / %s) de "%s" para "%s"...',
+      [EffBits, ArchFolder, SrcDir, DstDir]));
 
     if FindFirst(IncludeTrailingPathDelimiter(SrcDir) + '*.dll', faAnyFile, SR) = 0 then
     try
@@ -1085,9 +1164,26 @@ begin
       FindClose(SR);
     end;
 
-    Log(Format('[OK] %d bibliotecas OpenSSL 1.1.1.10 instaladas com sucesso.', [CopiedCount]));
+    Result := CopiedCount > 0;
+    Log(Format('[OK] %d bibliotecas OpenSSL 1.1.1.10 (%d bits) instaladas em "%s".',
+      [CopiedCount, EffBits, DstDir]));
   {$ELSE}
     Log('[OPENSSL] Em sistemas Linux/Unix o OpenSSL é fornecido pelo sistema operacional (libssl1.1 / libcrypto1.1).');
+  {$ENDIF}
+end;
+
+function TInstallerEngine.InstallNeuroGraphOpenSSL: Boolean;
+var
+  NGBin: string;
+  Bits: Integer;
+begin
+  Result := True;
+  {$IFDEF MSWINDOWS}
+  NGBin := IncludeTrailingPathDelimiter(FRepoRoot) + 'NeuroGraph' + DirectorySeparator + 'bin';
+  if not DirectoryExists(NGBin) then Exit(True);
+  Bits := DetectPEBits(IncludeTrailingPathDelimiter(NGBin) + 'neurograph_studio.exe');
+  if Bits = 0 then Bits := DetectPEBits(IncludeTrailingPathDelimiter(NGBin) + 'neurograph_native.exe');
+  Result := InstallOpenSSLRuntime(NGBin, Bits);
   {$ENDIF}
 end;
 

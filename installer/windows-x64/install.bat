@@ -11,6 +11,6 @@ if /I not "%PROCESSOR_ARCHITECTURE%"=="AMD64" (
 )
 
 python "%ROOT_DIR%\installer\common\create_runtime_ini.py" --platform windows --arch x86_64 --install-dir "%TARGET_DIR%" --lazbuild "%LAZBUILD%" || exit /b 1
-python "%ROOT_DIR%\installer\common\install_suite.py" install --profile all --runtime-target "%TARGET_DIR%\runtime\openssl" --lazbuild "%LAZBUILD%" || exit /b 1
-python "%ROOT_DIR%\installer\common\check_runtime.py" --profile full --install-dir "%TARGET_DIR%"
+python "%ROOT_DIR%\installer\common\install_suite.py" install --profile all --arch x86_64 --runtime-target "%TARGET_DIR%\runtime\openssl" --lazbuild "%LAZBUILD%" || exit /b 1
+python "%ROOT_DIR%\installer\common\check_runtime.py" --profile full --install-dir "%TARGET_DIR%" --arch x86_64
 exit /b %ERRORLEVEL%

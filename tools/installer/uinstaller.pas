@@ -566,14 +566,14 @@ end;
 procedure TfrmInstaller.ExecuteInstallation;
 var
   Verify, SampleResult, DocResult: TStringList;
-  PackagesOK, SamplesOK, DocsOK: Boolean;
+  PackagesOK, SamplesOK, DocsOK, OpenSSLOK: Boolean;
   InstallRoot: string;
 begin
   FInstalling := True;
   FProgress.Position := 2;
   FLogMemo.Clear;
   UpdateButtons;
-  PackagesOK := False; SamplesOK := True; DocsOK := True;
+  PackagesOK := False; SamplesOK := True; DocsOK := True; OpenSSLOK := True;
   Verify := TStringList.Create; SampleResult := TStringList.Create; DocResult := TStringList.Create;
   try
     EngineLog(Self, '=== CHATGPT Installer ===');
@@ -583,7 +583,10 @@ begin
     FProgress.Position := 22; if not FEngine.CompileSelected(FOrder) then Exit;
     FProgress.Position := 58; if not FEngine.RegisterSelected(FOrder) then Exit;
     FProgress.Position := 72; if not FEngine.RebuildIDE then Exit;
-    FProgress.Position := 80; PackagesOK := FEngine.VerifyInstalled(FOrder, Verify);
+    FProgress.Position := 78;
+    OpenSSLOK := FEngine.InstallOpenSSLRuntime('', FEngine.TargetBits);
+    if not FEngine.InstallNeuroGraphOpenSSL then OpenSSLOK := False;
+    FProgress.Position := 82; PackagesOK := FEngine.VerifyInstalled(FOrder, Verify);
     if FChkSamples.Checked then
       if FEngine.ScanSamples(FSamples) then SamplesOK := FEngine.CompileSamples(FSamples, SampleResult)
       else begin SampleResult.Add('[FALTA] pacote/samples'); SamplesOK := False; end;
@@ -595,8 +598,10 @@ begin
       FEngine.CopyDocumentation(InstallRoot, DocResult);
     end;
     FFinishMemo.Clear;
-    if PackagesOK and SamplesOK and DocsOK then FFinishMemo.Lines.Add('Instalação concluída com sucesso.')
+    if PackagesOK and SamplesOK and DocsOK and OpenSSLOK then FFinishMemo.Lines.Add('Instalação concluída com sucesso.')
     else FFinishMemo.Lines.Add('Instalação concluída com pendências.');
+    FFinishMemo.Lines.Add('');
+    FFinishMemo.Lines.Add(Format('OpenSSL 1.1.1 (%d bits): %s', [FEngine.TargetBits, BoolToStr(OpenSSLOK, '[OK] Instalado', '[AVISO] Verificar log')]));
     FFinishMemo.Lines.Add(''); FFinishMemo.Lines.Add('Packages:'); FFinishMemo.Lines.AddStrings(Verify);
     if FChkSamples.Checked then begin FFinishMemo.Lines.Add(''); FFinishMemo.Lines.Add('Samples:'); FFinishMemo.Lines.AddStrings(SampleResult); end;
     if FChkDocs.Checked then begin FFinishMemo.Lines.Add(''); FFinishMemo.Lines.Add('Documentação:'); FFinishMemo.Lines.AddStrings(DocResult); end;

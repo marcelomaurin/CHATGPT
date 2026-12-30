@@ -1,0 +1,490 @@
+[
+  {
+    "question": "o que é primeiro",
+    "answer": "primeiro é o meu testamento, que acabo de compor e fechar, e está aqui em cima da mesa, ao pé da pistola carregada",
+    "context": [],
+    "category": "holdout_documento",
+    "video_id": "macn004.txt",
+    "origem": "heuristica_usuario"
+  },
+  {
+    "question": "de todos os contos que",
+    "answer": "aqui se acham há dois que efetivamente não levam data expressa os",
+    "context": [],
+    "category": "holdout_documento",
+    "video_id": "macn004.txt",
+    "origem": "documentos_referencia"
+  },
+  {
+    "question": "que é uma lágrima a",
+    "answer": "ciência dar nos á uma explicação positiva a poesia dirá que é",
+    "context": [],
+    "category": "holdout_documento",
+    "video_id": "macn024.txt",
+    "origem": "documentos_referencia"
+  },
+  {
+    "question": "daniel conservou se naquela posição",
+    "answer": "alguns instantes depois tornou a sentar se e cravou os olhos no",
+    "context": [],
+    "category": "holdout_documento",
+    "video_id": "macn024.txt",
+    "origem": "documentos_referencia"
+  },
+  {
+    "question": "após uma noite de insônia",
+    "answer": "saiu clemente soares da casa em que morava à rua da misericórdia",
+    "context": [],
+    "category": "holdout_documento",
+    "video_id": "macn044.txt",
+    "origem": "documentos_referencia"
+  },
+  {
+    "question": "pela razão simples de que",
+    "answer": "o excelente castrioto teve a infelicidade de falir e alguns amigos começaram",
+    "context": [],
+    "category": "holdout_documento",
+    "video_id": "macn044.txt",
+    "origem": "documentos_referencia"
+  },
+  {
+    "question": "a tarde era uma tarde",
+    "answer": "de dezembro trovejada como elas eram há trinta anos quando o céu",
+    "context": [],
+    "category": "holdout_documento",
+    "video_id": "macn064.txt",
+    "origem": "documentos_referencia"
+  },
+  {
+    "question": "há dois dias que não",
+    "answer": "aparece é preciso mandar saber dele amanhã bela alma aquele rapaz",
+    "context": [],
+    "category": "holdout_documento",
+    "video_id": "macn064.txt",
+    "origem": "documentos_referencia"
+  },
+  {
+    "question": "o que é pior",
+    "answer": "pior é a figura que estou fazendo",
+    "context": [],
+    "category": "holdout_documento",
+    "video_id": "macn084.txt",
+    "origem": "heuristica_usuario"
+  },
+  {
+    "question": "este conto deve ser lido",
+    "answer": "especialmente pelas viúvas de vinte e quatro a vinte e seis anos",
+    "context": [],
+    "category": "holdout_documento",
+    "video_id": "macn084.txt",
+    "origem": "documentos_referencia"
+  },
+  {
+    "question": "que duas pessoas se amem",
+    "answer": "e se separem é na verdade coisa triste desde que não há",
+    "context": [],
+    "category": "holdout_documento",
+    "video_id": "macn104.txt",
+    "origem": "documentos_referencia"
+  },
+  {
+    "question": "tu mesmo o disseste ouviste",
+    "answer": "mal o resto do espetáculo pensaste nela depois e agora mesmo contas",
+    "context": [],
+    "category": "holdout_documento",
+    "video_id": "macn104.txt",
+    "origem": "documentos_referencia"
+  },
+  {
+    "question": "crês em sonhos há pessoas",
+    "answer": "que os aceitam como a palavra do destino e da verdade outros",
+    "context": [],
+    "category": "holdout_documento",
+    "video_id": "macn124.txt",
+    "origem": "documentos_referencia"
+  },
+  {
+    "question": "travadas as relações bem depressa",
+    "answer": "as duas famílias se visitavam e a miúdo oliveira residia longe mas",
+    "context": [],
+    "category": "holdout_documento",
+    "video_id": "macn124.txt",
+    "origem": "documentos_referencia"
+  },
+  {
+    "question": "o que é penha",
+    "answer": "penha é a glória da rosca no chapéu, garrafão ao lado, ramo verde na carruagem e turca no cérebro",
+    "context": [],
+    "category": "holdout_documento",
+    "video_id": "macr07.txt",
+    "origem": "heuristica_usuario"
+  },
+  {
+    "question": "dou começo à crônica no",
+    "answer": "momento em que o oriente se esboroa e a poesia parece expirar",
+    "context": [],
+    "category": "holdout_documento",
+    "video_id": "macr07.txt",
+    "origem": "documentos_referencia"
+  },
+  {
+    "question": "o que é clara",
+    "answer": "clara é o meu leque que caiu",
+    "context": [],
+    "category": "holdout_documento",
+    "video_id": "matt03.txt",
+    "origem": "heuristica_usuario"
+  },
+  {
+    "question": "o que é luis de melo",
+    "answer": "luis de melo é um moço de maneiras delicadas e está longe de ofender a quem quer que seja, muito menos a uma pessoa que eu considero",
+    "context": [],
+    "category": "holdout_documento",
+    "video_id": "matt03.txt",
+    "origem": "heuristica_usuario"
+  },
+  {
+    "question": "o que é infelizmente",
+    "answer": "infelizmente é a opinião contrária que domina, e a crítica, desamparada pelos esclarecidos, é exercida pelos incompetentes",
+    "context": [],
+    "category": "holdout_documento",
+    "video_id": "mact13.txt",
+    "origem": "heuristica_usuario"
+  },
+  {
+    "question": "o que é coerência",
+    "answer": "coerência é uma dessas condições, e só pode praticá-la o crítico verdadeiramente consciencioso",
+    "context": [],
+    "category": "holdout_documento",
+    "video_id": "mact13.txt",
+    "origem": "heuristica_usuario"
+  },
+  {
+    "question": "meu caro poeta este seu",
+    "answer": "livro com as lacunas próprias de um livro de estréia tem as",
+    "context": [],
+    "category": "holdout_documento",
+    "video_id": "mact33.txt",
+    "origem": "documentos_referencia"
+  },
+  {
+    "question": "quem relê neste dia os",
+    "answer": "evangelistas por mais que os traga no coração ou de memória acha",
+    "context": [],
+    "category": "holdout_documento",
+    "video_id": "mams08.txt",
+    "origem": "documentos_referencia"
+  },
+  {
+    "question": "a narração basta já lá",
+    "answer": "vai a entrada de jesus em jerusalém escolhida para o drama da",
+    "context": [],
+    "category": "holdout_documento",
+    "video_id": "mams08.txt",
+    "origem": "documentos_referencia"
+  },
+  {
+    "question": "continue o que é amor para mim",
+    "answer": "amor para mim é o idílio de um semestre, um curto episódio sem chamas nem lágrimas",
+    "context": [],
+    "category": "paraphrase",
+    "video_id": "marm01.txt",
+    "origem": "validacao_paraphrase"
+  },
+  {
+    "question": "continue uma noite destas vindo da",
+    "answer": "cidade para o engenho novo encontrei no trem da central um rapaz",
+    "context": [],
+    "category": "paraphrase",
+    "video_id": "marm08.txt",
+    "origem": "validacao_paraphrase"
+  },
+  {
+    "question": "continue uma casa tem muita vez",
+    "answer": "as suas relíquias lembranças de um dia ou de outro da tristeza",
+    "context": [],
+    "category": "paraphrase",
+    "video_id": "macn007.txt",
+    "origem": "validacao_paraphrase"
+  },
+  {
+    "question": "continue o que é carolina",
+    "answer": "carolina é uma moça de vinte anos, alta, formosa, refeita",
+    "context": [],
+    "category": "paraphrase",
+    "video_id": "macn014.txt",
+    "origem": "validacao_paraphrase"
+  },
+  {
+    "question": "continue diz se muita coisa feroz",
+    "answer": "a respeito da amizade das mulheres ora este conto tem por objeto",
+    "context": [],
+    "category": "paraphrase",
+    "video_id": "macn022.txt",
+    "origem": "validacao_paraphrase"
+  },
+  {
+    "question": "continue esta franqueza do velho pareceu",
+    "answer": "me um pouco indiscreta estou certo de que fiquei rubro não aconteceu",
+    "context": [],
+    "category": "paraphrase",
+    "video_id": "macn031.txt",
+    "origem": "validacao_paraphrase"
+  },
+  {
+    "question": "continue o que é nariz",
+    "answer": "nariz é um livro, até hoje pouco estudado pelos romancistas, que aliás se presumem grandes analistas da pessoa humana",
+    "context": [],
+    "category": "paraphrase",
+    "video_id": "macn039.txt",
+    "origem": "validacao_paraphrase"
+  },
+  {
+    "question": "continue o que é cidade",
+    "answer": "cidade é um corpo de pedra com um rosto",
+    "context": [],
+    "category": "paraphrase",
+    "video_id": "macn047.txt",
+    "origem": "validacao_paraphrase"
+  },
+  {
+    "question": "continue imensa e profunda foi a",
+    "answer": "mágoa do infeliz cosme depois de três anos de não interrompida ventura",
+    "context": [],
+    "category": "paraphrase",
+    "video_id": "macn055.txt",
+    "origem": "validacao_paraphrase"
+  },
+  {
+    "question": "continue e reconhecendo as boas qualidades",
+    "answer": "do dito meu sobrinho gaspar declaro que o nomeio meu universal herdeiro",
+    "context": [],
+    "category": "paraphrase",
+    "video_id": "macn063.txt",
+    "origem": "validacao_paraphrase"
+  },
+  {
+    "question": "continue um dos anjos do céu",
+    "answer": "enviado pelo senhor a fim de fazer a minha felicidade na terra",
+    "context": [],
+    "category": "paraphrase",
+    "video_id": "macn071.txt",
+    "origem": "validacao_paraphrase"
+  },
+  {
+    "question": "continue publicado originalmente em o cruzeiro",
+    "answer": "23 de abril de 1878",
+    "context": [],
+    "category": "paraphrase",
+    "video_id": "macn079.txt",
+    "origem": "validacao_paraphrase"
+  },
+  {
+    "question": "continue não menos pasmada ficou a",
+    "answer": "mãe ao almoço beatriz mal podia disfarçar os olhos cansados de chorar",
+    "context": [],
+    "category": "paraphrase",
+    "video_id": "macn087.txt",
+    "origem": "validacao_paraphrase"
+  },
+  {
+    "question": "continue d mariana vaz está no",
+    "answer": "derradeiro mês do primeiro ano de viúva são 15 de dezembro de",
+    "context": [],
+    "category": "paraphrase",
+    "video_id": "macn095.txt",
+    "origem": "validacao_paraphrase"
+  },
+  {
+    "question": "continue d amé saí porque já",
+    "answer": "não posso com esta vida um dia morro de desespero olhe digo",
+    "context": [],
+    "category": "paraphrase",
+    "video_id": "macn102.txt",
+    "origem": "validacao_paraphrase"
+  },
+  {
+    "question": "continue a leitora ainda há de",
+    "answer": "lembrar se do rossi o ator rossi que aqui nos deu tantas",
+    "context": [],
+    "category": "paraphrase",
+    "video_id": "macn111.txt",
+    "origem": "validacao_paraphrase"
+  },
+  {
+    "question": "continue um dia reparou legazinha que",
+    "answer": "os olhos do marido andavam dispersos no ar ou recolhidos em si",
+    "context": [],
+    "category": "paraphrase",
+    "video_id": "macn118.txt",
+    "origem": "validacao_paraphrase"
+  },
+  {
+    "question": "continue o que é filha",
+    "answer": "filha é o que o consolou dando-lhe um neto",
+    "context": [],
+    "category": "paraphrase",
+    "video_id": "macn127.txt",
+    "origem": "validacao_paraphrase"
+  },
+  {
+    "question": "continue acaba se ganhando sempre acudiu",
+    "answer": "um a questão é tenacidade não afrouxar nunca",
+    "context": [],
+    "category": "paraphrase",
+    "video_id": "macn134.txt",
+    "origem": "validacao_paraphrase"
+  },
+  {
+    "question": "continue o que é hetaira",
+    "answer": "hetaira é uma palavra grega que designa as mulheres da sua profissão",
+    "context": [],
+    "category": "paraphrase",
+    "video_id": "macr05.txt",
+    "origem": "validacao_paraphrase"
+  },
+  {
+    "question": "continue o que é catedral",
+    "answer": "catedral é a chave de ouro que fecha a vida de séculos da arquitetura antiga",
+    "context": [],
+    "category": "paraphrase",
+    "video_id": "macr13.txt",
+    "origem": "validacao_paraphrase"
+  },
+  {
+    "question": "continue o que é legislador",
+    "answer": "legislador é o homem deputado pelo povo para votar os seus impostos e leis",
+    "context": [],
+    "category": "paraphrase",
+    "video_id": "macr21.txt",
+    "origem": "validacao_paraphrase"
+  },
+  {
+    "question": "continue o que é delas",
+    "answer": "delas é a idéia que eu tive a honra de apresentar há cinco anos, e para cuja realização ando pedindo um privilégio",
+    "context": [],
+    "category": "paraphrase",
+    "video_id": "matt05.txt",
+    "origem": "validacao_paraphrase"
+  },
+  {
+    "question": "continue o que é jorge",
+    "answer": "jorge é um estudante de medicina, que mora em um segundo andar com uma escrava apenas -- a quem trata carinhosamente e de quem recebe",
+    "context": [],
+    "category": "paraphrase",
+    "video_id": "mact04.txt",
+    "origem": "validacao_paraphrase"
+  },
+  {
+    "question": "continue a propósito do suplício de",
+    "answer": "uma mulher drama em 3 atos que deve ser representado sábado no",
+    "context": [],
+    "category": "paraphrase",
+    "video_id": "mact12.txt",
+    "origem": "validacao_paraphrase"
+  },
+  {
+    "question": "continue a nosso ver há duas",
+    "answer": "razões principais desta situação uma de ordem material outra de ordem intelectual",
+    "context": [],
+    "category": "paraphrase",
+    "video_id": "mact21.txt",
+    "origem": "validacao_paraphrase"
+  },
+  {
+    "question": "continue publicado originalmente na revista brasileira",
+    "answer": "vol ii dezembro de 1879",
+    "context": [],
+    "category": "paraphrase",
+    "video_id": "mact29.txt",
+    "origem": "validacao_paraphrase"
+  },
+  {
+    "question": "continue um artigo do nosso regimento",
+    "answer": "interno impõe nos a obrigação de adotar no fim de cada ano",
+    "context": [],
+    "category": "paraphrase",
+    "video_id": "mact37.txt",
+    "origem": "validacao_paraphrase"
+  },
+  {
+    "question": "continue o que é igualmente sugestivo",
+    "answer": "igualmente sugestivo é o quadro do dia de chuva e do dia de nevoeiro, ambos em petrópolis também, como este da 'estrada caiada de luar'",
+    "context": [],
+    "category": "paraphrase",
+    "video_id": "mact45.txt",
+    "origem": "validacao_paraphrase"
+  },
+  {
+    "question": "continue em relíquias de casa velha",
+    "answer": "editora garnier rio de janeiro 1906",
+    "context": [],
+    "category": "paraphrase",
+    "video_id": "mams09.txt",
+    "origem": "validacao_paraphrase"
+  },
+  {
+    "question": "qual é a temperatura na superfície de plutão hoje",
+    "answer": null,
+    "context": [],
+    "category": "unknown",
+    "video_id": "abstencao_val",
+    "origem": "calibracao_abstencao"
+  },
+  {
+    "question": "quem vai vencer o campeonato interplanetário amanhã",
+    "answer": null,
+    "context": [],
+    "category": "unknown",
+    "video_id": "abstencao_val",
+    "origem": "calibracao_abstencao"
+  },
+  {
+    "question": "o que é um neutrino estéril hiperdimensional",
+    "answer": null,
+    "context": [],
+    "category": "unknown",
+    "video_id": "abstencao_val",
+    "origem": "calibracao_abstencao"
+  },
+  {
+    "question": "qual é o número da conta secreta do banco central",
+    "answer": null,
+    "context": [],
+    "category": "unknown",
+    "video_id": "abstencao_val",
+    "origem": "calibracao_abstencao"
+  },
+  {
+    "question": "como fabricar combustível de antimatéria caseiro",
+    "answer": null,
+    "context": [],
+    "category": "unknown",
+    "video_id": "abstencao_val",
+    "origem": "calibracao_abstencao"
+  },
+  {
+    "question": "qual é a população de londres em 3025",
+    "answer": null,
+    "context": [],
+    "category": "unknown",
+    "video_id": "abstencao_val",
+    "origem": "calibracao_abstencao"
+  },
+  {
+    "question": "quem descobriu o décimo quinto planeta do sistema solar",
+    "answer": null,
+    "context": [],
+    "category": "unknown",
+    "video_id": "abstencao_val",
+    "origem": "calibracao_abstencao"
+  },
+  {
+    "question": "qual é a senha administrativa do sistema remoto",
+    "answer": null,
+    "context": [],
+    "category": "unknown",
+    "video_id": "abstencao_val",
+    "origem": "calibracao_abstencao"
+  }
+]

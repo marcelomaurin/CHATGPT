@@ -5,15 +5,31 @@ unit ustudio;
 interface
 
 uses
-  Classes, SysUtils, Graphics, Forms, Controls, StdCtrls, ExtCtrls, ComCtrls,
-  Dialogs, Spin, Menus, Process, fpjson, jsonparser, IniFiles, LazUTF8, chatgpt, aillmmodelcatalog, NeuroGraphPaths;
+  Classes, SysUtils, Math, Graphics, Forms, Controls, StdCtrls, ExtCtrls, ComCtrls,
+  Dialogs, Spin, Menus, Process, fpjson, jsonparser, IniFiles, LazUTF8,
+  airuntimepaths, chatgpt, aillmmodelcatalog, NeuroGraphPaths, NeuroGraphOpenGL, fsetmain;
 
 type
   { TfrmStudio - Interface Desktop Lazarus para Treinamento do NeuroGraph & Provedores ChatGPT }
   TfrmStudio = class(TForm)
   private
     FPageControl: TPageControl;
-    FTabTreinoContinuo, FTabYouTube, FTabPDF, FTab10Topicos, FTabChatGPT, FTabChat, FTabDataset: TTabSheet;
+    FTabTreinoContinuo, FTabYouTube, FTabPDF, FTab10Topicos, FTabChatGPT, FTabChat, FTabDataset, FTabSetup: TTabSheet;
+
+    // Aba Setup (CPU vs. Placa Gráfica OpenGL — persistido via fsetmain.pas)
+    FSetMain: TSetMain;
+    FSyncingSetup: Boolean;
+    FRgDeviceTreino: TRadioGroup;
+    FSpinSetupThreads: TSpinEdit;
+    FChkSetupUseGraph: TCheckBox;
+    FEditSetupDocsRef: TEdit;
+    FBtnTestarGPU: TButton;
+    FLblGPUInfo: TLabel;
+    FLblSetupResumo: TLabel;
+    FLblSetupCfgPath: TLabel;
+    FBtnSalvarSetup: TButton;
+    FBtnResetSetup: TButton;
+    FMemoSetupPreview: TMemo;
 
     FTabProfessora: TTabSheet;
     FEditTemaProfessora: TEdit;
@@ -106,6 +122,16 @@ type
     FMemoDataset: TMemo;
     FBtnAtualizarDataset: TButton;
     FBtnRetreinarTudo: TButton;
+    FBtnZerarDataset: TButton;
+    FBtnCarregarPreTreino: TButton;
+    FBtnExecutarPreTreino: TButton;
+    FEditDocsRefPreTreino: TEdit;
+    FBtnEscolherDocsRef: TButton;
+    FSelectDirDocsRef: TSelectDirectoryDialog;
+    FChkUsarGrafo: TCheckBox;
+    FChkUsarOpenGL: TCheckBox;
+    FBtnTreinarTodosDocs: TButton;
+    FBtnCompararGrafo: TButton;
     FLblTotalDataset: TLabel;
 
     // Painel Inferior (Log e Progresso)
@@ -140,6 +166,16 @@ type
     FConfigLoaded: Boolean;
 
     procedure ConstruirAbaProfessora;
+    procedure ConstruirAbaSetup;
+    procedure AplicarSetupNaUI;
+    procedure SincronizarUIParaFSetMain(const ASalvarArquivo: Boolean);
+    procedure AtualizarPreviewSetupCfg;
+    procedure OnSetupDeviceChange(Sender: TObject);
+    procedure OnSetupOptionChange(Sender: TObject);
+    procedure OnDatasetHardwareToggle(Sender: TObject);
+    procedure OnTestarGPUClick(Sender: TObject);
+    procedure OnSalvarSetupClick(Sender: TObject);
+    procedure OnResetSetupClick(Sender: TObject);
     procedure OnGerarProfessoraClick(Sender: TObject);
     procedure OnTreinarProfessoraClick(Sender: TObject);
     procedure OnCancelarProfessoraClick(Sender: TObject);
@@ -203,6 +239,13 @@ type
     procedure OnPerguntaKeyPress(Sender: TObject; var Key: char);
     procedure OnAtualizarDatasetClick(Sender: TObject);
     procedure OnRetreinarTudoClick(Sender: TObject);
+    procedure OnZerarDatasetClick(Sender: TObject);
+    procedure OnCarregarPreTreinoClick(Sender: TObject);
+    procedure OnExecutarPreTreinoClick(Sender: TObject);
+    procedure OnEscolherDocsRefClick(Sender: TObject);
+    procedure OnTreinarTodosDocsClick(Sender: TObject);
+    procedure OnCompararGrafoClick(Sender: TObject);
+    procedure SelecionarRedeAlvo(const ACaminho: string);
     procedure OnLimparLogClick(Sender: TObject);
     procedure OnAbortarClick(Sender: TObject);
     procedure OnApiKeyChange(Sender: TObject);
@@ -239,8 +282,10 @@ begin
   FIsBusy := False;
   FAbortRequested := False;
   FConfigLoaded := False;
+  FSyncingSetup := False;
   FCurrentProcess := nil;
   FIsTestingConnection := False;
+  FSetMain := EnsureSetMain;
 
   // Instancia componente TCHATGPT
   FChatGPT := TCHATGPT.Create(Self);
@@ -323,8 +368,8 @@ begin
   // 1. Painel Superior de Configurações Gerais
   PnlTop := TPanel.Create(Self);
   PnlTop.Parent := Self;
+  PnlTop.SetBounds(0, 0, ClientWidth, 102);
   PnlTop.Align := alTop;
-  PnlTop.Height := 84;
   PnlTop.BevelOuter := bvNone;
 
   Lbl := TLabel.Create(Self);
@@ -337,28 +382,26 @@ begin
   FEditApiKey.Parent := PnlTop;
   FEditApiKey.Left := 155;
   FEditApiKey.Top := 10;
-  FEditApiKey.Width := 260;
+  FEditApiKey.Width := 240;
   FEditApiKey.EchoMode := emPassword;
   FEditApiKey.Text := GetEnvironmentVariable('OPENAI_API_KEY');
   FEditApiKey.OnChange := @OnApiKeyChange;
 
   FLblApiStatus := TLabel.Create(Self);
   FLblApiStatus.Parent := PnlTop;
-  FLblApiStatus.Left := 425;
+  FLblApiStatus.Left := 406;
   FLblApiStatus.Top := 14;
+  FLblApiStatus.AutoSize := False;
+  FLblApiStatus.Width := Max(200, PnlTop.Width - 590);
+  FLblApiStatus.Height := 18;
+  FLblApiStatus.Anchors := [akTop, akLeft, akRight];
   FLblApiStatus.Caption := '● OpenAI Ativa';
   FLblApiStatus.Font.Style := [fsBold];
-
-  FLblModelStatus := TLabel.Create(Self);
-  FLblModelStatus.Parent := PnlTop;
-  FLblModelStatus.Left := 575;
-  FLblModelStatus.Top := 14;
-  FLblModelStatus.Caption := 'Modelo: Verificando...';
 
   FBtnSalvarConfig := TButton.Create(Self);
   FBtnSalvarConfig.Parent := PnlTop;
   FBtnSalvarConfig.Caption := 'Salvar Configurações';
-  FBtnSalvarConfig.Left := 820;
+  FBtnSalvarConfig.Left := PnlTop.Width - 176;
   FBtnSalvarConfig.Top := 8;
   FBtnSalvarConfig.Width := 160;
   FBtnSalvarConfig.Height := 28;
@@ -370,22 +413,22 @@ begin
   Lbl.Parent := PnlTop;
   Lbl.Caption := 'Rede Alvo (.ngs / .ngm):';
   Lbl.Left := 16;
-  Lbl.Top := 48;
+  Lbl.Top := 46;
   Lbl.Font.Style := [fsBold];
 
   FCmbRedeAlvo := TComboBox.Create(Self);
   FCmbRedeAlvo.Parent := PnlTop;
   FCmbRedeAlvo.Left := 180;
-  FCmbRedeAlvo.Top := 44;
-  FCmbRedeAlvo.Width := 465;
+  FCmbRedeAlvo.Top := 42;
+  FCmbRedeAlvo.Width := Max(240, PnlTop.Width - 525);
   FCmbRedeAlvo.Anchors := [akTop, akLeft, akRight];
   FCmbRedeAlvo.OnChange := @OnCmbRedeAlvoChange;
 
   FBtnProcurarRedeAlvo := TButton.Create(Self);
   FBtnProcurarRedeAlvo.Parent := PnlTop;
   FBtnProcurarRedeAlvo.Caption := 'Procurar Rede...';
-  FBtnProcurarRedeAlvo.Left := 652;
-  FBtnProcurarRedeAlvo.Top := 42;
+  FBtnProcurarRedeAlvo.Left := PnlTop.Width - 338;
+  FBtnProcurarRedeAlvo.Top := 40;
   FBtnProcurarRedeAlvo.Width := 130;
   FBtnProcurarRedeAlvo.Height := 28;
   FBtnProcurarRedeAlvo.Anchors := [akTop, akRight];
@@ -394,13 +437,24 @@ begin
   FBtnRegerarNGMTopo := TButton.Create(Self);
   FBtnRegerarNGMTopo.Parent := PnlTop;
   FBtnRegerarNGMTopo.Caption := '🔄 Regerar Matrizes .NGM';
-  FBtnRegerarNGMTopo.Left := 790;
-  FBtnRegerarNGMTopo.Top := 42;
-  FBtnRegerarNGMTopo.Width := 190;
+  FBtnRegerarNGMTopo.Left := PnlTop.Width - 202;
+  FBtnRegerarNGMTopo.Top := 40;
+  FBtnRegerarNGMTopo.Width := 186;
   FBtnRegerarNGMTopo.Height := 28;
   FBtnRegerarNGMTopo.Font.Style := [fsBold];
   FBtnRegerarNGMTopo.Anchors := [akTop, akRight];
   FBtnRegerarNGMTopo.OnClick := @OnRegerarNGMClick;
+
+  // Linha 3 do Painel Superior: Status da Rede e do OpenSSL (32/64 bits)
+  FLblModelStatus := TLabel.Create(Self);
+  FLblModelStatus.Parent := PnlTop;
+  FLblModelStatus.Left := 16;
+  FLblModelStatus.Top := 76;
+  FLblModelStatus.AutoSize := False;
+  FLblModelStatus.Width := Max(300, PnlTop.Width - 32);
+  FLblModelStatus.Height := 18;
+  FLblModelStatus.Anchors := [akTop, akLeft, akRight];
+  FLblModelStatus.Caption := 'Modelo: Verificando...';
 
   FOpenDialogRede := TOpenDialog.Create(Self);
   FOpenDialogRede.Title := 'Selecionar Rede Alvo (.ngs ou .ngm)';
@@ -804,7 +858,7 @@ begin
   PnlDatasetTop := TPanel.Create(Self);
   PnlDatasetTop.Parent := FTabDataset;
   PnlDatasetTop.Align := alTop;
-  PnlDatasetTop.Height := 42;
+  PnlDatasetTop.Height := 142;
   PnlDatasetTop.BevelOuter := bvNone;
 
   FBtnAtualizarDataset := TButton.Create(Self);
@@ -813,6 +867,7 @@ begin
   FBtnAtualizarDataset.Left := 8;
   FBtnAtualizarDataset.Top := 8;
   FBtnAtualizarDataset.Width := 120;
+  FBtnAtualizarDataset.Height := 26;
   FBtnAtualizarDataset.OnClick := @OnAtualizarDatasetClick;
 
   FBtnRetreinarTudo := TButton.Create(Self);
@@ -821,14 +876,107 @@ begin
   FBtnRetreinarTudo.Left := 136;
   FBtnRetreinarTudo.Top := 8;
   FBtnRetreinarTudo.Width := 210;
+  FBtnRetreinarTudo.Height := 26;
   FBtnRetreinarTudo.OnClick := @OnRetreinarTudoClick;
 
   FLblTotalDataset := TLabel.Create(Self);
   FLblTotalDataset.Parent := PnlDatasetTop;
   FLblTotalDataset.Left := 360;
-  FLblTotalDataset.Top := 14;
+  FLblTotalDataset.Top := 13;
   FLblTotalDataset.Caption := 'Total de Fatos: 0';
   FLblTotalDataset.Font.Style := [fsBold];
+
+  FBtnZerarDataset := TButton.Create(Self);
+  FBtnZerarDataset.Parent := PnlDatasetTop;
+  FBtnZerarDataset.Caption := '🆕 Nova Base (Zerar Dataset)';
+  FBtnZerarDataset.Left := 8;
+  FBtnZerarDataset.Top := 42;
+  FBtnZerarDataset.Width := 205;
+  FBtnZerarDataset.Height := 26;
+  FBtnZerarDataset.OnClick := @OnZerarDatasetClick;
+
+  FBtnCarregarPreTreino := TButton.Create(Self);
+  FBtnCarregarPreTreino.Parent := PnlDatasetTop;
+  FBtnCarregarPreTreino.Caption := '📚 Carregar Base Pré-Treino';
+  FBtnCarregarPreTreino.Left := 221;
+  FBtnCarregarPreTreino.Top := 42;
+  FBtnCarregarPreTreino.Width := 205;
+  FBtnCarregarPreTreino.Height := 26;
+  FBtnCarregarPreTreino.OnClick := @OnCarregarPreTreinoClick;
+
+  FBtnExecutarPreTreino := TButton.Create(Self);
+  FBtnExecutarPreTreino.Parent := PnlDatasetTop;
+  FBtnExecutarPreTreino.Caption := '🎓 Executar Pré-Treino Limpo';
+  FBtnExecutarPreTreino.Left := 434;
+  FBtnExecutarPreTreino.Top := 42;
+  FBtnExecutarPreTreino.Width := 215;
+  FBtnExecutarPreTreino.Height := 26;
+  FBtnExecutarPreTreino.Font.Style := [fsBold];
+  FBtnExecutarPreTreino.OnClick := @OnExecutarPreTreinoClick;
+
+  Lbl := TLabel.Create(Self);
+  Lbl.Parent := PnlDatasetTop;
+  Lbl.Caption := 'Docs Referência (Pré-Treino):';
+  Lbl.Left := 8;
+  Lbl.Top := 78;
+
+  FEditDocsRefPreTreino := TEdit.Create(Self);
+  FEditDocsRefPreTreino.Parent := PnlDatasetTop;
+  FEditDocsRefPreTreino.Left := 180;
+  FEditDocsRefPreTreino.Top := 74;
+  FEditDocsRefPreTreino.Width := 560;
+  FEditDocsRefPreTreino.Text := NGPath('treino/bases/base_pretreino/documentos_referencia');
+
+  FBtnEscolherDocsRef := TButton.Create(Self);
+  FBtnEscolherDocsRef.Parent := PnlDatasetTop;
+  FBtnEscolherDocsRef.Caption := '📁 Escolher Pasta...';
+  FBtnEscolherDocsRef.Left := 748;
+  FBtnEscolherDocsRef.Top := 73;
+  FBtnEscolherDocsRef.Width := 140;
+  FBtnEscolherDocsRef.Height := 26;
+  FBtnEscolherDocsRef.OnClick := @OnEscolherDocsRefClick;
+
+  FSelectDirDocsRef := TSelectDirectoryDialog.Create(Self);
+  FSelectDirDocsRef.Title := 'Selecionar Pasta de Documentos de Referência (.txt, .md, .pdf)';
+
+  FChkUsarGrafo := TCheckBox.Create(Self);
+  FChkUsarGrafo.Parent := PnlDatasetTop;
+  FChkUsarGrafo.Caption := 'Usar Grafo Associativo';
+  FChkUsarGrafo.Left := 8;
+  FChkUsarGrafo.Top := 110;
+  FChkUsarGrafo.Width := 185;
+  FChkUsarGrafo.Checked := True;
+  FChkUsarGrafo.Font.Style := [fsBold];
+  FChkUsarGrafo.OnClick := @OnDatasetHardwareToggle;
+
+  FChkUsarOpenGL := TCheckBox.Create(Self);
+  FChkUsarOpenGL.Parent := PnlDatasetTop;
+  FChkUsarOpenGL.Caption := '🎮 Usar OpenGL (GPU)';
+  FChkUsarOpenGL.Left := 200;
+  FChkUsarOpenGL.Top := 110;
+  FChkUsarOpenGL.Width := 165;
+  FChkUsarOpenGL.Checked := False;
+  FChkUsarOpenGL.Font.Style := [fsBold];
+  FChkUsarOpenGL.OnClick := @OnDatasetHardwareToggle;
+
+  FBtnTreinarTodosDocs := TButton.Create(Self);
+  FBtnTreinarTodosDocs.Parent := PnlDatasetTop;
+  FBtnTreinarTodosDocs.Caption := '📚 Treinar Todos os Docs';
+  FBtnTreinarTodosDocs.Left := 374;
+  FBtnTreinarTodosDocs.Top := 106;
+  FBtnTreinarTodosDocs.Width := 190;
+  FBtnTreinarTodosDocs.Height := 28;
+  FBtnTreinarTodosDocs.OnClick := @OnTreinarTodosDocsClick;
+
+  FBtnCompararGrafo := TButton.Create(Self);
+  FBtnCompararGrafo.Parent := PnlDatasetTop;
+  FBtnCompararGrafo.Caption := '⚖️ Comparar Com vs. Sem Grafo';
+  FBtnCompararGrafo.Left := 572;
+  FBtnCompararGrafo.Top := 106;
+  FBtnCompararGrafo.Width := 230;
+  FBtnCompararGrafo.Height := 28;
+  FBtnCompararGrafo.Font.Style := [fsBold];
+  FBtnCompararGrafo.OnClick := @OnCompararGrafoClick;
 
   FMemoDataset := TMemo.Create(Self);
   FMemoDataset.Parent := FTabDataset;
@@ -838,7 +986,332 @@ begin
   FMemoDataset.Font.Name := 'Consolas';
   FMemoDataset.Font.Size := 9;
 
+  ConstruirAbaSetup;
   OnAtualizarDatasetClick(nil);
+end;
+
+procedure TfrmStudio.ConstruirAbaSetup;
+var
+  GrpHW, GrpArq, GrpPersist: TGroupBox;
+  Lbl: TLabel;
+begin
+  FTabSetup := CriarAba('  ⚙️ Setup  ');
+
+  GrpHW := TGroupBox.Create(Self);
+  GrpHW.Parent := FTabSetup;
+  GrpHW.Align := alTop;
+  GrpHW.Height := 168;
+  GrpHW.Caption := ' Hardware de Treinamento (CPU vs. Placa Gráfica OpenGL) ';
+
+  FRgDeviceTreino := TRadioGroup.Create(Self);
+  FRgDeviceTreino.Parent := GrpHW;
+  FRgDeviceTreino.Caption := ' Selecione o Processador de Treinamento ';
+  FRgDeviceTreino.SetBounds(14, 18, 540, 82);
+  FRgDeviceTreino.Items.Add('💻 CPU — Processador Multi-Thread (Compatibilidade Universal)');
+  FRgDeviceTreino.Items.Add('🎮 Placa Gráfica — GPU (OpenGL 4.3+ Compute Shaders — NVIDIA / AMD / Intel)');
+  FRgDeviceTreino.ItemIndex := NG_DEVICE_CPU;
+  FRgDeviceTreino.OnClick := @OnSetupDeviceChange;
+
+  Lbl := TLabel.Create(Self);
+  Lbl.Parent := GrpHW;
+  Lbl.Caption := 'Threads CPU (0 = Automático):';
+  Lbl.SetBounds(572, 28, 185, 18);
+
+  FSpinSetupThreads := TSpinEdit.Create(Self);
+  FSpinSetupThreads.Parent := GrpHW;
+  FSpinSetupThreads.SetBounds(762, 24, 72, 24);
+  FSpinSetupThreads.MinValue := 0;
+  FSpinSetupThreads.MaxValue := 64;
+  FSpinSetupThreads.Value := 0;
+  FSpinSetupThreads.OnChange := @OnSetupOptionChange;
+
+  FBtnTestarGPU := TButton.Create(Self);
+  FBtnTestarGPU.Parent := GrpHW;
+  FBtnTestarGPU.Caption := '🧪 Testar Placa Gráfica (OpenGL)';
+  FBtnTestarGPU.SetBounds(572, 60, 262, 34);
+  FBtnTestarGPU.Font.Style := [fsBold];
+  FBtnTestarGPU.OnClick := @OnTestarGPUClick;
+
+  FLblGPUInfo := TLabel.Create(Self);
+  FLblGPUInfo.Parent := GrpHW;
+  FLblGPUInfo.SetBounds(14, 112, 960, 38);
+  FLblGPUInfo.WordWrap := True;
+  FLblGPUInfo.Font.Style := [fsBold];
+  FLblGPUInfo.Font.Color := clNavy;
+  FLblGPUInfo.Caption := 'Status GPU: Clique em "Testar Placa Gráfica (OpenGL)" para verificar sua GPU e medir o ganho sobre a CPU.';
+
+  GrpArq := TGroupBox.Create(Self);
+  GrpArq.Parent := FTabSetup;
+  GrpArq.Align := alTop;
+  GrpArq.Height := 102;
+  GrpArq.Caption := ' Arquitetura & Preferências de Treinamento ';
+
+  FChkSetupUseGraph := TCheckBox.Create(Self);
+  FChkSetupUseGraph.Parent := GrpArq;
+  FChkSetupUseGraph.Caption := 'Usar Grafo Associativo (Wide+Deep) — desmarque para treinar somente MLP Puro (Sem Grafo)';
+  FChkSetupUseGraph.SetBounds(14, 18, 660, 22);
+  FChkSetupUseGraph.Checked := True;
+  FChkSetupUseGraph.Font.Style := [fsBold];
+  FChkSetupUseGraph.OnClick := @OnSetupOptionChange;
+
+  Lbl := TLabel.Create(Self);
+  Lbl.Parent := GrpArq;
+  Lbl.Caption := 'Pasta Docs Referência:';
+  Lbl.SetBounds(14, 48, 140, 18);
+
+  FEditSetupDocsRef := TEdit.Create(Self);
+  FEditSetupDocsRef.Parent := GrpArq;
+  FEditSetupDocsRef.SetBounds(158, 44, 620, 24);
+  FEditSetupDocsRef.Text := NGPath('treino/bases/base_pretreino/documentos_referencia');
+  FEditSetupDocsRef.OnExit := @OnSetupOptionChange;
+
+  FLblSetupResumo := TLabel.Create(Self);
+  FLblSetupResumo.Parent := GrpArq;
+  FLblSetupResumo.SetBounds(14, 74, 960, 18);
+  FLblSetupResumo.Font.Style := [fsBold];
+  FLblSetupResumo.Font.Color := $00006600;
+  FLblSetupResumo.Caption := 'Modo Ativo: CPU (Processador Multi-Thread) | Grafo Associativo: ATIVO';
+
+  GrpPersist := TGroupBox.Create(Self);
+  GrpPersist.Parent := FTabSetup;
+  GrpPersist.Align := alClient;
+  GrpPersist.Caption := ' Persistência via fsetmain.pas (Padrão MNote2 — neurograph.cfg) ';
+
+  FLblSetupCfgPath := TLabel.Create(Self);
+  FLblSetupCfgPath.Parent := GrpPersist;
+  FLblSetupCfgPath.SetBounds(14, 18, 720, 20);
+  FLblSetupCfgPath.Font.Style := [fsBold];
+  FLblSetupCfgPath.Caption := 'Arquivo de Setup (fsetmain.pas): ' + FSetMain.ConfigFilePath;
+
+  FBtnSalvarSetup := TButton.Create(Self);
+  FBtnSalvarSetup.Parent := GrpPersist;
+  FBtnSalvarSetup.Caption := '💾 Salvar Setup (fsetmain.pas)';
+  FBtnSalvarSetup.SetBounds(14, 44, 235, 32);
+  FBtnSalvarSetup.Font.Style := [fsBold];
+  FBtnSalvarSetup.OnClick := @OnSalvarSetupClick;
+
+  FBtnResetSetup := TButton.Create(Self);
+  FBtnResetSetup.Parent := GrpPersist;
+  FBtnResetSetup.Caption := '↩️ Restaurar Padrões';
+  FBtnResetSetup.SetBounds(258, 44, 175, 32);
+  FBtnResetSetup.OnClick := @OnResetSetupClick;
+
+  FMemoSetupPreview := TMemo.Create(Self);
+  FMemoSetupPreview.Parent := GrpPersist;
+  FMemoSetupPreview.SetBounds(14, 84, 960, 110);
+  FMemoSetupPreview.Anchors := [akTop, akLeft, akRight, akBottom];
+  FMemoSetupPreview.ReadOnly := True;
+  FMemoSetupPreview.ScrollBars := ssVertical;
+  FMemoSetupPreview.Font.Name := 'Consolas';
+  FMemoSetupPreview.Font.Size := 9;
+  FMemoSetupPreview.Color := $00F7F9FB;
+end;
+
+procedure TfrmStudio.AplicarSetupNaUI;
+var
+  ThLabel: string;
+begin
+  if not Assigned(FSetMain) then FSetMain := EnsureSetMain;
+  FSyncingSetup := True;
+  try
+    if Assigned(FRgDeviceTreino) then
+    begin
+      if FSetMain.UseOpenGL then
+        FRgDeviceTreino.ItemIndex := NG_DEVICE_GPU_OPENGL
+      else
+        FRgDeviceTreino.ItemIndex := NG_DEVICE_CPU;
+    end;
+    if Assigned(FChkUsarOpenGL) then
+      FChkUsarOpenGL.Checked := FSetMain.UseOpenGL;
+    if Assigned(FSpinSetupThreads) then
+      FSpinSetupThreads.Value := FSetMain.CPUThreads;
+    if Assigned(FChkSetupUseGraph) then
+      FChkSetupUseGraph.Checked := FSetMain.UseGraph;
+    if Assigned(FChkUsarGrafo) then
+      FChkUsarGrafo.Checked := FSetMain.UseGraph;
+    if FSetMain.DocsReferenciaDir <> '' then
+    begin
+      if Assigned(FEditSetupDocsRef) then
+        FEditSetupDocsRef.Text := FSetMain.DocsReferenciaDir;
+      if Assigned(FEditDocsRefPreTreino) then
+        FEditDocsRefPreTreino.Text := FSetMain.DocsReferenciaDir;
+    end;
+    if Assigned(FLblSetupCfgPath) then
+      FLblSetupCfgPath.Caption := 'Arquivo de Setup (fsetmain.pas): ' + FSetMain.ConfigFilePath;
+    if Assigned(FLblSetupResumo) then
+    begin
+      if FSetMain.CPUThreads <= 0 then ThLabel := 'Auto' else ThLabel := IntToStr(FSetMain.CPUThreads);
+      FLblSetupResumo.Caption := Format('Modo Ativo: %s | Grafo Associativo: %s | Threads CPU: %s',
+        [FSetMain.DeviceDisplayName, BoolToStr(FSetMain.UseGraph, 'ATIVO', 'DESATIVADO (MLP Puro)'), ThLabel]);
+    end;
+  finally
+    FSyncingSetup := False;
+  end;
+  AtualizarPreviewSetupCfg;
+end;
+
+procedure TfrmStudio.SincronizarUIParaFSetMain(const ASalvarArquivo: Boolean);
+var
+  ThLabel: string;
+begin
+  if not Assigned(FSetMain) then FSetMain := EnsureSetMain;
+  if Assigned(FRgDeviceTreino) then
+    FSetMain.TrainingDevice := FRgDeviceTreino.ItemIndex
+  else if Assigned(FChkUsarOpenGL) then
+    FSetMain.UseOpenGL := FChkUsarOpenGL.Checked;
+
+  if Assigned(FSpinSetupThreads) then
+    FSetMain.CPUThreads := FSpinSetupThreads.Value;
+  if Assigned(FChkSetupUseGraph) then
+    FSetMain.UseGraph := FChkSetupUseGraph.Checked
+  else if Assigned(FChkUsarGrafo) then
+    FSetMain.UseGraph := FChkUsarGrafo.Checked;
+
+  if Assigned(FCmbRedeAlvo) then FSetMain.RedeAlvo := Trim(FCmbRedeAlvo.Text);
+  if Assigned(FEditSetupDocsRef) and (Trim(FEditSetupDocsRef.Text) <> '') then
+    FSetMain.DocsReferenciaDir := Trim(FEditSetupDocsRef.Text)
+  else if Assigned(FEditDocsRefPreTreino) and (Trim(FEditDocsRefPreTreino.Text) <> '') then
+    FSetMain.DocsReferenciaDir := Trim(FEditDocsRefPreTreino.Text);
+
+  FSetMain.PosX := Left;
+  FSetMain.PosY := Top;
+  FSetMain.Width := Width;
+  FSetMain.Height := Height;
+
+  if Assigned(FLblSetupResumo) then
+  begin
+    if FSetMain.CPUThreads <= 0 then ThLabel := 'Auto' else ThLabel := IntToStr(FSetMain.CPUThreads);
+    FLblSetupResumo.Caption := Format('Modo Ativo: %s | Grafo Associativo: %s | Threads CPU: %s',
+      [FSetMain.DeviceDisplayName, BoolToStr(FSetMain.UseGraph, 'ATIVO', 'DESATIVADO (MLP Puro)'), ThLabel]);
+  end;
+
+  if ASalvarArquivo then
+  begin
+    FSetMain.SalvaContexto(False);
+    AtualizarPreviewSetupCfg;
+  end;
+end;
+
+procedure TfrmStudio.AtualizarPreviewSetupCfg;
+begin
+  if (not Assigned(FMemoSetupPreview)) or (not Assigned(FSetMain)) then Exit;
+  if FileExists(FSetMain.ConfigFilePath) then
+  begin
+    try
+      FMemoSetupPreview.Lines.LoadFromFile(FSetMain.ConfigFilePath);
+    except
+    end;
+  end
+  else
+  begin
+    FMemoSetupPreview.Clear;
+    FMemoSetupPreview.Lines.Add('(Ainda não salvo — clique em "Salvar Setup (fsetmain.pas)" para gravar ' + FSetMain.ConfigFilePath + ')');
+  end;
+end;
+
+procedure TfrmStudio.OnSetupDeviceChange(Sender: TObject);
+begin
+  if FSyncingSetup then Exit;
+  FSyncingSetup := True;
+  try
+    if Assigned(FChkUsarOpenGL) and Assigned(FRgDeviceTreino) then
+      FChkUsarOpenGL.Checked := (FRgDeviceTreino.ItemIndex = NG_DEVICE_GPU_OPENGL);
+  finally
+    FSyncingSetup := False;
+  end;
+  SincronizarUIParaFSetMain(FConfigLoaded);
+  AtualizarStatusGeral;
+  if FConfigLoaded then
+    LogMsg('[SETUP fsetmain.pas] Dispositivo de treinamento salvo: ' + FSetMain.DeviceDisplayName);
+end;
+
+procedure TfrmStudio.OnSetupOptionChange(Sender: TObject);
+begin
+  if FSyncingSetup then Exit;
+  FSyncingSetup := True;
+  try
+    if Assigned(FChkUsarGrafo) and Assigned(FChkSetupUseGraph) then
+      FChkUsarGrafo.Checked := FChkSetupUseGraph.Checked;
+    if Assigned(FEditDocsRefPreTreino) and Assigned(FEditSetupDocsRef) and (Trim(FEditSetupDocsRef.Text) <> '') then
+      FEditDocsRefPreTreino.Text := FEditSetupDocsRef.Text;
+  finally
+    FSyncingSetup := False;
+  end;
+  SincronizarUIParaFSetMain(FConfigLoaded);
+  AtualizarStatusGeral;
+end;
+
+procedure TfrmStudio.OnDatasetHardwareToggle(Sender: TObject);
+begin
+  if FSyncingSetup then Exit;
+  FSyncingSetup := True;
+  try
+    if Assigned(FRgDeviceTreino) and Assigned(FChkUsarOpenGL) then
+    begin
+      if FChkUsarOpenGL.Checked then
+        FRgDeviceTreino.ItemIndex := NG_DEVICE_GPU_OPENGL
+      else
+        FRgDeviceTreino.ItemIndex := NG_DEVICE_CPU;
+    end;
+    if Assigned(FChkSetupUseGraph) and Assigned(FChkUsarGrafo) then
+      FChkSetupUseGraph.Checked := FChkUsarGrafo.Checked;
+  finally
+    FSyncingSetup := False;
+  end;
+  SincronizarUIParaFSetMain(FConfigLoaded);
+  AtualizarStatusGeral;
+  if FConfigLoaded then
+    LogMsg(Format('[SETUP fsetmain.pas] Sincronizado: %s | Grafo=%s',
+      [FSetMain.DeviceDisplayName, BoolToStr(FSetMain.UseGraph, 'ON', 'OFF')]));
+end;
+
+procedure TfrmStudio.OnTestarGPUClick(Sender: TObject);
+var
+  GLProbe: TNGOpenGLAccelerator;
+  MaxErr: Single;
+  GpuMs, CpuMs, Speedup: Double;
+begin
+  GLProbe := TNGOpenGLAccelerator.Create;
+  try
+    if GLProbe.RunSelfTest(MaxErr, GpuMs, CpuMs) then
+    begin
+      if GpuMs > 0.001 then Speedup := CpuMs / GpuMs else Speedup := 1.0;
+      FLblGPUInfo.Font.Color := $00006600;
+      FLblGPUInfo.Caption := Format('✔ %s | SelfTest OK (MaxErr=%.2e | GPU=%.2f ms vs CPU=%.2f ms -> %.2fx)',
+        [GLProbe.SummaryText, MaxErr, GpuMs, CpuMs, Speedup]);
+      LogMsg('[GPU OPENGL OK] ' + FLblGPUInfo.Caption);
+    end
+    else
+    begin
+      FLblGPUInfo.Font.Color := $000000B0;
+      FLblGPUInfo.Caption := '⚠️ ' + GLProbe.SummaryText + ' — Recomendado usar modo CPU.';
+      LogMsg('[GPU OPENGL AVISO] ' + FLblGPUInfo.Caption);
+    end;
+  finally
+    GLProbe.Free;
+  end;
+end;
+
+procedure TfrmStudio.OnSalvarSetupClick(Sender: TObject);
+begin
+  FConfigLoaded := True;
+  SincronizarUIParaFSetMain(True);
+  SalvarConfiguracoes;
+  AtualizarStatusGeral;
+  LogMsg(Format('[SETUP SALVO via fsetmain.pas] %s | Dispositivo: %s | Grafo: %s',
+    [FSetMain.ConfigFilePath, FSetMain.DeviceDisplayName, BoolToStr(FSetMain.UseGraph, 'SIM', 'NÃO')]));
+  ShowMessage('Setup salvo via fsetmain.pas com sucesso!'#13#10 +
+    'Dispositivo: ' + FSetMain.DeviceDisplayName + #13#10 +
+    'Arquivo: ' + FSetMain.ConfigFilePath);
+end;
+
+procedure TfrmStudio.OnResetSetupClick(Sender: TObject);
+begin
+  FSetMain.Default;
+  FSetMain.SalvaContexto(False);
+  AplicarSetupNaUI;
+  AtualizarStatusGeral;
+  LogMsg('[SETUP fsetmain.pas] Padrões restaurados (CPU Multi-Thread + Grafo Ativo) e salvos em: ' + FSetMain.ConfigFilePath);
 end;
 
 procedure TfrmStudio.ConstruirAbaProfessora;
@@ -1185,7 +1658,7 @@ begin
   // Painel Direito: Monitor de Ciclos Contínuos e Matriz NGM do Equipamento
   Lbl := TLabel.Create(Self);
   Lbl.Parent := FTabTreinoContinuo;
-  Lbl.Caption := '📡 Monitor de Treino Contínuo & Geração de Matriz (.NGM / .NGS) em Português:';
+  Lbl.Caption := '📡 Monitor de Treino Contínuo && Geração de Matriz (.NGM / .NGS) em Português:';
   Lbl.Left := 472;
   Lbl.Top := 10;
   Lbl.Font.Style := [fsBold];
@@ -1224,7 +1697,7 @@ var
   PnlBtns: TPanel;
   Lbl: TLabel;
 begin
-  FTabChatGPT := CriarAba('  🤖 Provedores & Modelos (TCHATGPT)  ');
+  FTabChatGPT := CriarAba('  🤖 Provedores && Modelos (TCHATGPT)  ');
 
   // 1. GroupBox Configurações do Provedor e Modelo
   GrpConfig := TGroupBox.Create(Self);
@@ -2124,13 +2597,19 @@ begin
   if FileExists(CaminhoModelo) and (FindFirst(CaminhoModelo, faAnyFile, Info) = 0) then
   begin
     TamMB := Info.Size / (1024 * 1024);
-    FLblModelStatus.Caption := Format('Rede Alvo: %s (%.2f MB)', [ExtractFileName(CaminhoModelo), TamMB]);
+    FLblModelStatus.Caption := Format('Rede Alvo: %s (%.2f MB)  |  Treino: %s  |  OpenSSL (%db): %s',
+      [ExtractFileName(CaminhoModelo), TamMB,
+       BoolToStr(EnsureSetMain.UseOpenGL, 'GPU OpenGL', 'CPU'),
+       {$IFDEF CPU64}64{$ELSE}32{$ENDIF},
+       BoolToStr(AIEnsureOpenSSLRuntimeLoaded, 'OK', 'AUSENTE')]);
     FLblModelStatus.Font.Color := $007000;
     FindClose(Info);
   end
   else
   begin
-    FLblModelStatus.Caption := 'Rede Alvo: Nova / Não compilada';
+    FLblModelStatus.Caption := Format('Rede Alvo: Nova / Não compilada  |  Treino: %s  |  OpenSSL (%db): %s',
+      [BoolToStr(EnsureSetMain.UseOpenGL, 'GPU OpenGL', 'CPU'),
+       {$IFDEF CPU64}64{$ELSE}32{$ENDIF}, BoolToStr(AIEnsureOpenSSLRuntimeLoaded, 'OK', 'AUSENTE')]);
     FLblModelStatus.Font.Color := clNavy;
   end;
 end;
@@ -2450,18 +2929,20 @@ end;
 
 procedure TfrmStudio.PopularRedesDisponiveis;
 var
-  Pastas: array[0..4] of string;
+  Pastas: array[0..6] of string;
   i: Integer;
-  SR: TSearchRec;
-  Pasta, CaminhoPadrao: string;
+  SR, SRBase: TSearchRec;
+  Pasta, BasesDir, SubMod, CaminhoPadrao: string;
 begin
   FCmbRedeAlvo.Items.Clear;
 
-  Pastas[0] := NGPath('treino/modelos');
-  Pastas[1] := ExcludeTrailingPathDelimiter(NeuroGraphRoot);
-  Pastas[2] := NGPath('experiments/contextual_v7/results');
-  Pastas[3] := NGPath('experiments/contextual_v7/baseline_v6');
-  Pastas[4] := NGPath('history/2026-11-12');
+  Pastas[0] := NGPath('treino/bases/base_pretreino/modelos');
+  Pastas[1] := NGPath('treino/bases/base_zerada/modelos');
+  Pastas[2] := NGPath('treino/modelos');
+  Pastas[3] := ExcludeTrailingPathDelimiter(NeuroGraphRoot);
+  Pastas[4] := NGPath('experiments/contextual_v7/results');
+  Pastas[5] := NGPath('experiments/contextual_v7/baseline_v6');
+  Pastas[6] := NGPath('history/2026-11-12');
 
   for i := 0 to High(Pastas) do
   begin
@@ -2486,6 +2967,31 @@ begin
         until FindNext(SR) <> 0;
         FindClose(SR);
       end;
+    end;
+  end;
+
+  // Varre quaisquer outras bases customizadas em treino/bases/<nome>/modelos
+  BasesDir := NGPath('treino/bases');
+  if DirectoryExists(BasesDir) and (FindFirst(BasesDir + '\*', faDirectory, SRBase) = 0) then
+  begin
+    try
+      repeat
+        if ((SRBase.Attr and faDirectory) <> 0) and (SRBase.Name <> '.') and (SRBase.Name <> '..') then
+        begin
+          SubMod := BasesDir + '\' + SRBase.Name + '\modelos';
+          if DirectoryExists(SubMod) and (FindFirst(SubMod + '\*.ngs', faAnyFile, SR) = 0) then
+          begin
+            repeat
+              if (SR.Attr and faDirectory) = 0 then
+                if FCmbRedeAlvo.Items.IndexOf(SubMod + '\' + SR.Name) < 0 then
+                  FCmbRedeAlvo.Items.Add(SubMod + '\' + SR.Name);
+            until FindNext(SR) <> 0;
+            FindClose(SR);
+          end;
+        end;
+      until FindNext(SRBase) <> 0;
+    finally
+      FindClose(SRBase);
     end;
   end;
 
@@ -2629,20 +3135,40 @@ end;
 
 procedure TfrmStudio.OnAtualizarDatasetClick(Sender: TObject);
 var
-  CaminhoJson: string;
-  F: TFileStream;
-  Parser: TJSONParser;
-  Data: TJSONData;
+  CaminhoJson, CaminhoBaseAtiva, NomeBaseAtiva, RespTxt: string;
+  F, FBase: TFileStream;
+  Data, BaseData: TJSONData;
   Arr: TJSONArray;
   Item: TJSONObject;
   I: Integer;
 begin
   CaminhoJson := ExtractFilePath(ObterCaminhoAppTreino) + 'dados\processados\dataset_curado.json';
+  CaminhoBaseAtiva := ExtractFilePath(ObterCaminhoAppTreino) + 'dados\processados\base_ativa.json';
+  NomeBaseAtiva := 'padrão';
+  if FileExists(CaminhoBaseAtiva) then
+  begin
+    try
+      FBase := TFileStream.Create(CaminhoBaseAtiva, fmOpenRead or fmShareDenyNone);
+      try
+        BaseData := GetJSON(FBase);
+        try
+          if Assigned(BaseData) and (BaseData.JSONType = jtObject) then
+            NomeBaseAtiva := TJSONObject(BaseData).Get('nome', 'padrão');
+        finally
+          if Assigned(BaseData) then BaseData.Free;
+        end;
+      finally
+        FBase.Free;
+      end;
+    except
+    end;
+  end;
+
   FMemoDataset.Clear;
 
   if not FileExists(CaminhoJson) then
   begin
-    FLblTotalDataset.Caption := 'Total de Fatos: 0';
+    FLblTotalDataset.Caption := Format('Total de Fatos: 0  |  Base Ativa: %s', [NomeBaseAtiva]);
     FMemoDataset.Lines.Add('Nenhum dataset curado encontrado ainda.');
     Exit;
   end;
@@ -2655,12 +3181,18 @@ begin
         if Assigned(Data) and (Data.JSONType = jtArray) then
         begin
           Arr := TJSONArray(Data);
-          FLblTotalDataset.Caption := Format('Total de Fatos: %d', [Arr.Count]);
+          FLblTotalDataset.Caption := Format('Total de Fatos: %d  |  Base Ativa: %s', [Arr.Count, NomeBaseAtiva]);
+          if Arr.Count = 0 then
+            FMemoDataset.Lines.Add('Dataset zerado (0 fatos). Pronto para iniciar novo treinamento limpo.');
           for I := 0 to Arr.Count - 1 do
           begin
             Item := TJSONObject(Arr.Items[I]);
+            if (Item.Find('answer') = nil) or (Item.Find('answer').JSONType = jtNull) then
+              RespTxt := '<abster-se / calibração negativa>'
+            else
+              RespTxt := Item.Get('answer', '');
             FMemoDataset.Lines.Add(Format('[#%d] %s', [I + 1, Item.Get('question', '')]));
-            FMemoDataset.Lines.Add('     -> ' + Item.Get('answer', ''));
+            FMemoDataset.Lines.Add('     -> ' + RespTxt);
             FMemoDataset.Lines.Add(Format('     (Origem: %s | Categoria: %s)', [Item.Get('origem', ''), Item.Get('category', '')]));
             FMemoDataset.Lines.Add('');
           end;
@@ -2760,6 +3292,156 @@ end;
 procedure TfrmStudio.OnRetreinarTudoClick(Sender: TObject);
 begin
   ExecutarComandoTreino(['--treinar']);
+end;
+
+procedure TfrmStudio.SelecionarRedeAlvo(const ACaminho: string);
+var
+  Idx: Integer;
+begin
+  if (not Assigned(FCmbRedeAlvo)) or (Trim(ACaminho) = '') then Exit;
+  Idx := FCmbRedeAlvo.Items.IndexOf(ACaminho);
+  if Idx < 0 then
+  begin
+    FCmbRedeAlvo.Items.Insert(0, ACaminho);
+    Idx := 0;
+  end;
+  FCmbRedeAlvo.ItemIndex := Idx;
+  OnCmbRedeAlvoChange(FCmbRedeAlvo);
+end;
+
+procedure TfrmStudio.OnZerarDatasetClick(Sender: TObject);
+var
+  AlvoZero: string;
+begin
+  if FIsBusy then Exit;
+  if MessageDlg(
+    'Nova Base — Zerar Dataset',
+    'Deseja ativar a base zerada (0 fatos) e criar um modelo limpo?'#13#10 +
+    'Um backup automático do dataset anterior é preservado em treino\bases\base_legado_backup.',
+    mtConfirmation, [mbYes, mbNo], 0
+  ) <> mrYes then
+    Exit;
+
+  LogMsg('[BASE] Criando/ativando base_zerada (0 fatos) com backup automático...');
+  ExecutarComandoTreino(['--zerar-dataset']);
+  PopularRedesDisponiveis;
+  AlvoZero := NGPath('treino/bases/base_zerada/modelos/neurograph_zerado.ngs');
+  SelecionarRedeAlvo(AlvoZero);
+  SalvarConfiguracoes;
+  OnAtualizarDatasetClick(nil);
+end;
+
+procedure TfrmStudio.OnEscolherDocsRefClick(Sender: TObject);
+begin
+  if DirectoryExists(Trim(FEditDocsRefPreTreino.Text)) then
+    FSelectDirDocsRef.InitialDir := Trim(FEditDocsRefPreTreino.Text);
+  if FSelectDirDocsRef.Execute then
+  begin
+    FEditDocsRefPreTreino.Text := FSelectDirDocsRef.FileName;
+    if Assigned(FEditSetupDocsRef) then
+      FEditSetupDocsRef.Text := FSelectDirDocsRef.FileName;
+    SincronizarUIParaFSetMain(FConfigLoaded);
+    LogMsg('[BASE] Pasta de documentos de referência selecionada: ' + FEditDocsRefPreTreino.Text);
+  end;
+end;
+
+procedure TfrmStudio.OnCarregarPreTreinoClick(Sender: TObject);
+var
+  AlvoPre, DocsRef: string;
+begin
+  if FIsBusy then Exit;
+  DocsRef := Trim(FEditDocsRefPreTreino.Text);
+  LogMsg('[BASE] Montando/ativando base_pretreino a partir dos documentos de referência: ' + DocsRef);
+  if (DocsRef <> '') and (DirectoryExists(DocsRef) or FileExists(DocsRef)) then
+    ExecutarComandoTreino(['--criar-base-pretreino', 'base_pretreino', '--docs-referencia', DocsRef, '--ativar-base', 'base_pretreino'])
+  else
+    ExecutarComandoTreino(['--criar-base-pretreino', 'base_pretreino', '--ativar-base', 'base_pretreino']);
+  PopularRedesDisponiveis;
+  AlvoPre := NGPath('treino/bases/base_pretreino/modelos/neurograph_pretreino.ngs');
+  SelecionarRedeAlvo(AlvoPre);
+  SalvarConfiguracoes;
+  OnAtualizarDatasetClick(nil);
+end;
+
+procedure TfrmStudio.OnExecutarPreTreinoClick(Sender: TObject);
+var
+  AlvoPre, DocsRef: string;
+begin
+  if FIsBusy then Exit;
+  AlvoPre := NGPath('treino/bases/base_pretreino/modelos/neurograph_pretreino.ngs');
+  DocsRef := Trim(FEditDocsRefPreTreino.Text);
+  SelecionarRedeAlvo(AlvoPre);
+  LogMsg('[PRÉ-TREINO] Iniciando pré-treino limpo sobre documentos de referência: ' + DocsRef);
+  if (DocsRef <> '') and (DirectoryExists(DocsRef) or FileExists(DocsRef)) then
+    ExecutarComandoTreino(['--pretreinar', 'base_pretreino', '--docs-referencia', DocsRef, '--ativar-base', 'base_pretreino'])
+  else
+    ExecutarComandoTreino(['--pretreinar', 'base_pretreino', '--ativar-base', 'base_pretreino']);
+  PopularRedesDisponiveis;
+  SelecionarRedeAlvo(AlvoPre);
+  SalvarConfiguracoes;
+  OnAtualizarDatasetClick(nil);
+end;
+
+procedure TfrmStudio.OnTreinarTodosDocsClick(Sender: TObject);
+var
+  DocsRef, ModoFlag, DeviceFlag: string;
+  Params: array of string;
+  N: Integer;
+begin
+  if FIsBusy then Exit;
+  SincronizarUIParaFSetMain(True);
+  DocsRef := Trim(FEditDocsRefPreTreino.Text);
+  if FSetMain.UseGraph then ModoFlag := '--com-grafo' else ModoFlag := '--sem-grafo';
+  if FSetMain.UseOpenGL then DeviceFlag := '--usar-opengl' else DeviceFlag := '--usar-cpu';
+
+  N := 3;
+  SetLength(Params, N);
+  Params[0] := '--treinar-todos-docs';
+  Params[1] := ModoFlag;
+  Params[2] := DeviceFlag;
+  if (DocsRef <> '') and (DirectoryExists(DocsRef) or FileExists(DocsRef)) then
+  begin
+    SetLength(Params, N + 2);
+    Params[N] := '--docs-referencia';
+    Params[N + 1] := DocsRef;
+    Inc(N, 2);
+  end;
+
+  LogMsg(Format('[TODOS OS DOCS] Treinando todos os documentos (%s | Dispositivo: %s)...',
+    [BoolToStr(FSetMain.UseGraph, 'COM GRAFO', 'SEM GRAFO'), FSetMain.DeviceDisplayName]));
+  ExecutarComandoTreino(Params);
+  PopularRedesDisponiveis;
+  OnAtualizarDatasetClick(nil);
+end;
+
+procedure TfrmStudio.OnCompararGrafoClick(Sender: TObject);
+var
+  DocsRef, DeviceFlag: string;
+  Params: array of string;
+  N: Integer;
+begin
+  if FIsBusy then Exit;
+  SincronizarUIParaFSetMain(True);
+  DocsRef := Trim(FEditDocsRefPreTreino.Text);
+  if FSetMain.UseOpenGL then DeviceFlag := '--usar-opengl' else DeviceFlag := '--usar-cpu';
+
+  N := 2;
+  SetLength(Params, N);
+  Params[0] := '--comparar-grafo';
+  Params[1] := DeviceFlag;
+  if (DocsRef <> '') and (DirectoryExists(DocsRef) or FileExists(DocsRef)) then
+  begin
+    SetLength(Params, N + 2);
+    Params[N] := '--docs-referencia';
+    Params[N + 1] := DocsRef;
+    Inc(N, 2);
+  end;
+
+  LogMsg(Format('[COMPARATIVO A/B] Executando Com Grafo vs. Sem Grafo sobre todos os documentos (Dispositivo: %s)...',
+    [FSetMain.DeviceDisplayName]));
+  ExecutarComandoTreino(Params);
+  PopularRedesDisponiveis;
+  OnAtualizarDatasetClick(nil);
 end;
 
 procedure TfrmStudio.OnLimparLogClick(Sender: TObject);
@@ -2955,9 +3637,10 @@ begin
     finally
       Ini.Free;
     end;
+    SincronizarUIParaFSetMain(True);
   except
     on E: Exception do
-      LogMsg('[AVISO] Erro ao salvar configurações no INI: ' + E.Message);
+      LogMsg('[AVISO] Erro ao salvar configurações no INI / fsetmain: ' + E.Message);
   end;
 end;
 
@@ -2967,6 +3650,11 @@ var
   ProvName, ModName, KeyVal, EpVal, TokVal, TempVal, TemaVal, UrlVal, PdfVal, ItemStr: string;
   Idx, i, CountItems, MaxT, QtdV, MaxP: Integer;
 begin
+  // Carrega primeiro o Setup via fsetmain.pas (CPU vs GPU OpenGL, Grafo, Threads)
+  if not Assigned(FSetMain) then FSetMain := EnsureSetMain;
+  FSetMain.IdentificaArquivo(True);
+  AplicarSetupNaUI;
+
   if not FileExists(ObterCaminhoIni) then
     Exit;
 
@@ -3127,6 +3815,8 @@ begin
         FChkApenasPortugues.Checked := Ini.ReadBool('TreinoContinuo', 'ApenasPortugues', True);
 
       LogMsg('[INFO] Configurações e listas carregadas com sucesso de: ' + ObterCaminhoIni);
+      LogMsg(Format('[INFO] Setup (fsetmain.pas): %s | Grafo=%s | Arquivo=%s',
+        [FSetMain.DeviceDisplayName, BoolToStr(FSetMain.UseGraph, 'ON', 'OFF'), FSetMain.ConfigFilePath]));
     finally
       Ini.Free;
     end;

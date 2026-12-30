@@ -239,6 +239,52 @@ def resolve_dependencies(
     return ok
 
 
+def detect_pe_arch(exe_path: Path) -> Optional[str]:
+    """Detecta se um executavel Windows PE e 32 bits ('x86') ou 64 bits ('x86_64')."""
+    try:
+        with exe_path.open("rb") as fh:
+            if fh.read(2) != b"MZ":
+                return None
+            fh.seek(60)
+            pe_offset = int.from_bytes(fh.read(4), "little")
+            fh.seek(pe_offset)
+            if fh.read(4) != b"PE\x00\x00":
+                return None
+            machine = int.from_bytes(fh.read(2), "little")
+            if machine == 0x8664:
+                return "x86_64"
+            if machine == 0x014C:
+                return "x86"
+    except OSError:
+        return None
+    return None
+
+
+def _deploy_openssl_files(manifest: Dict, arch_key: str, dest: Path) -> bool:
+    entry = manifest["openssl"].get(arch_key)
+    if not entry or "source" not in entry:
+        return False
+    source = ROOT / entry["source"]
+    missing = [name for name in entry["files"] if not (source / name).is_file()]
+    if missing:
+        print("[ERRO] Runtime OpenSSL incompleto em %s: %s" % (source, ", ".join(missing)))
+        return False
+    dest.mkdir(parents=True, exist_ok=True)
+    # Remove DLLs da arquitetura oposta para evitar conflito 32/64 bits
+    opposite = ["libssl-1_1.dll", "libcrypto-1_1.dll"] if arch_key.endswith("x86_64") else ["libssl-1_1-x64.dll", "libcrypto-1_1-x64.dll"]
+    for stale in opposite:
+        stale_path = dest / stale
+        if stale_path.is_file():
+            try:
+                stale_path.unlink()
+            except OSError:
+                pass
+    for name in entry["files"]:
+        shutil.copy2(source / name, dest / name)
+        print("[OK] OpenSSL (%s) copiado: %s" % (arch_key, dest / name))
+    return True
+
+
 def validate_openssl(manifest: Dict, arch: Optional[str], target: Optional[Path]) -> bool:
     key = platform_key(arch)
     entry = manifest["openssl"].get(key)
@@ -259,14 +305,27 @@ def validate_openssl(manifest: Dict, arch: Optional[str], target: Optional[Path]
     if missing:
         print("[ERRO] Runtime OpenSSL incompleto em %s: %s" % (source, ", ".join(missing)))
         return False
+
+    ok = True
     if target:
-        target.mkdir(parents=True, exist_ok=True)
-        for name in entry["files"]:
-            shutil.copy2(source / name, target / name)
-            print("[OK] OpenSSL copiado: %s" % (target / name))
+        ok = _deploy_openssl_files(manifest, key, target) and ok
     else:
         print("[OK] Runtime OpenSSL disponível para %s: %s" % (key, source))
-    return True
+
+    # Instala automaticamente as DLLs OpenSSL (32 ou 64 bits conforme o executavel) em NeuroGraph/bin
+    ng_bin = ROOT / "NeuroGraph" / "bin"
+    if ng_bin.is_dir():
+        ng_arch = None
+        for exe_name in ("neurograph_studio.exe", "neurograph_native.exe", "neurograph_player.exe"):
+            exe_path = ng_bin / exe_name
+            if exe_path.is_file():
+                ng_arch = detect_pe_arch(exe_path)
+                if ng_arch:
+                    break
+        ng_key = platform_key(ng_arch or arch)
+        ok = _deploy_openssl_files(manifest, ng_key, ng_bin) and ok
+
+    return ok
 
 
 def is_runtime_only(package: Path) -> bool:
