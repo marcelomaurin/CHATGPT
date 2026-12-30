@@ -5,7 +5,7 @@ echo Compilando NeuroGraph v8 Native (100%% Free Pascal / Lazarus — Zero Pytho
 echo ============================================================================
 C:\lazarus\lazbuild.exe --build-all "%~dp0neurograph_native.lpi"
 if %ERRORLEVEL% EQU 0 (
-    echo [SUCESSO] Executavel gerado em: %~dp0neurograph_native.exe
+    echo [SUCESSO] Executavel gerado em: %~dp0..\bin\neurograph_native.exe
 ) else (
     echo [ERRO] Falha na compilacao.
 )

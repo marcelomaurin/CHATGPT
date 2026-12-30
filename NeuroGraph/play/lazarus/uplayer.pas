@@ -6,12 +6,16 @@ interface
 
 uses
   Classes, SysUtils, Graphics, Forms, Controls, StdCtrls, ExtCtrls, Dialogs,
-  Process, fpjson, jsonparser, IniFiles, NeuroGraphPaths;
+  Process, fpjson, jsonparser, IniFiles, tokenizer, aineurograph, NeuroGraphEngine, NeuroGraphPaths;
 
 type
-  { TfrmPlayer - Interface Lazarus Desktop para tocar/executar o modelo NeuroGraph }
+  { TfrmPlayer - Interface Lazarus Desktop para executar modelos NeuroGraph (.ngs/.ngq8/.ngm e Machadinho TinyGPT int8) }
   TfrmPlayer = class(TForm)
   private
+    FNeuroGraph: TAINeuroGraph;
+    FTokenizer: TTokenList;
+    FModeloCarregado: string;
+
     // Top Bar (Seleção de Modelo)
     PnlTop: TPanel;
     FCmbModelos: TComboBox;
@@ -61,10 +65,15 @@ implementation
 constructor TfrmPlayer.Create(AOwner: TComponent);
 begin
   inherited CreateNew(AOwner);
-  Caption := 'NeuroGraph Player — Execução & Incerência do Modelo';
+  Caption := 'NeuroGraph Player — Execução & Inferência Nativa (TAINeuroGraph)';
   Width := 860;
   Height := 620;
   Position := poScreenCenter;
+
+  FTokenizer := TTokenList.Create(Self);
+  FNeuroGraph := TAINeuroGraph.Create(Self);
+  FNeuroGraph.Tokenizer := FTokenizer;
+  FModeloCarregado := '';
 
   BuildUI;
   PopularModelos;
@@ -118,7 +127,7 @@ begin
     Ini := TIniFile.Create(ObterCaminhoIni);
     try
       ModSalvo := Ini.ReadString('Player', 'UltimoModelo', '');
-      if ModSalvo <> '' then
+      if (ModSalvo <> '') and FileExists(ModSalvo) then
       begin
         Idx := FCmbModelos.Items.IndexOf(ModSalvo);
         if Idx >= 0 then
@@ -177,7 +186,7 @@ begin
 
   LblMod := TLabel.Create(Self);
   LblMod.Parent := PnlTop;
-  LblMod.Caption := 'Modelo NeuroGraph (.ngs):';
+  LblMod.Caption := 'Modelo (.ngs/.ngq8/GPT):';
   LblMod.Left := 14;
   LblMod.Top := 18;
   LblMod.Font.Style := [fsBold];
@@ -199,8 +208,8 @@ begin
   FBtnProcurarModelo.OnClick := @OnProcurarModeloClick;
 
   FOpenDialogModelo := TOpenDialog.Create(Self);
-  FOpenDialogModelo.Title := 'Selecionar Modelo NeuroGraph';
-  FOpenDialogModelo.Filter := 'Modelos NeuroGraph (*.ngs)|*.ngs|Todos os Arquivos (*.*)|*.*';
+  FOpenDialogModelo.Title := 'Selecionar Modelo NeuroGraph ou TinyGPT';
+  FOpenDialogModelo.Filter := 'Modelos NeuroGraph/GPT (*.ngs;*.ngq8;*.ngm;modelo.json)|*.ngs;*.ngq8;*.ngm;*.json|Todos os Arquivos (*.*)|*.*';
 
   FLblStatusModelo := TLabel.Create(Self);
   FLblStatusModelo.Parent := PnlTop;
@@ -272,11 +281,13 @@ begin
 end;
 
 procedure TfrmPlayer.PopularModelos;
+const
+  EXTS: array[0..2] of string = ('*.ngs', '*.ngq8', '*.ngm');
 var
   Caminhos: array[0..3] of string;
-  i: Integer;
+  i, e: Integer;
   SR: TSearchRec;
-  Pasta: string;
+  Pasta, Arq: string;
 begin
   FCmbModelos.Items.Clear;
 
@@ -290,16 +301,26 @@ begin
     Pasta := Caminhos[i];
     if DirectoryExists(Pasta) then
     begin
-      if FindFirst(Pasta + '\*.ngs', faAnyFile, SR) = 0 then
+      for e := Low(EXTS) to High(EXTS) do
       begin
-        repeat
-          if (SR.Attr and faDirectory) = 0 then
-            FCmbModelos.Items.Add(Pasta + '\' + SR.Name);
-        until FindNext(SR) <> 0;
-        FindClose(SR);
+        if FindFirst(Pasta + '\' + EXTS[e], faAnyFile, SR) = 0 then
+        begin
+          repeat
+            if (SR.Attr and faDirectory) = 0 then
+            begin
+              Arq := Pasta + '\' + SR.Name;
+              if FCmbModelos.Items.IndexOf(Arq) < 0 then
+                FCmbModelos.Items.Add(Arq);
+            end;
+          until FindNext(SR) <> 0;
+          FindClose(SR);
+        end;
       end;
     end;
   end;
+
+  if FileExists('C:\projetos\machadinho\modelo\modelo.json') then
+    FCmbModelos.Items.Add('C:\projetos\machadinho\modelo\modelo.json');
 
   if FCmbModelos.Items.Count > 0 then
   begin
@@ -368,6 +389,7 @@ end;
 
 procedure TfrmPlayer.OnLimparChatClick(Sender: TObject);
 begin
+  FNeuroGraph.ResetSession;
   FMemoChat.Clear;
   FMemoChat.Lines.Add('=== Chat Reiniciado ===');
   FMemoChat.Lines.Add('');
@@ -375,29 +397,13 @@ end;
 
 procedure TfrmPlayer.ExecutarPergunta(const APergunta: string);
 var
-  Proc: TProcess;
-  CaminhoPlay, CaminhoModelo: string;
-  SaidaString, Linha: string;
-  Buffer: array[0..2047] of char;
-  BytesRead: Integer;
-  Parser: TJSONParser;
-  Data: TJSONData;
-  Obj: TJSONObject;
-  RespostaTexto: string;
-  Abstencao: Boolean;
-  Motivo: string;
+  CaminhoModelo, Ext, RespostaTexto: string;
+  Gen: TNGGeneration;
 begin
-  CaminhoPlay := ObterCaminhoPlayPy;
-  if not FileExists(CaminhoPlay) then
-  begin
-    ShowMessage('Script play.py não encontrado em: ' + CaminhoPlay);
-    Exit;
-  end;
-
   CaminhoModelo := Trim(FCmbModelos.Text);
   if not FileExists(CaminhoModelo) then
   begin
-    ShowMessage('Modelo NeuroGraph selecionado não existe: ' + CaminhoModelo);
+    ShowMessage('Modelo selecionado não existe: ' + CaminhoModelo);
     Exit;
   end;
 
@@ -407,83 +413,53 @@ begin
   Screen.Cursor := crHourGlass;
   Application.ProcessMessages;
 
-  Proc := TProcess.Create(nil);
   try
-    Proc.Executable := ObterPythonExe;
-    Proc.Parameters.Add('-X');
-    Proc.Parameters.Add('utf8');
-    Proc.Parameters.Add('-u');
-    Proc.Parameters.Add(CaminhoPlay);
-    Proc.Parameters.Add('--modelo');
-    Proc.Parameters.Add(CaminhoModelo);
-    Proc.Parameters.Add('--pergunta');
-    Proc.Parameters.Add(APergunta);
-    Proc.Parameters.Add('--json');
-    if not FChkManterContexto.Checked then
-      Proc.Parameters.Add('--sem-contexto');
-
-    Proc.Options := [poUsePipes, poStderrToOutPut];
-    Proc.ShowWindow := swoNone;
-
-    Proc.Execute;
-
-    SaidaString := '';
-    while Proc.Running or (Proc.Output.NumBytesAvailable > 0) do
-    begin
-      if Proc.Output.NumBytesAvailable > 0 then
+    try
+      Ext := LowerCase(ExtractFileExt(CaminhoModelo));
+      if not SameFileName(FModeloCarregado, CaminhoModelo) then
       begin
-        BytesRead := Proc.Output.Read(Buffer[0], SizeOf(Buffer) - 1);
-        if BytesRead > 0 then
+        if Ext = '.json' then
         begin
-          Buffer[BytesRead] := #0;
-          SaidaString := SaidaString + StrPas(Buffer);
+          if not FNeuroGraph.LoadMachadoModel(ExtractFileDir(CaminhoModelo)) then
+            raise Exception.Create(FNeuroGraph.LastError);
+          FNeuroGraph.Mode := ngmMachadoGPT;
+          FNeuroGraph.Temperature := 0.8;
+          FNeuroGraph.TopP := 0.92;
+        end
+        else
+        begin
+          FNeuroGraph.LoadModel(CaminhoModelo);
+          if not FNeuroGraph.LastSuccess then
+            raise Exception.Create(FNeuroGraph.LastError);
+          FNeuroGraph.Mode := ngmWideDeep;
+          FNeuroGraph.Temperature := 0.0;
         end;
-      end
+        FModeloCarregado := CaminhoModelo;
+      end;
+
+      Gen := FNeuroGraph.Ask(APergunta, FChkManterContexto.Checked, 48);
+      RespostaTexto := Gen.Text;
+      if RespostaTexto = '' then
+        RespostaTexto := '(Sem resposta gerada pelo modelo)';
+
+      if FNeuroGraph.Mode = ngmMachadoGPT then
+        FMemoChat.Lines.Add(Format('TinyGPT (%.1f ms): %s%s', [Gen.LatencyMs, APergunta, RespostaTexto]))
       else
-        Sleep(20);
-      Application.ProcessMessages;
-    end;
-
-    // Tenta interpretar como JSON
-    RespostaTexto := '';
-    Abstencao := False;
-    Motivo := '';
-
-    if Trim(SaidaString) <> '' then
-    begin
-      try
-        Parser := TJSONParser.Create(SaidaString);
-        try
-          Data := Parser.Parse;
-          if Assigned(Data) and (Data is TJSONObject) then
-          begin
-            Obj := TJSONObject(Data);
-            RespostaTexto := Obj.Get('resposta', '');
-            Abstencao := Obj.Get('abstencao', False);
-            Motivo := Obj.Get('motivo', '');
-          end;
-        finally
-          Parser.Free;
-          if Assigned(Data) then Data.Free;
-        end;
-      except
-        // Não foi JSON válido, usa a saída bruta
-        RespostaTexto := Trim(SaidaString);
+      begin
+        FMemoChat.Lines.Add(Format('NeuroGraph (%.2f ms): %s', [Gen.LatencyMs, RespostaTexto]));
+        if Gen.Abstained and (Gen.Reason <> '') then
+          FMemoChat.Lines.Add('  [Nota de Abstenção]: ' + Gen.Reason);
+      end;
+      FMemoChat.Lines.Add('');
+      FMemoChat.SelStart := Length(FMemoChat.Text);
+    except
+      on E: Exception do
+      begin
+        FMemoChat.Lines.Add('[ERRO] ' + E.Message);
+        FMemoChat.Lines.Add('');
       end;
     end;
-
-    if RespostaTexto = '' then
-      RespostaTexto := '(Sem resposta gerada pelo modelo)';
-
-    FMemoChat.Lines.Add('NeuroGraph: ' + RespostaTexto);
-    if Abstencao and (Motivo <> '') then
-      FMemoChat.Lines.Add('  [Nota de Abstenção]: ' + Motivo);
-    FMemoChat.Lines.Add('');
-
-    // Rola para o fim
-    FMemoChat.SelStart := Length(FMemoChat.Text);
   finally
-    Proc.Free;
     FBtnPerguntar.Enabled := True;
     Screen.Cursor := crDefault;
     FEditPergunta.SetFocus;

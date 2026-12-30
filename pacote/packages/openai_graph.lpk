@@ -10,7 +10,7 @@
       <PathDelim Value="\"/>
       <SearchPaths>
         <OtherUnitFiles Value="..\AI Graph;..\..\NeuroGraph\src"/>
-        <UnitOutputDirectory Value="lib\$(TargetCPU)-$(TargetOS)"/>
+        <UnitOutputDirectory Value="lib\openai_graph\$(TargetCPU)-$(TargetOS)"/>
       </SearchPaths>
     </CompilerOptions>
     <Description Value="Lazarus AI Suite: Graph Classifier, NeuroGraph hybrid engine (TAINeuroGraph), factual dependency graph, route graph, and visualization components (TAIGraphMap, TAINeuroGraph, TAIDependencyGraph, TAIGraphStructuralAdapter, TAITrainingExporter, TAIDatasetAnalyzer, TAITrainingReport, TAIGraphVisualizer, TAIRouteGraph, TAIGeoJSONRouteImporter, TAIRouteSpeedProfile, TAIRouteCalculator, TAIRouteCityIndex)."/>

@@ -28,6 +28,6 @@ if errorlevel 1 (
 )
 
 echo [OK] Compilacao concluida com sucesso!
-echo Executavel gerado em: %~dp0neurograph_studio.exe
+echo Executavel gerado em: %~dp0..\..\bin\neurograph_studio.exe
 pause
 exit /b 0

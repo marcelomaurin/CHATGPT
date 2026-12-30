@@ -1676,14 +1676,11 @@ begin
     try
       F := TFileStream.Create(CaminhoJson, fmOpenReadWrite or fmShareDenyNone);
       try
-        Parser := TJSONParser.Create(F);
-        try
-          Data := Parser.Parse;
-          if Assigned(Data) and (Data.JSONType = jtArray) then
-            Arr := TJSONArray(Data);
-        finally
-          Parser.Free;
-        end;
+        Data := GetJSON(F);
+        if Assigned(Data) and (Data.JSONType = jtArray) then
+          Arr := TJSONArray(Data)
+        else if Assigned(Data) then
+          Data.Free;
       finally
         F.Free;
       end;
@@ -2653,9 +2650,8 @@ begin
   try
     F := TFileStream.Create(CaminhoJson, fmOpenRead or fmShareDenyNone);
     try
-      Parser := TJSONParser.Create(F);
+      Data := GetJSON(F);
       try
-        Data := Parser.Parse;
         if Assigned(Data) and (Data.JSONType = jtArray) then
         begin
           Arr := TJSONArray(Data);
@@ -2670,7 +2666,6 @@ begin
           end;
         end;
       finally
-        Parser.Free;
         if Assigned(Data) then Data.Free;
       end;
     finally
@@ -2709,9 +2704,8 @@ begin
   try
     F := TFileStream.Create(CaminhoJson, fmOpenRead or fmShareDenyNone);
     try
-      Parser := TJSONParser.Create(F);
+      Data := GetJSON(F);
       try
-        Data := Parser.Parse;
         if Assigned(Data) and (Data.JSONType = jtArray) then
         begin
           Arr := TJSONArray(Data);
@@ -2754,7 +2748,6 @@ begin
           FLblResumoTopicos.Caption := Format('✔ %d perguntas/respostas treinadas e salvas na rede!', [Arr.Count]);
         end;
       finally
-        Parser.Free;
         if Assigned(Data) then Data.Free;
       end;
     finally

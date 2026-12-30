@@ -5,8 +5,8 @@ unit utester;
 interface
 
 uses
-  Classes, SysUtils, Graphics, Forms, Controls, StdCtrls, ExtCtrls, ComCtrls,
-  Grids, Dialogs, Spin, Process, fpjson, jsonparser, IniFiles, NeuroGraphPaths;
+  Classes, SysUtils, Math, Graphics, Forms, Controls, StdCtrls, ExtCtrls, ComCtrls,
+  Grids, Dialogs, Spin, Process, fpjson, jsonparser, IniFiles, aineurograph, NeuroGraphEngine, NeuroGraphPaths;
 
 type
   { TfrmTester - Suite Desktop Lazarus para Aferição e Avaliação de Respostas do NeuroGraph }
@@ -69,6 +69,7 @@ type
     procedure LogMsg(const AMsg: string);
     procedure SetBusy(const ABusy: Boolean);
     procedure ExecutarScript(const AParametros: array of string; const ACarregarRelatorioAoFinal: Boolean);
+    procedure ExecutarAfericaoNativa(const AModPath, ABenchPath: string);
     procedure CarregarUltimoRelatorioJSON;
 
     // Eventos
@@ -166,7 +167,7 @@ begin
     Ini := TIniFile.Create(ObterCaminhoIni);
     try
       ModSalvo := Ini.ReadString('Tester', 'Modelo', '');
-      if ModSalvo <> '' then
+      if (ModSalvo <> '') and FileExists(ModSalvo) then
       begin
         Idx := FCmbModelos.Items.IndexOf(ModSalvo);
         if Idx >= 0 then
@@ -179,7 +180,7 @@ begin
       end;
 
       BenchSalvo := Ini.ReadString('Tester', 'Benchmark', '');
-      if BenchSalvo <> '' then
+      if (BenchSalvo <> '') and FileExists(BenchSalvo) then
       begin
         Idx := FCmbBenchmarks.Items.IndexOf(BenchSalvo);
         if Idx >= 0 then
@@ -487,10 +488,13 @@ begin
 end;
 
 procedure TfrmTester.PopularModelos;
+const
+  EXTS: array[0..2] of string = ('*.ngs', '*.ngq8', '*.ngm');
 var
   Pastas: array[0..3] of string;
-  i: Integer;
+  i, e: Integer;
   SR: TSearchRec;
+  Arq: string;
 begin
   FCmbModelos.Items.Clear;
   Pastas[0] := NGPath('treino/modelos');
@@ -502,13 +506,20 @@ begin
   begin
     if DirectoryExists(Pastas[i]) then
     begin
-      if FindFirst(Pastas[i] + '\*.ngs', faAnyFile, SR) = 0 then
+      for e := Low(EXTS) to High(EXTS) do
       begin
-        repeat
-          if (SR.Attr and faDirectory) = 0 then
-            FCmbModelos.Items.Add(Pastas[i] + '\' + SR.Name);
-        until FindNext(SR) <> 0;
-        FindClose(SR);
+        if FindFirst(Pastas[i] + '\' + EXTS[e], faAnyFile, SR) = 0 then
+        begin
+          repeat
+            if (SR.Attr and faDirectory) = 0 then
+            begin
+              Arq := Pastas[i] + '\' + SR.Name;
+              if FCmbModelos.Items.IndexOf(Arq) < 0 then
+                FCmbModelos.Items.Add(Arq);
+            end;
+          until FindNext(SR) <> 0;
+          FindClose(SR);
+        end;
       end;
     end;
   end;
@@ -660,7 +671,6 @@ procedure TfrmTester.CarregarUltimoRelatorioJSON;
 var
   CaminhoRel: string;
   F: TFileStream;
-  Parser: TJSONParser;
   Data: TJSONData;
   Root, Item: TJSONObject;
   Arr: TJSONArray;
@@ -672,9 +682,8 @@ begin
   try
     F := TFileStream.Create(CaminhoRel, fmOpenRead or fmShareDenyNone);
     try
-      Parser := TJSONParser.Create(F);
+      Data := GetJSON(F);
       try
-        Data := Parser.Parse;
         if Assigned(Data) and (Data is TJSONObject) then
         begin
           Root := TJSONObject(Data);
@@ -715,7 +724,6 @@ begin
           end;
         end;
       finally
-        Parser.Free;
         if Assigned(Data) then Data.Free;
       end;
     finally
@@ -725,6 +733,89 @@ begin
     on E: Exception do
       LogMsg('[ERRO] Falha ao ler relatório de aferição: ' + E.Message);
   end;
+end;
+
+procedure TfrmTester.ExecutarAfericaoNativa(const AModPath, ABenchPath: string);
+var
+  NG: TAINeuroGraph;
+  Examples: TNGExampleArray;
+  Summary: TNGEvalSummary;
+  I, RowIdx, MaxQ: Integer;
+begin
+  SetBusy(True);
+  NG := TAINeuroGraph.Create(nil);
+  try
+    LogMsg('============================================================');
+    LogMsg('Aferição Nativa em Free Pascal (TAINeuroGraph): ' + ExtractFileName(AModPath));
+    NG.LoadModel(AModPath);
+    if not NG.LastSuccess then
+      raise Exception.Create(NG.LastError);
+
+    Examples := TNGDeepEngine.LoadExamplesFromJSONFile(ABenchPath, 'test');
+    if Length(Examples) = 0 then
+      Examples := TNGDeepEngine.LoadExamplesFromJSONFile(ABenchPath, 'examples');
+    if Length(Examples) = 0 then
+      Examples := TNGDeepEngine.LoadExamplesFromJSONFile(ABenchPath, '');
+
+    MaxQ := FSpinMaxQuestoes.Value;
+    if (MaxQ > 0) and (Length(Examples) > MaxQ) then
+      SetLength(Examples, MaxQ);
+
+    if Length(Examples) = 0 then
+      raise Exception.Create('Nenhuma questão encontrada no JSON: ' + ABenchPath);
+
+    if FChkCalibrarAntes.Checked then
+    begin
+      NG.CalibrateConfidence(Examples);
+      LogMsg(Format('Confiança calibrada em memória (arquivo em disco inalterado): %.2f', [NG.Confidence]));
+    end;
+
+    Summary := NG.EvaluateDataset(Examples);
+
+    FLblKpiTotal.Caption := Format('Questões Avaliadas: %d', [Summary.TotalQuestions]);
+    FLblKpiAprovados.Caption := Format('Aprovadas: %d (%.1f%%)', [Summary.CorrectCount, Summary.ApprovalRatePct]);
+    FLblKpiExactMatch.Caption := Format('Exact Match (EM): %.2f%%', [Summary.ExactMatchPct]);
+    FLblKpiF1Score.Caption := Format('Token F1-Score: %.2f%%', [Summary.F1ScorePct]);
+    FLblKpiLatencia.Caption := Format('Latência Média: %.2f ms', [Summary.AvgLatencyMs]);
+
+    FGridResultados.BeginUpdate;
+    try
+      FGridResultados.RowCount := Length(Summary.Items) + 1;
+      for I := 0 to High(Summary.Items) do
+      begin
+        RowIdx := I + 1;
+        FGridResultados.Cells[0, RowIdx] := IntToStr(RowIdx);
+        FGridResultados.Cells[1, RowIdx] := Summary.Items[I].Question;
+        FGridResultados.Cells[2, RowIdx] := Summary.Items[I].Expected;
+        FGridResultados.Cells[3, RowIdx] := Summary.Items[I].Predicted;
+        FGridResultados.Cells[4, RowIdx] := Format('%.1f%%', [Summary.Items[I].F1 * 100.0]);
+        if Summary.Items[I].Correct then
+          FGridResultados.Cells[5, RowIdx] := '✅ OK'
+        else if Summary.Items[I].Abstained then
+          FGridResultados.Cells[5, RowIdx] := '⚠️ ABST'
+        else
+          FGridResultados.Cells[5, RowIdx] := '❌ ERRO';
+        FGridResultados.Cells[6, RowIdx] := Format('%.2f', [Summary.Items[I].LatencyMs]);
+      end;
+    finally
+      FGridResultados.EndUpdate;
+    end;
+
+    if FGridResultados.RowCount > 1 then
+      OnGridSelection(FGridResultados, 0, 1);
+
+    LogMsg(Format('[OK] Aferição Nativa concluída: %d/%d (%.2f%%) | EM: %.2f%% | F1: %.2f%% | Latência: %.2f ms',
+      [Summary.CorrectCount, Summary.TotalQuestions, Summary.ApprovalRatePct,
+       Summary.ExactMatchPct, Summary.F1ScorePct, Summary.AvgLatencyMs]));
+  except
+    on E: Exception do
+    begin
+      LogMsg('[ERRO] ' + E.Message);
+      ShowMessage('Erro na aferição nativa: ' + E.Message);
+    end;
+  end;
+  NG.Free;
+  SetBusy(False);
 end;
 
 procedure TfrmTester.OnGridSelection(Sender: TObject; aCol, aRow: Integer);
@@ -778,14 +869,13 @@ end;
 procedure TfrmTester.OnRodarAfericaoClick(Sender: TObject);
 var
   ModPath, BenchPath: string;
-  Params: array of string;
 begin
   ModPath := Trim(FCmbModelos.Text);
   BenchPath := Trim(FCmbBenchmarks.Text);
 
   if (ModPath = '') or not FileExists(ModPath) then
   begin
-    ShowMessage('Selecione um arquivo de modelo (.ngs) válido.');
+    ShowMessage('Selecione um arquivo de modelo (.ngs / .ngq8 / .ngm) válido.');
     Exit;
   end;
 
@@ -795,29 +885,7 @@ begin
     Exit;
   end;
 
-  if FChkCalibrarAntes.Checked then
-  begin
-    SetLength(Params, 7);
-    Params[0] := '--modelo';
-    Params[1] := ModPath;
-    Params[2] := '--benchmark';
-    Params[3] := BenchPath;
-    Params[4] := '--max-itens';
-    Params[5] := IntToStr(FSpinMaxQuestoes.Value);
-    Params[6] := '--calibrar-antes';
-  end
-  else
-  begin
-    SetLength(Params, 6);
-    Params[0] := '--modelo';
-    Params[1] := ModPath;
-    Params[2] := '--benchmark';
-    Params[3] := BenchPath;
-    Params[4] := '--max-itens';
-    Params[5] := IntToStr(FSpinMaxQuestoes.Value);
-  end;
-
-  ExecutarScript(Params, True);
+  ExecutarAfericaoNativa(ModPath, BenchPath);
   FPageControl.ActivePage := FTabGrade;
 end;
 

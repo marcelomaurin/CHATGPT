@@ -17,7 +17,7 @@ if exist "C:\lazarus\lazbuild.exe" (
 
 if %ERRORLEVEL% equ 0 (
     echo.
-    echo [SUCESSO] Aplicativo compilado: neurograph_player.exe
+    echo [SUCESSO] Aplicativo compilado: %~dp0..\..\bin\neurograph_player.exe
 ) else (
     echo.
     echo [ERRO] Falha na compilacao com lazbuild.
