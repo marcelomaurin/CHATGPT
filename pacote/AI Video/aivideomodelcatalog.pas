@@ -28,7 +28,7 @@ function AIVideoModelCount: Integer;
 function GetAIVideoModelInfo(AIndex: Integer; out AInfo: TAIVideoModelInfo): Boolean;
 function FindAIVideoModel(const AProvider, AModel: string;
   out AInfo: TAIVideoModelInfo): Boolean;
-procedure GetAIVideoProviders(AList: TStrings);
+procedure GetAIVideoProviders(AList: TStrings; AIncludeLegacy: Boolean = False);
 procedure GetAIVideoModelsForProvider(const AProvider: string; AList: TStrings;
   AIncludeLegacy: Boolean = False);
 function GetAIVideoDefaultModel(const AProvider: string): string;
@@ -122,7 +122,7 @@ begin
   Result := False;
 end;
 
-procedure GetAIVideoProviders(AList: TStrings);
+procedure GetAIVideoProviders(AList: TStrings; AIncludeLegacy: Boolean);
 var
   I: Integer;
   Info: TAIVideoModelInfo;
@@ -130,7 +130,7 @@ begin
   if AList = nil then Exit;
   AList.Clear;
   for I := 0 to AIVideoModelCount - 1 do
-    if GetAIVideoModelInfo(I, Info) and not Info.IsLegacy and (AList.IndexOf(Info.Provider) < 0) then
+    if GetAIVideoModelInfo(I, Info) and (AIncludeLegacy or not Info.IsLegacy) and (AList.IndexOf(Info.Provider) < 0) then
       AList.Add(Info.Provider);
 end;
 

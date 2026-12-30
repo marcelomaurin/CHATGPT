@@ -56,7 +56,7 @@ end;
 
 function AISoundModelCount: Integer;
 begin
-  Result := 32;
+  Result := 33;
 end;
 
 function GetAISoundModelInfo(AIndex: Integer; out AInfo: TAISoundModelInfo): Boolean;
@@ -84,6 +84,7 @@ begin
 
     // ElevenLabs (Voz, Clonagem & SFX)
     30: SetSndInfo(AInfo, 'ElevenLabs', 'eleven_v4', 'Eleven v4 (ElevenLabs)', ElevenEp, 'EXAVITQu4vr4xnSDxMaL', 44100, True, False, False, False, False, False);
+    32: SetSndInfo(AInfo, 'OpenAI-compatible', 'tts-1', 'Servidor de voz compatível com OpenAI', 'http://127.0.0.1:8000/v1/audio/speech', 'alloy', 24000, False, False, False, False, True, True);
     31: SetSndInfo(AInfo, 'ElevenLabs', 'eleven_v3', 'Eleven v3 (ElevenLabs)', ElevenEp, 'EXAVITQu4vr4xnSDxMaL', 44100, True, False, False, False, False, False);
     3: SetSndInfo(AInfo, 'ElevenLabs', 'eleven_multilingual_v2', 'Eleven Multilingual v2 (Clone + PT)', ElevenEp, 'EXAVITQu4vr4xnSDxMaL', 44100, True, True, False, False, False, False);
     4: SetSndInfo(AInfo, 'ElevenLabs', 'eleven_turbo_v2_5', 'Eleven Turbo v2.5', ElevenEp, 'EXAVITQu4vr4xnSDxMaL', 44100, True, True, False, False, False, False);

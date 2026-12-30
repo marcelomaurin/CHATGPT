@@ -63,7 +63,7 @@ const
   GeminiInteractionsEp = 'https://generativelanguage.googleapis.com/v1beta/interactions';
   GeminiImgEp = 'https://generativelanguage.googleapis.com/v1beta/models/';
   StabilityEp = 'https://api.stability.ai/v2beta/stable-image/generate/sd3';
-  BflEp       = 'https://api.bfl.ml/v1/flux-pro-1.1';
+  BflEp       = 'https://api.bfl.ai/v1/flux-pro-1.1';
   ComfyEp     = 'http://127.0.0.1:8188/prompt';
   A1111Ep     = 'http://127.0.0.1:7860/sdapi/v1/txt2img';
   HFEp        = 'https://api-inference.huggingface.co/models/';
@@ -123,7 +123,7 @@ begin
   else
     Result := False;
   end;
-  if Result then AInfo.IsLegacy := AIndex in [0..4, 26..28];
+  if Result then AInfo.IsLegacy := AIndex in [0..4, 9, 10, 26..28];
 end;
 
 function FindAIImageModel(const AProvider, AModel: string;

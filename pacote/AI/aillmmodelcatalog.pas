@@ -32,6 +32,7 @@ function AILLMModelCount: Integer;
 function GetAILLMModelInfo(AIndex: Integer; out AInfo: TAILLMModelInfo): Boolean;
 function FindAILLMModel(const AProvider, AModel: string;
   out AInfo: TAILLMModelInfo): Boolean;
+procedure GetAILLMProviders(AList: TStrings; AIncludeLegacy: Boolean = False);
 procedure GetAILLMModelsForProvider(const AProvider: string; AList: TStrings;
   AIncludeLegacy: Boolean = False);
 
@@ -249,6 +250,32 @@ begin
   AInfo.IsLegacy := AIndex in [1..25, 35..50, 60, 90..95, 97, 131..133];
 end;
 
+function CatalogProvider(const Name: string): string;
+begin
+  Result := Trim(Name);
+  if SameText(Result,'Ollama') then Result := 'Local'
+  else if SameText(Result,'Google Gemini') then Result := 'Gemini'
+  else if SameText(Result,'Anthropic Claude') then Result := 'Claude'
+  else if SameText(Result,'Google Antigravity') then Result := 'Antigravity'
+  else if SameText(Result,'ChatGPT (conta)') then Result := 'Codex'
+  else if SameText(Result,'llamacpp') then Result := 'llama.cpp'
+  else if SameText(Result,'neuralapi') then Result := 'neural-api';
+end;
+
+procedure GetAILLMProviders(AList: TStrings; AIncludeLegacy: Boolean);
+var I: Integer; Info: TAILLMModelInfo; Name: string;
+begin
+  if AList = nil then Exit;
+  AList.Clear;
+  for I := 0 to AILLMModelCount - 1 do
+    if GetAILLMModelInfo(I, Info) and (AIncludeLegacy or not Info.IsLegacy) then
+    begin
+      Name := Info.Provider;
+      if SameText(Name, 'Local') then Name := 'Ollama';
+      if AList.IndexOf(Name) < 0 then AList.Add(Name);
+    end;
+end;
+
 function FindAILLMModel(const AProvider, AModel: string;
   out AInfo: TAILLMModelInfo): Boolean;
 var
@@ -256,7 +283,7 @@ var
 begin
   for I := 0 to AILLMModelCount - 1 do
     if GetAILLMModelInfo(I, AInfo) and
-       ((AProvider = '') or SameText(AInfo.Provider, AProvider)) and
+       ((AProvider = '') or SameText(AInfo.Provider, CatalogProvider(AProvider))) and
        (SameText(AInfo.InternalName, AModel) or
         SameText(AInfo.FriendlyName, AModel)) then
       Exit(True);
@@ -273,7 +300,7 @@ begin
     Exit;
   AList.Clear;
   for I := 0 to AILLMModelCount - 1 do
-    if GetAILLMModelInfo(I, Info) and SameText(Info.Provider, AProvider) and
+    if GetAILLMModelInfo(I, Info) and SameText(Info.Provider, CatalogProvider(AProvider)) and
        (AIncludeLegacy or not Info.IsLegacy) then
       AList.Add(Info.InternalName);
 end;
@@ -285,7 +312,7 @@ var
 begin
   Result := '';
   for I := 0 to AILLMModelCount - 1 do
-    if GetAILLMModelInfo(I, Info) and SameText(Info.Provider, AProvider) and
+    if GetAILLMModelInfo(I, Info) and SameText(Info.Provider, CatalogProvider(AProvider)) and
        not Info.IsLegacy then
       Exit(Info.InternalName);
 end;

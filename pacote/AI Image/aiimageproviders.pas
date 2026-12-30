@@ -1112,7 +1112,7 @@ end;
 constructor TAIImageBFLProvider.Create;
 begin
   inherited Create;
-  SetIdentity('bfl-flux', 'Black Forest Labs (Flux)', 'https://api.bfl.ml/v1/flux-pro-1.1');
+  SetIdentity('bfl-flux', 'Black Forest Labs (Flux)', 'https://api.bfl.ai/v1/flux-pro-1.1');
 end;
 
 function TAIImageBFLProvider.Generate(const AConfig: TAIImageProviderConfig;
@@ -1131,6 +1131,13 @@ begin
   if Url = '' then Url := FDefaultEndpoint;
 
   ReqObj := TJSONObject.Create;
+  if SameText(Url, 'https://api.bfl.ml/v1/flux-pro-1.1') then Url := FDefaultEndpoint;
+  if SameText(Url, FDefaultEndpoint) and (Trim(AConfig.Model) <> '') and
+     not SameText(Trim(AConfig.Model), 'flux-pro-1.1') then
+  begin
+    SetLastError('Selecione o endpoint específico do modelo BFL antes do envio.');
+    Exit(False);
+  end;
   Headers := TStringList.Create;
   try
     ReqObj.Add('prompt', AConfig.Prompt);
@@ -1261,7 +1268,7 @@ begin
   if (Pos('comfy', S) > 0) then Result := imgComfyUI
   else if (Pos('automatic', S) > 0) or (Pos('a1111', S) > 0) or (Pos('forge', S) > 0) then Result := imgAutomatic1111
   else if (Pos('stability', S) > 0) or (Pos('sd3', S) > 0) then Result := imgStability
-  else if (Pos('bfl', S) > 0) or (Pos('flux', S) > 0) then Result := imgBlackForestLabs
+  else if (Pos('blackforestlabs', StringReplace(S, ' ', '', [rfReplaceAll])) > 0) or (Pos('bfl', S) > 0) or (Pos('flux', S) > 0) then Result := imgBlackForestLabs
   else if (Pos('gemini', S) > 0) or (Pos('imagen', S) > 0) then Result := imgGemini
   else if (Pos('hugging', S) > 0) then Result := imgHuggingFace
   else if SameText(S, 'openai') then Result := imgOpenAI
