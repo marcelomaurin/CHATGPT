@@ -27,8 +27,14 @@ if errorlevel 1 (
     exit /b 1
 )
 
-echo [OK] Compilacao concluida com sucesso!
-echo Executavel gerado em: %~dp0..\..\bin\neurograph_studio.exe
-powershell -NoProfile -Command "$e='%~dp0..\..\bin\neurograph_studio.exe'; if(Test-Path $e){ $b=[IO.File]::ReadAllBytes($e); $o=[BitConverter]::ToInt32($b,60); $m=[BitConverter]::ToUInt16($b,$o+4); $a=if($m -eq 0x8664){'x64'}else{'X86'}; Copy-Item ('%~dp0..\..\..\runtime\OpenSSL\1.1.1.10\'+$a+'\*.dll') '%~dp0..\..\bin\' -Force; Write-Host ('[OK] OpenSSL ('+$a+') atualizado em NeuroGraph\bin') }"
-pause
+set "OUT=%~dp0..\..\bin"
+set "SSL=%~dp0..\..\..\runtime\OpenSSL\1.1.1.10"
+powershell -NoProfile -Command "$ErrorActionPreference='Stop'; $b=[IO.File]::ReadAllBytes((Join-Path $env:OUT 'neurograph_studio.exe')); $m=[BitConverter]::ToUInt16($b,[BitConverter]::ToInt32($b,60)+4); $arch=if($m -eq 0x8664){'x64'}elseif($m -eq 332){'X86'}else{throw 'Arquitetura invalida'}; $libs=Get-ChildItem (Join-Path $env:SSL $arch) -Filter '*.dll'; if($libs.Count -lt 2){throw 'DLLs ausentes'}; $libs | Copy-Item -Destination $env:OUT -Force"
+if errorlevel 1 exit /b 1
+start "" /wait "%OUT%\neurograph_studio.exe" --check-ssl
+if errorlevel 1 (
+  echo [ERRO] Falha ao carregar OpenSSL.
+  exit /b 1
+)
+echo [OK] Studio compilado e OpenSSL carregado.
 exit /b 0

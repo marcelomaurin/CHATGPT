@@ -6,13 +6,26 @@ interface
 
 uses
   Classes, SysUtils, Math, Graphics, Forms, Controls, StdCtrls, ExtCtrls, ComCtrls,
-  Dialogs, Spin, Menus, Process, fpjson, jsonparser, IniFiles, LazUTF8,
-  airuntimepaths, chatgpt, aillmmodelcatalog, NeuroGraphPaths, NeuroGraphOpenGL, fsetmain, NeuroGraphMonitor;
+  CheckLst, Dialogs, Spin, Menus, Process, fpjson, jsonparser, IniFiles, LazUTF8,
+  ngperfil, airuntimepaths, chatgpt, aillmmodelcatalog, NeuroGraphPaths, NeuroGraphOpenGL, fsetmain, NeuroGraphMonitor;
 
 type
   { TfrmStudio - Interface Desktop Lazarus para Treinamento do NeuroGraph & Provedores ChatGPT }
   TfrmStudio = class(TForm)
   private
+    FPlano: TCheckListBox;
+    FOpc: TPageControl;
+    FRun: TButton;
+    FComandoOK, FEmPlano: Boolean;
+    procedure AlterouURL(Sender:TObject);
+    procedure SalvarPerfil(Sender:TObject);
+    procedure ChaveTreino;
+    procedure LerPerfil;
+    function ConfigurarIA(cliente:TCHATGPT):Boolean;
+    procedure MontarPlano;
+    procedure SelecionarEtapa(Sender: TObject);
+    procedure RodarPlano(Sender: TObject);
+    private
     FPageControl: TPageControl;
     FTabTreinoContinuo, FTabYouTube, FTabPDF, FTab10Topicos, FTabChatGPT, FTabChat, FTabDataset, FTabSetup, FTabMonitor: TTabSheet;
     FMonitorView: TNGTrainingMonitorView;
@@ -239,7 +252,7 @@ type
     procedure OnAdicionarAoDatasetClick(Sender: TObject);
     procedure OnChatStreamStart(Sender: TObject);
     procedure OnChatStreamData(Sender: TObject; const AData: WideString);
-    procedure OnChatStreamEnd(Sender: TObject);
+
     procedure OnChatStateChange(Sender: TObject; AState: TAILLMRequestState);
     procedure OnChatRequestComplete(Sender: TObject; ASuccess: Boolean);
 
@@ -299,10 +312,10 @@ begin
 
   // Instancia componente TCHATGPT
   FChatGPT := TCHATGPT.Create(Self);
-  FChatGPT.Streaming := True;
+  FChatGPT.Streaming := False;
   FChatGPT.OnStreamStart := @OnChatStreamStart;
   FChatGPT.OnStreamData := @OnChatStreamData;
-  FChatGPT.OnStreamEnd := @OnChatStreamEnd;
+
   FChatGPT.OnStateChange := @OnChatStateChange;
   FChatGPT.OnRequestComplete := @OnChatRequestComplete;
 
@@ -310,6 +323,8 @@ begin
   BuildTraySystem;
   PopularRedesDisponiveis;
   CarregarConfiguracoes;
+  ChaveTreino;
+  LerPerfil;
   FConfigLoaded := True;
   SalvarConfiguracoes;
   AtualizarStatusGeral;
@@ -614,6 +629,10 @@ begin
   FPageControl.Align := alClient;
 
   // Aba Treino Contínuo (IA + YouTube estritamente em Português)
+  FOpc := TPageControl.Create(Self);
+  FOpc.Parent := CriarAba('Treinamento');
+  FOpc.Align := alClient;
+  FOpc.ShowTabs := False;
   ConstruirAbaTreinoContinuo;
   ConstruirAbaProfessora;
 
@@ -1063,9 +1082,144 @@ begin
   FMemoDataset.Font.Name := 'Consolas';
   FMemoDataset.Font.Size := 9;
 
+  MontarPlano;
   ConstruirAbaSetup;
   ConstruirAbaMonitor;
+  FPageControl.ActivePageIndex := 0;
   OnAtualizarDatasetClick(nil);
+end;
+
+procedure TfrmStudio.MontarPlano;
+var painel:TPanel;
+begin
+  FTabDataset.PageControl:=FOpc;
+  FTabPDF.PageControl:=FOpc;
+  FTabYouTube.PageControl:=FOpc;
+  FTab10Topicos.PageControl:=FOpc;
+  FTabProfessora.PageControl:=FOpc;
+  FTabTreinoContinuo.PageControl:=FOpc;
+  painel:=TPanel.Create(Self);
+  painel.Parent:=FOpc.Parent;
+  painel.Align:=alTop;
+  painel.Height:=112;
+  painel.BevelOuter:=bvNone;
+  FRun:=TButton.Create(Self);
+  FRun.Parent:=painel;
+  FRun.Align:=alRight;
+  FRun.Width:=190;
+  FRun.BorderSpacing.Around:=10;
+  FRun.Caption:='Executar selecionados';
+  FRun.OnClick:=@RodarPlano;
+  FPlano:=TCheckListBox.Create(Self);
+  FPlano.Parent:=painel;
+  FPlano.Align:=alClient;
+  FPlano.BorderSpacing.Around:=6;
+  FPlano.Columns:=3;
+  FPlano.Items.Add('1. Pré-treino limpo');
+  FPlano.Items.Add('2. Documentos');
+  FPlano.Items.Add('3. PDF');
+  FPlano.Items.Add('4. YouTube por tema');
+  FPlano.Items.Add('5. Vídeo por URL');
+  FPlano.Items.Add('6. Tópicos');
+  FPlano.Items.Add('7. IA Professora (revisado)');
+  FPlano.Items.Add('8. Retreinar base');
+  FPlano.Items.Add('9. Contínuo');
+  FPlano.OnClick:=@SelecionarEtapa;
+  FPlano.ItemIndex:=1;
+  SelecionarEtapa(nil);
+end;
+
+procedure TfrmStudio.SelecionarEtapa(Sender:TObject);
+begin
+  case FPlano.ItemIndex of
+    0,1,7: FOpc.ActivePage:=FTabDataset;
+    2: FOpc.ActivePage:=FTabPDF;
+    3,4: FOpc.ActivePage:=FTabYouTube;
+    5: FOpc.ActivePage:=FTab10Topicos;
+    6: FOpc.ActivePage:=FTabProfessora;
+    8: FOpc.ActivePage:=FTabTreinoContinuo;
+  end;
+end;
+
+procedure TfrmStudio.RodarPlano(Sender:TObject);
+var i,n:Integer; alvo,docs:string; dados:TJSONData;
+  procedure Exigir(ok:Boolean; const msg:string);
+  begin
+    if ok then Exit;
+    FPlano.ItemIndex:=i;
+    SelecionarEtapa(nil);
+    raise Exception.Create(msg);
+  end;
+begin
+  if FIsBusy or FEmPlano or FProfessoraGerando then Exit;
+  alvo:=Trim(FCmbRedeAlvo.Text);
+  docs:=Trim(FEditDocsRefPreTreino.Text);
+  n:=0;
+  try
+    for i:=0 to FPlano.Count-1 do if FPlano.Checked[i] then
+    begin
+      Inc(n);
+      case i of
+        0,1: Exigir(DirectoryExists(docs) or FileExists(docs),'Confira o caminho dos documentos.');
+        2: Exigir(FileExists(Trim(FEditCaminhoPDF.Text)) and SameText(ExtractFileExt(Trim(FEditCaminhoPDF.Text)),'.pdf'),'Escolha um PDF válido.');
+        3: Exigir(Trim(FEditTema.Text)<>'','Informe o tema do YouTube.');
+        4: Exigir(Trim(FEditVideoUrl.Text)<>'','Informe o vídeo.');
+        5: Exigir(Trim(FMemoTopicos.Text)<>'','Preencha os tópicos.');
+        6: begin
+          Exigir(FPlano.Checked[0] or SameText(ExtractFileExt(alvo),'.ngs'),'A Professora requer uma rede .ngs.');
+          FPlano.ItemIndex:=i;
+          SelecionarEtapa(nil);
+          dados:=GetJSON(FMemoProfessora.Text);
+          try
+            Exigir((dados.JSONType=jtObject) and (dados.FindPath('train') is TJSONArray)
+              and (dados.FindPath('train').Count>0) and (dados.FindPath('validation') is TJSONArray),
+              'Revise os dados train e validation da Professora.');
+          finally dados.Free end;
+        end;
+      end;
+    end;
+    if n=0 then raise Exception.Create('Marque ao menos um tipo de treino.');
+    if FPlano.Checked[0] and (MessageDlg('O pré-treino recria a base de pré-treino e usa essa rede nas próximas etapas. Continuar?',mtConfirmation,[mbYes,mbNo],0)<>mrYes) then Exit;
+    FEmPlano:=True;
+    FOpc.Enabled:=False;
+    FPlano.Enabled:=False;
+    FRun.Enabled:=False;
+    FTabSetup.Enabled:=False;
+    FCmbRedeAlvo.Parent.Enabled:=False;
+    try
+      for i:=0 to FPlano.Count-1 do if FPlano.Checked[i] then
+      begin
+        LogMsg('[PLANO] '+FPlano.Items[i]);
+        FComandoOK:=False;
+        case i of
+          0: OnExecutarPreTreinoClick(nil);
+          1: OnTreinarTodosDocsClick(nil);
+          2: OnProcessarPDFClick(nil);
+          3: OnBuscarYouTubeClick(nil);
+          4: OnProcessarVideoClick(nil);
+          5: OnGerar10TopicosClick(nil);
+          6: OnTreinarProfessoraClick(nil);
+          7: OnRetreinarTudoClick(nil);
+          8: OnIniciarContinuoClick(nil);
+        end;
+        if not FComandoOK or FAbortRequested or FExitAfterSave then
+        begin
+          LogMsg('[PLANO] Interrompido em '+FPlano.Items[i]);
+          Exit;
+        end;
+        if i=0 then alvo:=FCmbRedeAlvo.Text;
+        if FCmbRedeAlvo.Text<>alvo then SelecionarRedeAlvo(alvo);
+      end;
+      LogMsg('[PLANO] Todas as etapas concluídas.');
+    finally
+      FEmPlano:=False;
+      FOpc.Enabled:=True;
+      FPlano.Enabled:=True;
+      FRun.Enabled:=True;
+      FTabSetup.Enabled:=True;
+      FCmbRedeAlvo.Parent.Enabled:=True;
+    end;
+  except on e:Exception do begin LogMsg('[PLANO] '+e.Message); ShowMessage(e.Message) end end;
 end;
 
 procedure TfrmStudio.ConstruirAbaMonitor;
@@ -1552,12 +1706,7 @@ begin
     ShowMessage('Configure o provedor/modelo e informe um tema.');
     Exit;
   end;
-  FProfessora.Provider := GetAIProviderFromIndex(FCmbProvider.ItemIndex);
-  FProfessora.URL := UTF8ToUTF16(Trim(FEditEndpoint.Text));
-  FProfessora.CustomModel := UTF8ToUTF16(Trim(FCmbModel.Text));
-  FProfessora.TOKEN := UTF8ToUTF16(Trim(FEditToken.Text));
-  FProfessora.Temperature := StrToFloatDef(FEditTemperature.Text, 0.7);
-  FProfessora.MaxTokens := FSpinMaxTokens.Value;
+  if not ConfigurarIA(FProfessora) then Exit;
   Prompt := 'Crie exemplos corretos em português para uma IA aluna sobre: ' + FEditTemaProfessora.Text +
     '. Retorne SOMENTE um objeto JSON, sem markdown, com train e validation. ' +
     'Cada item contém question e answer, textos não vazios, resposta de até 60 tokens. ' +
@@ -1859,7 +2008,7 @@ begin
   GrpConfig := TGroupBox.Create(Self);
   GrpConfig.Parent := FTabChatGPT;
   GrpConfig.Align := alTop;
-  GrpConfig.Height := 145;
+  GrpConfig.Height := 181;
   GrpConfig.Caption := ' Configuração do Provedor, Modelos e Conexão (Componente TCHATGPT) ';
 
   // Linha 1: Provedor, Modelo, MaxTokens, Temp
@@ -1943,7 +2092,8 @@ begin
   FEditToken.Top := 42;
   FEditToken.Width := 265;
   FEditToken.EchoMode := emPassword;
-  FEditToken.Text := GetEnvironmentVariable('OPENAI_API_KEY');
+  FEditEndpoint.OnChange:=@AlterouURL;
+  FCmbModel.Style:=csDropDown;
 
   // Linha 3: Barra de Ações do TCHATGPT
   PnlBtns := TPanel.Create(Self);
@@ -2025,6 +2175,17 @@ begin
   FMemoRespChat.Font.Name := 'Segoe UI';
   FMemoRespChat.Font.Size := 10;
 
+  with TButton.Create(Self) do begin
+    Parent:=GrpConfig;
+    SetBounds(12,116,220,30);
+    Caption:='Salvar perfil e chave';
+    OnClick:=@SalvarPerfil;
+  end;
+  with TLabel.Create(Self) do begin
+    Parent:=GrpConfig;
+    SetBounds(244,123,640,22);
+    Caption:='Windows · Para esquecer a chave, apague o campo e salve o perfil novamente.';
+  end;
   PopularProvedores;
 end;
 
@@ -2052,6 +2213,7 @@ begin
   if ProvIdx < 0 then Exit;
 
   Prov := GetAIProviderFromIndex(ProvIdx);
+  FEditToken.Clear;
   ProvCatalogName := GetAIProviderCatalogName(Prov);
 
   // 1. Atualiza endpoint padrão do provedor
@@ -2060,9 +2222,15 @@ begin
   // 2. Carrega todos os modelos oficiais associados a este provedor pelo catálogo
   ModelList := TStringList.Create;
   try
-    GetAILLMModelsForProvider(ProvCatalogName, ModelList, True);
+    GetAILLMModelsForProvider(ProvCatalogName, ModelList, False);
 
     FCmbModel.Items.Clear;
+    if Prov=AIP_OPENAI then begin
+      ModelList.Clear;
+      ModelList.Add('gpt-5-mini');
+      ModelList.Add('gpt-5');
+      ModelList.Add('gpt-5.1');
+    end;
     FCmbModel.Items.Assign(ModelList);
 
     // Se o catálogo não listar modelos para provedores customizados, adiciona sugestões
@@ -2075,11 +2243,12 @@ begin
         AIP_CLAUDE: FCmbModel.Items.Add('claude-3-5-haiku-20241022');
         AIP_DEEPSEEK: FCmbModel.Items.Add('deepseek-chat');
         AIP_GROQ: FCmbModel.Items.Add('llama-3.3-70b-versatile');
-        else FCmbModel.Items.Add('default-model');
+        else FCmbModel.Text:='';
       end;
     end;
 
     DefModel := GetAILLMDefaultModel(ProvCatalogName);
+    if Prov=AIP_OPENAI then DefModel:='gpt-5-mini';
     if (DefModel <> '') and (FCmbModel.Items.IndexOf(DefModel) >= 0) then
       FCmbModel.Text := DefModel
     else if FCmbModel.Items.Count > 0 then
@@ -2090,6 +2259,7 @@ begin
   end;
 
   OnModelChange(nil);
+  LerPerfil;
 end;
 
 procedure TfrmStudio.OnModelChange(Sender: TObject);
@@ -2104,11 +2274,97 @@ begin
 
   if FindAILLMModel(CatalogName, Trim(FCmbModel.Text), Info) then
   begin
-    if Info.DefaultEndpoint <> '' then
-      FEditEndpoint.Text := Info.DefaultEndpoint;
     FSpinMaxTokens.Value := Info.MaxTokens;
     FEditTemperature.Text := FloatToStr(Info.DefaultTemperature);
   end;
+end;
+
+procedure TfrmStudio.AlterouURL(Sender:TObject);
+begin
+  if Assigned(FEditToken) then FEditToken.Clear;
+end;
+
+function PerfilID(p:TAIProvider):string;
+begin
+  Result:='provedor_'+IntToStr(Ord(p))+'_'+StringReplace(GetAIProviderName(p),'/','_',[rfReplaceAll]);
+end;
+
+procedure TfrmStudio.ChaveTreino;
+var u,m,t:string;
+begin
+  try
+    if Perfil(PerfilID(AIP_OPENAI),False,u,m,t) and (u=GetDefaultEndpointForProvider(AIP_OPENAI)) and (t<>'') then
+      FEditApiKey.Text:=t;
+  except on e:Exception do LogMsg('Não foi possível abrir o perfil OpenAI: '+e.Message) end;
+end;
+
+procedure TfrmStudio.LerPerfil;
+var u,m,t:string; p:TAIProvider;
+begin
+  if FCmbProvider.ItemIndex<0 then Exit;
+  p:=GetAIProviderFromIndex(FCmbProvider.ItemIndex);
+  try
+    if Perfil(PerfilID(p),False,u,m,t) then begin
+      FEditEndpoint.Text:=u;
+      FCmbModel.Text:=m;
+      FEditToken.Text:=t;
+      if (p=AIP_OPENAI) and (u=GetDefaultEndpointForProvider(p)) and (t<>'') then FEditApiKey.Text:=t;
+    end else if (p=AIP_OPENAI) and (FEditEndpoint.Text=GetDefaultEndpointForProvider(p)) then
+      FEditToken.Text:=FEditApiKey.Text;
+  except on e:Exception do begin FEditToken.Clear; ShowMessage('Falha lendo perfil: '+e.Message) end end;
+end;
+
+procedure TfrmStudio.SalvarPerfil(Sender:TObject);
+var u,m,t:string; p:TAIProvider; ini:TIniFile;
+begin
+  if FCmbProvider.ItemIndex<0 then Exit;
+  p:=GetAIProviderFromIndex(FCmbProvider.ItemIndex);
+  u:=Trim(FEditEndpoint.Text); m:=Trim(FCmbModel.Text); t:=Trim(FEditToken.Text);
+  if p in [AIP_CODEX,AIP_ANTIGRAVITY] then t:='';
+  Perfil(PerfilID(p),True,u,m,t);
+  if (p=AIP_OPENAI) and (u=GetDefaultEndpointForProvider(p)) then FEditApiKey.Text:=t;
+  ini:=TIniFile.Create(ObterCaminhoIni);
+  try
+    if SameText(ini.ReadString('ChatGPT','Provider',''),FCmbProvider.Text) then ini.DeleteKey('ChatGPT','Token');
+    if (p=AIP_OPENAI) and (u=GetDefaultEndpointForProvider(p)) then ini.DeleteKey('Geral','ApiKey');
+  finally ini.Free end;
+  SalvarConfiguracoes;
+  ShowMessage('Perfil salvo para este usuário do Windows.');
+end;
+
+function TfrmStudio.ConfigurarIA(cliente:TCHATGPT):Boolean;
+var p:TAIProvider; u,m,t:string; temp:Double;
+begin
+  Result:=False;
+  if FCmbProvider.ItemIndex<0 then Exit;
+  p:=GetAIProviderFromIndex(FCmbProvider.ItemIndex);
+  u:=Trim(FEditEndpoint.Text); m:=Trim(FCmbModel.Text); t:=Trim(FEditToken.Text);
+  if p in [AIP_CODEX,AIP_ANTIGRAVITY] then begin
+    t:='';
+    if not FileExists(u) then begin ShowMessage('Informe o executável do CLI instalado.'); Exit end;
+  end else begin
+    if (m='') or (m='default-model') then begin ShowMessage('Informe o identificador do modelo.'); Exit end;
+    if ((Pos('https://',LowerCase(u))<>1) and (Pos('http://',LowerCase(u))<>1))
+      or (Pos('ENDPOINT_ID',u)>0) or (Pos('WORKSPACE_ID',u)>0)
+      or (Pos('?',u)>0) or (Pos('@',u)>0) then begin ShowMessage('Confira a URL completa, sem credenciais ou parâmetros.'); Exit end;
+    if (t='') and not (p in [AIP_LOCAL,AIP_LLAMA_CPP,AIP_OPENAI_COMPATIBLE,AIP_NEURAL_API]) then begin
+      ShowMessage('Informe a chave deste provedor.'); Exit end;
+    if (t<>'') and (Pos('http://',LowerCase(u))=1) and
+      (Pos('http://localhost:',LowerCase(u))<>1) and (Pos('http://127.0.0.1:',u)<>1) then begin
+      ShowMessage('Use HTTPS para enviar a chave a servidores remotos.'); Exit end;
+    if (Pos('https://',LowerCase(u))=1) and not AIEnsureOpenSSLRuntimeLoaded then begin
+      ShowMessage('OpenSSL indisponível. Confira libssl e libcrypto na pasta bin.'); Exit end;
+  end;
+  if not TryStrToFloat(StringReplace(StringReplace(Trim(FEditTemperature.Text),',','.',[rfReplaceAll]),'.',DefaultFormatSettings.DecimalSeparator,[rfReplaceAll]),temp)
+     or (temp<0) or (temp>2) then begin ShowMessage('Temperatura válida de 0 a 2.'); Exit end;
+
+  cliente.Provider:=p;
+  cliente.URL:=UTF8ToUTF16(u);
+  cliente.CustomModel:=UTF8ToUTF16(m);
+  cliente.TOKEN:=UTF8ToUTF16(t);
+  cliente.Temperature:=temp;
+  cliente.MaxTokens:=FSpinMaxTokens.Value;
+  Result:=True;
 end;
 
 procedure TfrmStudio.OnTestarConexaoClick(Sender: TObject);
@@ -2121,12 +2377,7 @@ begin
   if ProvIdx < 0 then Exit;
 
   Prov := GetAIProviderFromIndex(ProvIdx);
-  FChatGPT.Provider := Prov;
-  FChatGPT.URL := UTF8ToUTF16(Trim(FEditEndpoint.Text));
-  FChatGPT.CustomModel := UTF8ToUTF16(Trim(FCmbModel.Text));
-  FChatGPT.TOKEN := UTF8ToUTF16(Trim(FEditToken.Text));
-  FChatGPT.Temperature := StrToFloatDef(FEditTemperature.Text, 0.7);
-  FChatGPT.MaxTokens := FSpinMaxTokens.Value;
+  if not ConfigurarIA(FChatGPT) then Exit;
 
   FMemoRespChat.Clear;
   FMemoRespChat.Lines.Add('=== Testando Conexão com o Provedor: ' + GetAIProviderName(Prov) + ' ===');
@@ -2137,6 +2388,7 @@ begin
   FBtnTestarConexao.Enabled := False;
   FBtnEnviarChat.Enabled := False;
   FBtnCancelarChat.Enabled := True;
+  FChatGPT.Streaming:=False;
   FIsTestingConnection := True;
   FTestStartTime := GetTickCount64;
 
@@ -2170,17 +2422,13 @@ begin
   end;
 
   Prov := GetAIProviderFromIndex(ProvIdx);
-  FChatGPT.Provider := Prov;
-  FChatGPT.URL := UTF8ToUTF16(Trim(FEditEndpoint.Text));
-  FChatGPT.CustomModel := UTF8ToUTF16(Trim(FCmbModel.Text));
-  FChatGPT.TOKEN := UTF8ToUTF16(Trim(FEditToken.Text));
-  FChatGPT.Temperature := StrToFloatDef(FEditTemperature.Text, 0.7);
-  FChatGPT.MaxTokens := FSpinMaxTokens.Value;
+  if not ConfigurarIA(FChatGPT) then Exit;
 
   FMemoRespChat.Clear;
   FBtnTestarConexao.Enabled := False;
   FBtnEnviarChat.Enabled := False;
   FBtnCancelarChat.Enabled := True;
+  FChatGPT.Streaming:=True;
   FIsTestingConnection := False;
   FTestStartTime := GetTickCount64;
 
@@ -2212,21 +2460,6 @@ procedure TfrmStudio.OnChatStreamData(Sender: TObject; const AData: WideString);
 begin
   FMemoRespChat.SelStart := Length(FMemoRespChat.Text);
   FMemoRespChat.SelText := UTF16ToUTF8(AData);
-end;
-
-procedure TfrmStudio.OnChatStreamEnd(Sender: TObject);
-var
-  ElapsedMs: QWord;
-begin
-  ElapsedMs := GetTickCount64 - FTestStartTime;
-  if FIsTestingConnection then
-  begin
-    FMemoRespChat.Lines.Add('');
-    FMemoRespChat.Lines.Add(Format('[SUCESSO] Teste concluído com êxito em %d ms!', [ElapsedMs]));
-  end;
-  FBtnTestarConexao.Enabled := True;
-  FBtnEnviarChat.Enabled := True;
-  FBtnCancelarChat.Enabled := False;
 end;
 
 procedure TfrmStudio.OnChatStateChange(Sender: TObject; AState: TAILLMRequestState);
@@ -2271,7 +2504,17 @@ begin
   FBtnEnviarChat.Enabled := True;
   FBtnCancelarChat.Enabled := False;
 
-  if not ASuccess then
+  if ASuccess and (Trim(FChatGPT.Response)<>'') then
+  begin
+    FMemoRespChat.Text:=UTF16ToUTF8(FChatGPT.Response);
+    if FIsTestingConnection then FMemoRespChat.Lines.Add(Format('[OK] Resposta recebida em %d ms.',[GetTickCount64-FTestStartTime]));
+  end
+  else if ASuccess then begin
+    FLblChatState.Caption:='Resposta vazia';
+    FLblChatState.Font.Color:=clRed;
+    FMemoRespChat.Lines.Add('[ERRO] Resposta vazia. Confira modelo e limite de tokens.');
+  end
+  else
   begin
     FMemoRespChat.Lines.Add('');
     FMemoRespChat.Lines.Add('[ERRO NA REQUISIÇÃO] ' + UTF16ToUTF8(FChatGPT.LastError));
@@ -2719,8 +2962,33 @@ begin
 end;
 
 function TfrmStudio.ObterPythonExe: string;
+var pasta:string; sr:TSearchRec;
 begin
-  Result := 'python.exe';
+  Result:=Trim(GetEnvironmentVariable('NEUROGRAPH_PYTHON'));
+  if Result<>'' then begin
+    if not FileExists(Result) then raise Exception.Create('Confira NEUROGRAPH_PYTHON.');
+    Exit;
+  end;
+  {$IFDEF WINDOWS}
+  pasta:=ExtractFilePath(ObterCaminhoAppTreino);
+  Result:=pasta+'.venv\Scripts\python.exe';
+  if FileExists(Result) then Exit;
+  Result:=ExpandFileName(pasta+'..\.venv\Scripts\python.exe');
+  if FileExists(Result) then Exit;
+  Result:=FileSearch('python.exe',GetEnvironmentVariable('PATH'));
+  if (Result<>'') and (Pos('\WINDOWSAPPS\',UpperCase(Result))=0) then Exit;
+  pasta:=GetEnvironmentVariable('LOCALAPPDATA')+'\Programs\Python\';
+  if FindFirst(pasta+'Python3*',faDirectory,sr)=0 then
+  try
+    repeat
+      Result:=pasta+sr.Name+'\python.exe';
+      if FileExists(Result) then Exit;
+    until FindNext(sr)<>0;
+  finally FindClose(sr) end;
+  raise Exception.Create('Python não encontrado. Defina NEUROGRAPH_PYTHON com o caminho do python.exe.');
+  {$ELSE}
+  Result:='python3';
+  {$ENDIF}
 end;
 
 procedure TfrmStudio.AtualizarStatusGeral;
@@ -2781,6 +3049,7 @@ var
   AppScript: string;
   IsResume: Boolean;
 begin
+  FComandoOK:=False;
   if FIsBusy then Exit;
   if FConfigLoaded then
     SincronizarUIParaFSetMain(True);
@@ -2858,11 +3127,11 @@ begin
       P.Parameters.Add(Trim(FCmbRedeAlvo.Text));
     end;
 
-    if Trim(FEditApiKey.Text) <> '' then
-    begin
-      P.Parameters.Add('--api-key');
-      P.Parameters.Add(Trim(FEditApiKey.Text));
-    end;
+    for I:=1 to GetEnvironmentVariableCount do
+      if Pos('OPENAI_API_KEY=',UpperCase(GetEnvironmentString(I)))<>1 then
+        P.Environment.Add(GetEnvironmentString(I));
+    if Trim(FEditApiKey.Text)<>'' then
+      P.Environment.Add('OPENAI_API_KEY='+Trim(FEditApiKey.Text));
 
     P.Options := [poUsePipes, poStderrToOutPut, poNoConsole];
     P.CurrentDirectory := ExtractFilePath(AppScript);
@@ -2894,6 +3163,7 @@ begin
     if Trim(LinhaAcumulada) <> '' then
       LogMsg(TrimRight(LinhaAcumulada));
 
+    FComandoOK:=(P.ExitStatus=0) and not FAbortRequested;
     LogMsg(Format('Processo concluído com código de saída: %d', [P.ExitStatus]));
     LogMsg('------------------------------------------------------------');
 
@@ -2905,6 +3175,7 @@ begin
     begin
       if FAbortRequested then
         FMonitorView.SetTrainingActive(False, 'pausado')
+      else if not FComandoOK then FMonitorView.SetTrainingActive(False,'erro')
       else
         FMonitorView.SetTrainingActive(False, 'concluido');
     end;
@@ -3684,8 +3955,8 @@ end;
 procedure TfrmStudio.OnApiKeyChange(Sender: TObject);
 begin
   AtualizarStatusGeral;
-  if Trim(FEditToken.Text) = '' then
-    FEditToken.Text := FEditApiKey.Text;
+  if Assigned(FEditToken) and (FCmbProvider.ItemIndex=Ord(AIP_OPENAI)) and
+     (FEditEndpoint.Text=GetDefaultEndpointForProvider(AIP_OPENAI)) then FEditToken.Text:=FEditApiKey.Text;
 end;
 
 function TfrmStudio.ObterCaminhoIni: string;
@@ -3743,7 +4014,6 @@ begin
     Ini := TIniFile.Create(ObterCaminhoIni);
     try
       // Seção Geral
-      Ini.WriteString('Geral', 'ApiKey', FEditApiKey.Text);
       Ini.WriteString('Geral', 'RedeAlvo', FCmbRedeAlvo.Text);
 
       // Persistência de todas as Redes na Lista (FCmbRedeAlvo)
@@ -3767,8 +4037,7 @@ begin
       Ini.WriteString('ChatGPT', 'Provider', FCmbProvider.Text);
       Ini.WriteInteger('ChatGPT', 'ProviderIndex', FCmbProvider.ItemIndex);
       Ini.WriteString('ChatGPT', 'Model', FCmbModel.Text);
-      Ini.WriteString('ChatGPT', 'Endpoint', FEditEndpoint.Text);
-      Ini.WriteString('ChatGPT', 'Token', FEditToken.Text);
+      if (Pos('?',FEditEndpoint.Text)=0) and (Pos('@',FEditEndpoint.Text)=0) then Ini.WriteString('ChatGPT', 'Endpoint', FEditEndpoint.Text);
       Ini.WriteString('ChatGPT', 'Temperature', FEditTemperature.Text);
       Ini.WriteInteger('ChatGPT', 'MaxTokens', FSpinMaxTokens.Value);
 
@@ -3901,6 +4170,8 @@ begin
       end;
 
       ModName := Ini.ReadString('ChatGPT', 'Model', '');
+      if (FCmbProvider.ItemIndex=Ord(AIP_OPENAI)) and (Pos('gpt-6',ModName)=1) and
+        (Ini.ReadString('ChatGPT','Endpoint','')=GetDefaultEndpointForProvider(AIP_OPENAI)) then ModName:='gpt-5-mini';
       if ModName <> '' then
       begin
         Idx := FCmbModel.Items.IndexOf(ModName);
@@ -3917,12 +4188,7 @@ begin
       if EpVal <> '' then
         FEditEndpoint.Text := EpVal;
 
-      TokVal := Ini.ReadString('ChatGPT', 'Token', '');
-      if TokVal <> '' then
-        FEditToken.Text := TokVal
-      else if FEditApiKey.Text <> '' then
-        FEditToken.Text := FEditApiKey.Text;
-
+      FEditToken.Clear;
       TempVal := Ini.ReadString('ChatGPT', 'Temperature', '0.7');
       FEditTemperature.Text := TempVal;
 
@@ -4025,6 +4291,12 @@ end;
 procedure TfrmStudio.OnSalvarConfigClick(Sender: TObject);
 begin
   FConfigLoaded := True;
+  if (FCmbProvider.ItemIndex=Ord(AIP_OPENAI)) and (FEditEndpoint.Text=GetDefaultEndpointForProvider(AIP_OPENAI)) then begin
+    if MessageDlg('Também salvar a chave OpenAI neste usuário do Windows?',mtConfirmation,[mbYes,mbNo],0)=mrYes then begin
+      SalvarPerfil(nil);
+      Exit;
+    end;
+  end;
   SalvarConfiguracoes;
   LogMsg('[SUCESSO] Configurações e listas salvas manualmente em: ' + ObterCaminhoIni);
   ShowMessage('Configurações e listas salvas com sucesso em:'#13#10 + ObterCaminhoIni);
