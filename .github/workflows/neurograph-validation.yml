@@ -1,0 +1,130 @@
+name: NeuroGraph validation
+
+on:
+  push:
+    paths:
+      - 'NeuroGraph/**'
+      - 'pacote/packages/openai_graph.*'
+      - '.github/workflows/neurograph-validation.yml'
+  pull_request:
+    paths:
+      - 'NeuroGraph/**'
+      - 'pacote/packages/openai_graph.*'
+      - '.github/workflows/neurograph-validation.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  engine:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install FPC (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y fp-compiler fp-units-fcl gcc
+      - name: Install FPC via Lazarus (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          choco install lazarus -y --no-progress
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $fpc = Get-ChildItem C:\lazarus\fpc -Filter fpc.exe -Recurse | Select-Object -First 1
+          if (-not $fpc) { throw 'FPC not found' }
+          $fpc.DirectoryName | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+      - name: Compile and test CPU and fallback
+        shell: bash
+        working-directory: NeuroGraph
+        run: |
+          mkdir -p build/validation/units
+          fpc -Fusrc -FUbuild/validation/units -FEbuild/validation tests/ng_gpu_math.pas
+          fpc -Fusrc -FUbuild/validation/units -FEbuild/validation tests/ng_smoke.pas
+          ./build/validation/ng_smoke build/validation/cpu
+          NEUROGRAPH_GPU=opengl TEST_GPU=1 GPU_ONLY=1 ./build/validation/ng_smoke build/validation/fallback
+          ./build/validation/ng_gpu_math
+      - name: Download OpenSSL binary objects (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        timeout-minutes: 3
+        run: |
+          git lfs pull --include="runtime/OpenSSL/1.1.1.10/**" --exclude=""
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Test OpenSSL and encrypted profiles (console)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        timeout-minutes: 3
+        working-directory: NeuroGraph
+        run: |
+          fpc "-Fu../pacote/AI" "-Futreino/lazarus" "-FUbuild/validation/units" "-FEbuild/validation" tests/ng_runtime_check.pas
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $exe = (Resolve-Path build/validation/ng_runtime_check.exe).Path
+          $b = [IO.File]::ReadAllBytes($exe)
+          $machine = [BitConverter]::ToUInt16($b, [BitConverter]::ToInt32($b,60)+4)
+          $arch = if ($machine -eq 0x8664) {'x64'} elseif ($machine -eq 0x14c) {'X86'} else {throw 'Unknown architecture'}
+          $dlls = @(Get-ChildItem "../runtime/OpenSSL/1.1.1.10/$arch" -Filter '*.dll')
+          if ($dlls.Count -lt 2) { throw 'OpenSSL runtime incomplete' }
+          foreach ($dll in $dlls) {
+            $raw = [IO.File]::ReadAllBytes($dll.FullName)
+            if ($raw.Length -lt 64 -or $raw[0] -ne 77 -or $raw[1] -ne 90) { throw "$($dll.Name) is not a PE binary: run git lfs pull" }
+          }
+          Copy-Item "../runtime/OpenSSL/1.1.1.10/$arch/*.dll" build/validation -Force
+          foreach ($arg in @('--check-ssl','--check-profile')) {
+            Write-Host "Running $arg"
+            $p = Start-Process -FilePath $exe -ArgumentList $arg -PassThru -NoNewWindow
+            if (-not $p.WaitForExit(30000)) { $p.Kill(); throw "$arg timed out" }
+            if ($p.ExitCode -ne 0) { throw "$arg failed ($($p.ExitCode))" }
+          }
+      - name: Test CUDA ABI with CPU test double (not physical GPU)
+        if: runner.os == 'Linux'
+        shell: bash
+        working-directory: NeuroGraph
+        run: |
+          mkdir -p build/validation/mock
+          cc -std=c99 -Wall -Wextra -Werror -fPIC -shared tests/cuda_mock.c -o build/validation/mock/libcudart.so.12
+          cp build/validation/mock/libcudart.so.12 build/validation/mock/libcublas.so.12
+          export LD_LIBRARY_PATH="$PWD/build/validation/mock"
+          export REQUIRE_GPU=1 TEST_GPU=1
+          ./build/validation/ng_gpu_math
+          ./build/validation/ng_smoke build/validation/hybrid
+          GPU_ONLY=1 ./build/validation/ng_smoke build/validation/gpu-only
+  gui-windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Lazarus
+        run: choco install lazarus git -y --no-progress
+      - name: Build GUI projects
+        run: python NeuroGraph/tests/build_gui.py
+      - name: Download OpenSSL binary objects
+        shell: pwsh
+        timeout-minutes: 3
+        run: |
+          git lfs pull --include="runtime/OpenSSL/1.1.1.10/**" --exclude=""
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Deploy OpenSSL for compiled applications
+        shell: pwsh
+        run: |
+          $exe = (Resolve-Path NeuroGraph/bin/neurograph_studio.exe).Path
+          $b = [IO.File]::ReadAllBytes($exe)
+          $machine = [BitConverter]::ToUInt16($b, [BitConverter]::ToInt32($b,60)+4)
+          $arch = if ($machine -eq 0x8664) {'x64'} elseif ($machine -eq 0x14c) {'X86'} else {throw 'Unknown architecture'}
+          $dlls = @(Get-ChildItem "runtime/OpenSSL/1.1.1.10/$arch" -Filter '*.dll')
+          if ($dlls.Count -lt 2) { throw 'OpenSSL runtime incomplete' }
+          foreach ($dll in $dlls) {
+            $raw = [IO.File]::ReadAllBytes($dll.FullName)
+            if ($raw.Length -lt 64 -or $raw[0] -ne 77 -or $raw[1] -ne 90) { throw "$($dll.Name) is not a PE binary: run git lfs pull" }
+          }
+          Copy-Item "runtime/OpenSSL/1.1.1.10/$arch/*.dll" NeuroGraph/bin -Force
+      - uses: actions/upload-artifact@v4
+        with:
+          name: neurograph-windows
+          path: |
+            NeuroGraph/bin/*.exe
+            NeuroGraph/bin/*.dll

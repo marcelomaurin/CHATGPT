@@ -473,9 +473,9 @@ end;
 function TSetMain.DeviceDisplayName: string;
 begin
   if FUseOpenGL and FUseCPU then
-    Result := 'Híbrido — GPU (OpenGL) + CPU (Usar Tudo)'
+    Result := 'Híbrido — GPU + CPU (Usar Tudo)'
   else if FUseOpenGL then
-    Result := 'Placa Gráfica — GPU (OpenGL 4.3+)'
+    Result := 'Placa Gráfica — GPU'
   else if FUseCPU then
     Result := 'CPU (Processador Multi-Thread)'
   else

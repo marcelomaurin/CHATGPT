@@ -5,7 +5,7 @@ unit NeuroGraphEngine;
 
 { ============================================================================
   NeuroGraphEngine — Motor Neural Autoregressivo Híbrido (Grafo + Deep MLP)
-  100% Free Pascal Nativo (Zero dependência de Python, NumPy ou DLLs externas).
+  100% Free Pascal Nativo (CUDA/cuBLAS opcional, sem Python).
 
   Arquitetura (Wide & Deep Residual TokenGraph v8):
   1. Ramo Wide (Grafo Associativo Esparso):
@@ -237,6 +237,8 @@ type
     function IsTokenBlocked(const AToken: string): Boolean;
     function ScheduledLR(const BaseLR: Single; const Epoch, TotalEpochs: Integer): Single;
     function ComputeExampleBaseWeight(const Ex: TNGExample): Single;
+    procedure WriteSnapshot(FS: TStream);
+    procedure WriteMatrix(const FileName: string; Snapshot: TStream);
     function FitCore(const Examples, ValExamples: array of TNGExample;
       const Epochs: Integer; const LearningRate, Regularization: Single): TNGEpochReportArray;
   public
@@ -329,7 +331,7 @@ function NGLowerUTF8(const S: string): string;
 implementation
 
 uses
-  fsetmain;
+  fsetmain, NeuroGraphGPU;
 
 const
   MAGIC_V7: array[0..7] of AnsiChar = ('N','G','C','T','X','0','0','7');
@@ -1053,6 +1055,7 @@ type
     function ActDerivFn(const X: Single): Single; inline;
     function NextRand01: Single; inline;
   public
+    FinishedAt: QWord;
     LocalG_Sp: TNGSingleArr;
     LocalGradW1: TNGSingleArr;
     LocalGradB1: TNGSingleArr;
@@ -1073,7 +1076,7 @@ type
 
 constructor TNGMiniBatchWorker.Create(ACtx: PSharedFitCtx; ASeed: Cardinal);
 begin
-  inherited Create(False);
+  inherited Create(True);
   FreeOnTerminate := False;
   FCtx := ACtx;
   FRandState := ASeed;
@@ -1081,6 +1084,7 @@ begin
   FQuit := False;
   FStartEvent := TEvent.Create(nil, False, False, '');
   FDoneEvent := TEvent.Create(nil, False, False, '');
+  Start; { eventos e contexto prontos antes de Execute }
 end;
 
 destructor TNGMiniBatchWorker.Destroy;
@@ -1433,6 +1437,7 @@ begin
       end;
     end;
 
+    FinishedAt := GetTickCount64;
     FDoneEvent.SetEvent;
   end;
 end;
@@ -1515,8 +1520,14 @@ var
   Telem: TNGTrainTelemetry;
   SharedCtx: TSharedFitCtx;
   Workers: array of TNGMiniBatchWorker;
-  GLAcc: TNGOpenGLAccelerator;
+  GLAcc: TTrainingGPU;
+  GPUShare: Double;
+  StartedAt, CPUFinish, GPUTime, CPUTime: QWord;
+  TimedBatches: Integer;
   BH1Pre, BH1Act, BH2Pre, BH2Act, BLogits, BProbs, BGradH2, BGradH2Pre, BGradH1, BGradH1Pre: TNGSingleArr;
+  BH1Mask, BH2Mask: TNGSingleArr;
+  KeepGL, InvKeepGL: Single;
+  DropGL: Boolean;
   BI, BestTokGL, OffH1, OffH2, OffTok: Integer;
   MaxLGL, SumExpGL, SWGL, SmoothGL, SmoothUniGL: Single;
 
@@ -2145,6 +2156,10 @@ begin
   SharedCtx.LabelSmooth := EnsureRange(FLabelSmoothing, 0.0, 0.25);
   SharedCtx.DropoutRate := EnsureRange(FDropoutRate, 0.0, 0.5);
 
+  GPUShare := 0.8;
+  GPUTime := 0;
+  CPUTime := 0;
+  TimedBatches := 0;
   GLAcc := nil;
   GLBuffersReady := False;
   CurUseGPU := FUseOpenGL;
@@ -2155,14 +2170,16 @@ begin
 
   if CurUseGPU and EffUseDeep then
   begin
-    GLAcc := TNGOpenGLAccelerator.Create;
+    GLAcc := TTrainingGPU.Create;
     GLAcc.Initialize;
     if GLAcc.Available then
     begin
       SetLength(BH1Pre, EffBatchSize * H1);
       SetLength(BH1Act, EffBatchSize * H1);
+      SetLength(BH1Mask, EffBatchSize * H1);
       SetLength(BH2Pre, EffBatchSize * H2);
       SetLength(BH2Act, EffBatchSize * H2);
+      SetLength(BH2Mask, EffBatchSize * H2);
       SetLength(BLogits, EffBatchSize * NumToks);
       SetLength(BProbs, EffBatchSize * NumToks);
       SetLength(BGradH2, EffBatchSize * H2);
@@ -2263,15 +2280,17 @@ begin
         begin
           if GLAcc = nil then
           begin
-            GLAcc := TNGOpenGLAccelerator.Create;
+            GLAcc := TTrainingGPU.Create;
             GLAcc.Initialize;
           end;
           if Assigned(GLAcc) and GLAcc.Available then
           begin
             SetLength(BH1Pre, EffBatchSize * H1);
             SetLength(BH1Act, EffBatchSize * H1);
+            SetLength(BH1Mask, EffBatchSize * H1);
             SetLength(BH2Pre, EffBatchSize * H2);
             SetLength(BH2Act, EffBatchSize * H2);
+            SetLength(BH2Mask, EffBatchSize * H2);
             SetLength(BLogits, EffBatchSize * NumToks);
             SetLength(BProbs, EffBatchSize * NumToks);
             SetLength(BGradH2, EffBatchSize * H2);
@@ -2340,8 +2359,9 @@ begin
         begin
           if UseHybridNow then
           begin
-            { Modo Híbrido Real: 60% do mini-batch na GPU OpenGL ENQUANTO 40% roda em paralelo nas threads da CPU! }
-            GLBatchLen := Max(2, (BatchLen * 6) div 10);
+            { A CPU e as filas da GPU leem a mesma versão dos pesos. }
+            StartedAt := GetTickCount64;
+            GLBatchLen := EnsureRange(Round(BatchLen * GPUShare), 2, BatchLen-1);
             CPUStart := BatchStart + GLBatchLen;
             CPULen := BatchEnd - CPUStart + 1;
             SliceSize := (CPULen + NumWorkers - 1) div NumWorkers;
@@ -2361,7 +2381,10 @@ begin
             SliceSize := 1;
           end;
 
-          { Caminho acelerado por GPU OpenGL 4.3+ Compute Shaders }
+          { Caminho acelerado por GPU CUDA ou OpenGL }
+          DropGL := SharedCtx.DropoutRate > 0.001;
+          KeepGL := 1.0 - SharedCtx.DropoutRate;
+          InvKeepGL := 1.0 / KeepGL;
           SmoothGL := SharedCtx.LabelSmooth;
           if NumToks > 0 then SmoothUniGL := SmoothGL / NumToks else SmoothUniGL := 0.0;
           BatchWeightSum := 0.0;
@@ -2390,23 +2413,33 @@ begin
               end;
             end;
             for J := 0 to H1 - 1 do
-              BH1Act[OffH1 + J] := ActFn(BH1Pre[OffH1 + J]);
+            begin
+              BH1Mask[OffH1 + J] := 1.0;
+              if DropGL then
+                if (NextRandFloat + 1.0) * 0.5 < KeepGL then BH1Mask[OffH1 + J] := InvKeepGL
+                else BH1Mask[OffH1 + J] := 0.0;
+              BH1Act[OffH1 + J] := ActFn(BH1Pre[OffH1 + J]) * BH1Mask[OffH1 + J];
+            end;
           end;
 
-          { 2. Forward H1 -> H2 na GPU OpenGL }
-          GLAcc.MatMul(BH1Act, FW2, BH2Pre, GLBatchLen, H1, H2, False, 1.0);
+          { 2. Forward H1 -> H2 na GPU }
+          GLAcc.Forward(0, BH1Act, FW2, BH2Pre, GLBatchLen, H1, H2, False, 1.0);
           for BI := 0 to GLBatchLen - 1 do
           begin
             OffH2 := BI * H2;
             for J := 0 to H2 - 1 do
             begin
               BH2Pre[OffH2 + J] := BH2Pre[OffH2 + J] + FB2[J];
-              BH2Act[OffH2 + J] := ActFn(BH2Pre[OffH2 + J]);
+              BH2Mask[OffH2 + J] := 1.0;
+              if DropGL then
+                if (NextRandFloat + 1.0) * 0.5 < KeepGL then BH2Mask[OffH2 + J] := InvKeepGL
+                else BH2Mask[OffH2 + J] := 0.0;
+              BH2Act[OffH2 + J] := ActFn(BH2Pre[OffH2 + J]) * BH2Mask[OffH2 + J];
             end;
           end;
 
-          { 3. Forward H2 -> Logits (acumulando sobre BLogits) na GPU OpenGL }
-          GLAcc.MatMul(BH2Act, FWOut, BLogits, GLBatchLen, H2, NumToks, True, DeepScale);
+          { 3. Forward H2 -> Logits (acumulando sobre BLogits) na GPU }
+          GLAcc.Forward(1, BH2Act, FWOut, BLogits, GLBatchLen, H2, NumToks, True, DeepScale);
 
           { 4. Softmax, Loss, Label Smoothing, GradBOut e Grad Wide (se EffUseGraph) }
           for BI := 0 to GLBatchLen - 1 do
@@ -2469,23 +2502,21 @@ begin
               end;
           end;
 
-          { 5. Backward WOut e dH2 na GPU OpenGL }
-          GLAcc.MatMulATB(BH2Act, BProbs, GradWOut, GLBatchLen, H2, NumToks, False, DeepScale);
-          GLAcc.MatMulABT(BProbs, FWOut, BGradH2, GLBatchLen, NumToks, H2, False, DeepScale);
+          { 5. Backward WOut e dH2 na GPU }
+          GLAcc.Backward(1, BH2Act, FWOut, BProbs, GradWOut, BGradH2, GLBatchLen, H2, NumToks, DeepScale);
 
           for BI := 0 to GLBatchLen - 1 do
           begin
             OffH2 := BI * H2;
             for J := 0 to H2 - 1 do
             begin
-              BGradH2Pre[OffH2 + J] := BGradH2[OffH2 + J] * ActDerivFn(BH2Pre[OffH2 + J]);
+              BGradH2Pre[OffH2 + J] := BGradH2[OffH2 + J] * BH2Mask[OffH2 + J] * ActDerivFn(BH2Pre[OffH2 + J]);
               GradB2[J] := GradB2[J] + BGradH2Pre[OffH2 + J];
             end;
           end;
 
-          { 6. Backward W2 e dH1 na GPU OpenGL }
-          GLAcc.MatMulATB(BH1Act, BGradH2Pre, GradW2, GLBatchLen, H1, H2, False, 1.0);
-          GLAcc.MatMulABT(BGradH2Pre, FW2, BGradH1, GLBatchLen, H2, H1, False, 1.0);
+          { 6. Backward W2 e dH1 na GPU }
+          GLAcc.Backward(0, BH1Act, FW2, BGradH2Pre, GradW2, BGradH1, GLBatchLen, H1, H2, 1.0);
 
           { 7. Derivada H1 e scatter esparso em GradW1 }
           for BI := 0 to GLBatchLen - 1 do
@@ -2494,7 +2525,7 @@ begin
             OffH1 := BI * H1;
             for J := 0 to H1 - 1 do
             begin
-              BGradH1Pre[OffH1 + J] := BGradH1[OffH1 + J] * ActDerivFn(BH1Pre[OffH1 + J]);
+              BGradH1Pre[OffH1 + J] := BGradH1[OffH1 + J] * BH1Mask[OffH1 + J] * ActDerivFn(BH1Pre[OffH1 + J]);
               GradB1[J] := GradB1[J] + BGradH1Pre[OffH1 + J];
             end;
             for I := 0 to High(Samples[SIdx].Feats) do
@@ -2511,12 +2542,16 @@ begin
           { 8. Se Híbrido (GPU+CPU), reduz gradientes das threads da CPU que rodaram em paralelo }
           if UseHybridNow then
           begin
+            Inc(GPUTime, GetTickCount64 - StartedAt);
+            CPUFinish := StartedAt;
             for WIdx := 0 to NumWorkers - 1 do
             begin
               SliceStart := CPUStart + WIdx * SliceSize;
               SliceEnd := Min(BatchEnd, SliceStart + SliceSize - 1);
               if SliceStart > SliceEnd then Continue;
               Workers[WIdx].WaitDone;
+              if Workers[WIdx].FinishedAt > CPUFinish then
+                CPUFinish := Workers[WIdx].FinishedAt;
 
               EpochLossSum := EpochLossSum + Workers[WIdx].LossSum;
               EpochAccSum := EpochAccSum + Workers[WIdx].AccCount;
@@ -2552,9 +2587,19 @@ begin
                 for I := 0 to High(FWOut) do GradWOut[I] := GradWOut[I] + Workers[WIdx].LocalGradWOut[I];
               end;
             end;
-          end
-          else if not CurUseCPU then
-            Sleep(1); { Modo Somente GPU: libera folga de CPU entre lotes }
+            { Ajusta a próxima janela conforme o tempo do ramo mais lento.
+              Nunca atualiza pesos antes de reduzir os dois gradientes. }
+            Inc(CPUTime, CPUFinish - StartedAt);
+            Inc(TimedBatches);
+            if (TimedBatches >= 8) and (GPUTime + CPUTime >= 8) then
+            begin
+              GPUShare := EnsureRange(GPUShare + 0.12 *
+                (Double(CPUTime) - Double(GPUTime)) / (CPUTime + GPUTime), 0.5, 0.99);
+              TimedBatches := 0;
+              CPUTime := 0;
+              GPUTime := 0;
+            end;
+          end;
         end
         else
         begin
@@ -2776,7 +2821,7 @@ begin
           LastTelemetryTick := GetTickCount64;
           Telem.DeviceName := FLastOpenGLStatus;
           Telem.UsingGPU := CurUseGPU and Assigned(GLAcc) and GLAcc.Available;
-          Telem.UsingCPU := CurUseCPU;
+          Telem.UsingCPU := CurUseCPU or not Telem.UsingGPU;
           if Assigned(GLAcc) then Telem.GPUDispatches := GLAcc.Dispatches else Telem.GPUDispatches := 0;
           Telem.InputTokens := FTotalInputTokens;
           Telem.OutputTokens := FTotalOutputTokens;
@@ -2851,7 +2896,7 @@ begin
         LastTelemetryTick := GetTickCount64;
         Telem.DeviceName := FLastOpenGLStatus;
         Telem.UsingGPU := CurUseGPU and Assigned(GLAcc) and GLAcc.Available;
-        Telem.UsingCPU := CurUseCPU;
+        Telem.UsingCPU := CurUseCPU or not Telem.UsingGPU;
         if Assigned(GLAcc) then Telem.GPUDispatches := GLAcc.Dispatches else Telem.GPUDispatches := 0;
         Telem.InputTokens := FTotalInputTokens;
         Telem.OutputTokens := FTotalOutputTokens;
@@ -2889,8 +2934,8 @@ begin
   finally
     if Assigned(GLAcc) then
     begin
-      if GLAcc.Available then
-        FLastOpenGLStatus := Format('%s (%d dispatches GPU)', [GLAcc.SummaryText, GLAcc.Dispatches]);
+      if GLAcc.Available and (GLAcc.Dispatches > 0) then
+        FLastOpenGLStatus := Format('%s (%d dispatches GPU)', [FLastOpenGLStatus, GLAcc.Dispatches]);
       GLAcc.Free;
     end;
     for WIdx := 0 to NumWorkers - 1 do
@@ -3266,22 +3311,45 @@ end;
 procedure TNGDeepEngine.SaveToFile(const FileName: string);
 var
   FS: TFileStream;
+begin
+  if SameText(ExtractFileExt(FileName), '.ngm') then
+  begin
+    SaveMatrixNGM(FileName);
+    Exit;
+  end;
+  ForceDirectories(ExtractFileDir(ExpandFileName(FileName)));
+  FS := TFileStream.Create(FileName, fmCreate);
+  try
+    WriteSnapshot(FS);
+    if SameText(ExtractFileExt(FileName), '.ngs') then
+    begin
+      FS.Position := 0;
+      WriteMatrix(ChangeFileExt(FileName, '.ngm'), FS);
+    end;
+  finally
+    FS.Free;
+  end;
+end;
+
+procedure TNGDeepEngine.WriteSnapshot(FS: TStream);
+type
+  TEdge = packed record
+    Src, Tgt: LongWord;
+    Weight: Single;
+  end;
+var
+  Block: array of TEdge;
+  Used: Integer;
   RootObj: TJSONObject;
   TokArr, FeatArr, SubArr: TJSONArray;
   MetaBytes: AnsiString;
   SchemaVer, MetaLen, TotalEdges, SrcID, TgtID: LongWord;
   I, J, P1: Integer;
   W: Single;
-  FKey, Part, CompanionNGM: string;
+  FKey, Part: string;
   Digest: array[0..31] of Byte;
   MLPFlag, H1L, H2L, W1Len, W2Len, WOutLen: LongWord;
 begin
-  if LowerCase(ExtractFileExt(FileName)) = '.ngm' then
-  begin
-    SaveMatrixNGM(FileName);
-    Exit;
-  end;
-  ForceDirectories(ExtractFileDir(ExpandFileName(FileName)));
   RootObj := TJSONObject.Create;
   try
     RootObj.Add('version', 7);
@@ -3332,85 +3400,81 @@ begin
   for I := 0 to High(FSparseEdges) do
     Inc(TotalEdges, Length(FSparseEdges[I]));
 
-  FS := TFileStream.Create(FileName, fmCreate);
-  try
-    FS.WriteBuffer(MAGIC_V7[0], 8);
-    SchemaVer := 1;
-    MetaLen := Length(MetaBytes);
-    FS.WriteBuffer(SchemaVer, 4);
-    FS.WriteBuffer(MetaLen, 4);
-    FS.WriteBuffer(TotalEdges, 4);
-    if MetaLen > 0 then
-      FS.WriteBuffer(MetaBytes[1], MetaLen);
+  FS.WriteBuffer(MAGIC_V7[0], 8);
+  SchemaVer := 1;
+  MetaLen := Length(MetaBytes);
+  FS.WriteBuffer(SchemaVer, 4);
+  FS.WriteBuffer(MetaLen, 4);
+  FS.WriteBuffer(TotalEdges, 4);
+  if MetaLen > 0 then
+    FS.WriteBuffer(MetaBytes[1], MetaLen);
 
-    for I := 0 to High(FSparseEdges) do
-    begin
-      SrcID := LongWord(I);
-      for J := 0 to High(FSparseEdges[I]) do
-      begin
-        TgtID := LongWord(FSparseEdges[I][J].TargetID);
-        W := FSparseEdges[I][J].Weight;
-        FS.WriteBuffer(SrcID, 4);
-        FS.WriteBuffer(TgtID, 4);
-        FS.WriteBuffer(W, 4);
-      end;
-    end;
-
-    { Trailer opcional para Camadas Ocultas Nativas Pascal (NGMLP008) }
-    if FUseHiddenLayers and (Length(FW1) > 0) then
-    begin
-      MLPFlag := $38504C4D; // 'MLP8'
-      H1L := LongWord(FHiddenDim1);
-      H2L := LongWord(FHiddenDim2);
-      W1Len := LongWord(Length(FW1));
-      W2Len := LongWord(Length(FW2));
-      WOutLen := LongWord(Length(FWOut));
-      FS.WriteBuffer(MLPFlag, 4);
-      FS.WriteBuffer(H1L, 4);
-      FS.WriteBuffer(H2L, 4);
-      FS.WriteBuffer(W1Len, 4);
-      FS.WriteBuffer(W2Len, 4);
-      FS.WriteBuffer(WOutLen, 4);
-      FS.WriteBuffer(FW1[0], W1Len * SizeOf(Single));
-      FS.WriteBuffer(FB1[0], H1L * SizeOf(Single));
-      FS.WriteBuffer(FW2[0], W2Len * SizeOf(Single));
-      FS.WriteBuffer(FB2[0], H2L * SizeOf(Single));
-      FS.WriteBuffer(FWOut[0], WOutLen * SizeOf(Single));
-      FS.WriteBuffer(FBOut[0], LongWord(FTokens.Count) * SizeOf(Single));
-    end;
-
-    FillChar(Digest[0], 32, $A5);
-    FS.WriteBuffer(Digest[0], 32);
-  finally
-    FS.Free;
-  end;
-
-  { Sincroniza automaticamente a matriz binária .ngm companheira quando salvar .ngs }
-  if LowerCase(ExtractFileExt(FileName)) = '.ngs' then
+  SetLength(Block, 8192);
+  Used := 0;
+  for I := 0 to High(FSparseEdges) do
   begin
-    CompanionNGM := ChangeFileExt(FileName, '.ngm');
-    if CompanionNGM <> FileName then
+    SrcID := LongWord(I);
+    for J := 0 to High(FSparseEdges[I]) do
     begin
-      try
-        SaveMatrixNGM(CompanionNGM);
-      except
+      TgtID := LongWord(FSparseEdges[I][J].TargetID);
+      W := FSparseEdges[I][J].Weight;
+      Block[Used].Src := SrcID;
+      Block[Used].Tgt := TgtID;
+      Block[Used].Weight := W;
+      Inc(Used);
+      if Used = Length(Block) then
+      begin
+        FS.WriteBuffer(Block[0], Used * SizeOf(TEdge));
+        Used := 0;
       end;
     end;
   end;
+  if Used > 0 then FS.WriteBuffer(Block[0], Used * SizeOf(TEdge));
+
+  { Trailer opcional para Camadas Ocultas Nativas Pascal (NGMLP008) }
+  if FUseHiddenLayers and (Length(FW1) > 0) then
+  begin
+    MLPFlag := $38504C4D; // 'MLP8'
+    H1L := LongWord(FHiddenDim1);
+    H2L := LongWord(FHiddenDim2);
+    W1Len := LongWord(Length(FW1));
+    W2Len := LongWord(Length(FW2));
+    WOutLen := LongWord(Length(FWOut));
+    FS.WriteBuffer(MLPFlag, 4);
+    FS.WriteBuffer(H1L, 4);
+    FS.WriteBuffer(H2L, 4);
+    FS.WriteBuffer(W1Len, 4);
+    FS.WriteBuffer(W2Len, 4);
+    FS.WriteBuffer(WOutLen, 4);
+    FS.WriteBuffer(FW1[0], W1Len * SizeOf(Single));
+    FS.WriteBuffer(FB1[0], H1L * SizeOf(Single));
+    FS.WriteBuffer(FW2[0], W2Len * SizeOf(Single));
+    FS.WriteBuffer(FB2[0], H2L * SizeOf(Single));
+    FS.WriteBuffer(FWOut[0], WOutLen * SizeOf(Single));
+    FS.WriteBuffer(FBOut[0], LongWord(FTokens.Count) * SizeOf(Single));
+  end;
+
+  FillChar(Digest[0], 32, $A5);
+  FS.WriteBuffer(Digest[0], 32);
 end;
 
 procedure TNGDeepEngine.SaveMatrixNGM(const FileName: string);
+begin
+  WriteMatrix(FileName, nil);
+end;
+
+procedure TNGDeepEngine.WriteMatrix(const FileName: string; Snapshot: TStream);
 type
-  TNGMTokenEdge = record
+  TNGMTokenEdge = packed record
     SrcTok, TgtTok: LongWord;
     Weight: Single;
   end;
 var
-  FS, TmpNGS: TFileStream;
+  FS: TFileStream;
   TokEdges: array of TNGMTokenEdge;
   TokEdgeCount, TokCount, L, SrcTokID, TgtTokID: LongWord;
   I, J, P1, TokIdx: Integer;
-  FKey, PrefixType, TokStr, TmpFile: string;
+  FKey, PrefixType, TokStr: string;
   UTF8Tok: UTF8String;
   W: Single;
 begin
@@ -3441,7 +3505,7 @@ begin
       W := FSparseEdges[I][J].Weight;
       if Abs(W) < 0.005 then Continue;
       if TokEdgeCount >= LongWord(Length(TokEdges)) then
-        SetLength(TokEdges, Length(TokEdges) + 1024);
+        SetLength(TokEdges, Max(1024, Length(TokEdges) * 2));
       TokEdges[TokEdgeCount].SrcTok := SrcTokID;
       TokEdges[TokEdgeCount].TgtTok := TgtTokID;
       TokEdges[TokEdgeCount].Weight := W;
@@ -3463,28 +3527,14 @@ begin
       if L > 0 then
         FS.WriteBuffer(UTF8Tok[1], L);
     end;
-    for I := 0 to Integer(TokEdgeCount) - 1 do
-    begin
-      FS.WriteBuffer(TokEdges[I].SrcTok, 4);
-      FS.WriteBuffer(TokEdges[I].TgtTok, 4);
-      FS.WriteBuffer(TokEdges[I].Weight, 4);
-    end;
-
-    { 2. Bloco estendido NGCTX007 + NGMLP008 (Camadas Ocultas + Features) }
-    TmpFile := FileName + '.ngs_tmp';
-    try
-      SaveToFile(TmpFile);
-      TmpNGS := TFileStream.Create(TmpFile, fmOpenRead or fmShareDenyWrite);
-      try
-        FS.CopyFrom(TmpNGS, TmpNGS.Size);
-      finally
-        TmpNGS.Free;
-      end;
-    finally
-      if FileExists(TmpFile) then DeleteFile(TmpFile);
-      if FileExists(ChangeFileExt(TmpFile, '.ngm')) then
-        DeleteFile(ChangeFileExt(TmpFile, '.ngm'));
-    end;
+    if TokEdgeCount > 0 then
+      FS.WriteBuffer(TokEdges[0], SizeInt(TokEdgeCount) * SizeOf(TNGMTokenEdge));
+    SetLength(TokEdges, 0);
+    { Mesmo trailer NGCTX007 nos dois formatos, sem arquivo temporário. }
+    if Assigned(Snapshot) then
+      FS.CopyFrom(Snapshot, Snapshot.Size)
+    else
+      WriteSnapshot(FS);
   finally
     FS.Free;
   end;
