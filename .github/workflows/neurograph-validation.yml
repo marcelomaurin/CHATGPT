@@ -48,6 +48,25 @@ jobs:
           ./build/validation/ng_smoke build/validation/cpu
           NEUROGRAPH_GPU=opengl TEST_GPU=1 GPU_ONLY=1 ./build/validation/ng_smoke build/validation/fallback
           ./build/validation/ng_gpu_math
+      - name: Test OpenSSL and encrypted profiles (console)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        timeout-minutes: 3
+        working-directory: NeuroGraph
+        run: |
+          fpc "-Fu../pacote/AI" "-Futreino/lazarus" "-FUbuild/validation/units" "-FEbuild/validation" tests/ng_runtime_check.pas
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $exe = (Resolve-Path build/validation/ng_runtime_check.exe).Path
+          $b = [IO.File]::ReadAllBytes($exe)
+          $machine = [BitConverter]::ToUInt16($b, [BitConverter]::ToInt32($b,60)+4)
+          $arch = if ($machine -eq 0x8664) {'x64'} elseif ($machine -eq 0x14c) {'X86'} else {throw 'Unknown architecture'}
+          Copy-Item "../runtime/OpenSSL/1.1.1.10/$arch/*.dll" build/validation -Force
+          foreach ($arg in @('--check-ssl','--check-profile')) {
+            Write-Host "Running $arg"
+            $p = Start-Process -FilePath $exe -ArgumentList $arg -PassThru -NoNewWindow
+            if (-not $p.WaitForExit(30000)) { $p.Kill(); throw "$arg timed out" }
+            if ($p.ExitCode -ne 0) { throw "$arg failed ($($p.ExitCode))" }
+          }
       - name: Test CUDA ABI with CPU test double (not physical GPU)
         if: runner.os == 'Linux'
         shell: bash
@@ -70,7 +89,7 @@ jobs:
         run: choco install lazarus git -y --no-progress
       - name: Build GUI projects
         run: python NeuroGraph/tests/build_gui.py
-      - name: Test encrypted profiles and OpenSSL
+      - name: Deploy OpenSSL for compiled applications
         shell: pwsh
         run: |
           $exe = (Resolve-Path NeuroGraph/bin/neurograph_studio.exe).Path
@@ -78,10 +97,6 @@ jobs:
           $machine = [BitConverter]::ToUInt16($b, [BitConverter]::ToInt32($b,60)+4)
           $arch = if ($machine -eq 0x8664) {'x64'} elseif ($machine -eq 0x14c) {'X86'} else {throw 'Unknown architecture'}
           Copy-Item "runtime/OpenSSL/1.1.1.10/$arch/*.dll" NeuroGraph/bin -Force
-          foreach ($arg in @('--check-ssl','--check-profile')) {
-            $p = Start-Process -FilePath $exe -ArgumentList $arg -PassThru -Wait
-            if ($p.ExitCode -ne 0) { throw "$arg failed ($($p.ExitCode))" }
-          }
       - uses: actions/upload-artifact@v4
         with:
           name: neurograph-windows

@@ -31,7 +31,8 @@ set "OUT=%~dp0..\..\bin"
 set "SSL=%~dp0..\..\..\runtime\OpenSSL\1.1.1.10"
 powershell -NoProfile -Command "$ErrorActionPreference='Stop'; $b=[IO.File]::ReadAllBytes((Join-Path $env:OUT 'neurograph_studio.exe')); $m=[BitConverter]::ToUInt16($b,[BitConverter]::ToInt32($b,60)+4); $arch=if($m -eq 0x8664){'x64'}elseif($m -eq 332){'X86'}else{throw 'Arquitetura invalida'}; $libs=Get-ChildItem (Join-Path $env:SSL $arch) -Filter '*.dll'; if($libs.Count -lt 2){throw 'DLLs ausentes'}; $libs | Copy-Item -Destination $env:OUT -Force"
 if errorlevel 1 exit /b 1
-start "" /wait "%OUT%\neurograph_studio.exe" --check-ssl
+rem Validate with a console program; a GUI dialog must not block compilation.
+powershell -NoProfile -Command "$ErrorActionPreference='Stop'; $fpc=Get-Command fpc.exe -ErrorAction SilentlyContinue; if($fpc){$compiler=$fpc.Source}else{$compiler=(Get-ChildItem C:\lazarus\fpc -Filter fpc.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1).FullName}; if(-not $compiler){throw 'FPC nao encontrado'}; $units=Join-Path $env:TEMP ('ng-runtime-'+[guid]::NewGuid()); New-Item -ItemType Directory $units | Out-Null; try{ & $compiler '-Fu../../../pacote/AI' '-Fu.' ('-FU'+$units) ('-FE'+$env:OUT) '../../tests/ng_runtime_check.pas'; if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}; $p=Start-Process (Join-Path $env:OUT 'ng_runtime_check.exe') -ArgumentList '--check-ssl' -PassThru -NoNewWindow; if(-not $p.WaitForExit(30000)){$p.Kill(); throw 'Timeout OpenSSL'}; exit $p.ExitCode }finally{Remove-Item $units -Recurse -Force}"
 if errorlevel 1 (
   echo [ERRO] Falha ao carregar OpenSSL.
   exit /b 1

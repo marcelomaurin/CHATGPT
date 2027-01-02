@@ -22,3 +22,5 @@ A gravação de NGS inclui o NGM companheiro e propaga erros de escrita. O NGM i
 O Studio conserva a fila de treinos e os perfis de IA da versão principal. O treino de todos os documentos e o comparativo A/B passam o modo híbrido selecionado ao processo de treino. O pipeline Python pode delegar ao executável Pascal; CUDA/cuBLAS é do motor nativo, não do motor Python.
 
 A validação dedicada `NeuroGraph validation` compila e testa o núcleo em Linux e Windows, tenta o caminho GPU/fallback, e valida a interface CUDA com uma biblioteca de teste síncrona executada na CPU. Essa biblioteca simula a ABI e os produtos matriciais; não prova desempenho, concorrência real ou compatibilidade de driver. O job Windows também tenta compilar Native, Studio, Player e Tester e executar os testes de OpenSSL e perfil DPAPI. A validação física na GTX 1070 continua necessária.
+
+Os autotestes de OpenSSL e DPAPI usam o programa de console `tests/ng_runtime_check.pas`, com as mesmas unidades do Studio e limite de tempo. A compilação gráfica e a implantação de DLLs permanecem independentes.
