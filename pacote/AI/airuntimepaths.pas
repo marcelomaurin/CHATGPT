@@ -187,6 +187,29 @@ begin
   end;
 end;
 
+{$IFDEF MSWINDOWS}
+function AIIsPEFile(const AFileName: string): Boolean;
+var
+  Stream: TFileStream;
+  Magic: array[0..1] of Byte;
+begin
+  Result := False;
+  if not FileExists(AFileName) then Exit;
+  try
+    Stream := TFileStream.Create(AFileName, fmOpenRead or fmShareDenyNone);
+    try
+      if Stream.Size < 64 then Exit;
+      Stream.ReadBuffer(Magic, SizeOf(Magic));
+      Result := (Magic[0] = 77) and (Magic[1] = 90);
+    finally
+      Stream.Free;
+    end;
+  except
+    Result := False;
+  end;
+end;
+{$ENDIF}
+
 function AIResolveOpenSSLLibraries(const ABaseDir: string; out ASSLLib, ACryptoLib: string): Boolean;
 var
   SSLDir: string;
@@ -220,7 +243,7 @@ begin
       ACryptoLib := 'libcrypto-1_1.dll';
     end;
     {$ENDIF}
-    Result := FileExists(ASSLLib) and FileExists(ACryptoLib);
+    Result := AIIsPEFile(ASSLLib) and AIIsPEFile(ACryptoLib);
   {$ELSE}
   ASSLLib := 'libssl.so.1.1';
   ACryptoLib := 'libcrypto.so.1.1';
@@ -245,7 +268,10 @@ begin
       WDir := UTF8Decode(SSLDir);
       SetDllDirectoryW(PWideChar(WDir));
     end;
+    DLLSSLName := SSLLib;
+    DLLSSLName2 := SSLLib;
     DLLSSLName3 := SSLLib;
+    DLLUtilName := CryptoLib;
     DLLUtilName2 := CryptoLib;
   end;
   {$ENDIF}

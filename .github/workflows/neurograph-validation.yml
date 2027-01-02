@@ -48,6 +48,13 @@ jobs:
           ./build/validation/ng_smoke build/validation/cpu
           NEUROGRAPH_GPU=opengl TEST_GPU=1 GPU_ONLY=1 ./build/validation/ng_smoke build/validation/fallback
           ./build/validation/ng_gpu_math
+      - name: Download OpenSSL binary objects (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        timeout-minutes: 3
+        run: |
+          git lfs pull --include="runtime/OpenSSL/1.1.1.10/**" --exclude=""
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Test OpenSSL and encrypted profiles (console)
         if: runner.os == 'Windows'
         shell: pwsh
@@ -60,6 +67,12 @@ jobs:
           $b = [IO.File]::ReadAllBytes($exe)
           $machine = [BitConverter]::ToUInt16($b, [BitConverter]::ToInt32($b,60)+4)
           $arch = if ($machine -eq 0x8664) {'x64'} elseif ($machine -eq 0x14c) {'X86'} else {throw 'Unknown architecture'}
+          $dlls = @(Get-ChildItem "../runtime/OpenSSL/1.1.1.10/$arch" -Filter '*.dll')
+          if ($dlls.Count -lt 2) { throw 'OpenSSL runtime incomplete' }
+          foreach ($dll in $dlls) {
+            $raw = [IO.File]::ReadAllBytes($dll.FullName)
+            if ($raw.Length -lt 64 -or $raw[0] -ne 77 -or $raw[1] -ne 90) { throw "$($dll.Name) is not a PE binary: run git lfs pull" }
+          }
           Copy-Item "../runtime/OpenSSL/1.1.1.10/$arch/*.dll" build/validation -Force
           foreach ($arg in @('--check-ssl','--check-profile')) {
             Write-Host "Running $arg"
@@ -89,6 +102,12 @@ jobs:
         run: choco install lazarus git -y --no-progress
       - name: Build GUI projects
         run: python NeuroGraph/tests/build_gui.py
+      - name: Download OpenSSL binary objects
+        shell: pwsh
+        timeout-minutes: 3
+        run: |
+          git lfs pull --include="runtime/OpenSSL/1.1.1.10/**" --exclude=""
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Deploy OpenSSL for compiled applications
         shell: pwsh
         run: |
@@ -96,6 +115,12 @@ jobs:
           $b = [IO.File]::ReadAllBytes($exe)
           $machine = [BitConverter]::ToUInt16($b, [BitConverter]::ToInt32($b,60)+4)
           $arch = if ($machine -eq 0x8664) {'x64'} elseif ($machine -eq 0x14c) {'X86'} else {throw 'Unknown architecture'}
+          $dlls = @(Get-ChildItem "runtime/OpenSSL/1.1.1.10/$arch" -Filter '*.dll')
+          if ($dlls.Count -lt 2) { throw 'OpenSSL runtime incomplete' }
+          foreach ($dll in $dlls) {
+            $raw = [IO.File]::ReadAllBytes($dll.FullName)
+            if ($raw.Length -lt 64 -or $raw[0] -ne 77 -or $raw[1] -ne 90) { throw "$($dll.Name) is not a PE binary: run git lfs pull" }
+          }
           Copy-Item "runtime/OpenSSL/1.1.1.10/$arch/*.dll" NeuroGraph/bin -Force
       - uses: actions/upload-artifact@v4
         with:
