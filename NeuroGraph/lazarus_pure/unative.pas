@@ -3153,9 +3153,29 @@ begin
   end;
 end;
 
+procedure MirrorSavedMatrix(const SourceName, TargetName: string);
+var
+  Source, Target: TFileStream;
+begin
+  if SameFileName(ExpandFileName(SourceName), ExpandFileName(TargetName)) then Exit;
+  ForceDirectories(ExtractFileDir(ExpandFileName(TargetName)));
+  Source := TFileStream.Create(SourceName, fmOpenRead or fmShareDenyWrite);
+  try
+    Target := TFileStream.Create(TargetName, fmCreate);
+    try
+      Target.CopyFrom(Source, Source.Size);
+    finally
+      Target.Free;
+    end;
+  finally
+    Source.Free;
+  end;
+end;
+
 procedure TfrmNeuroGraphNative.TreinarESalvarRedeAlvo(const AEpochs: Integer; const ALogDetalhado: Boolean);
 var
   LR: Single;
+  SaveStarted: QWord;
   CaminhoAlvo, CaminhoNGS, CaminhoNGM, CaminhoNGMRaiz: string;
   EffEp: Integer;
   CkptSt: TNGMonitorState;
@@ -3202,10 +3222,11 @@ begin
   CaminhoNGM := ChangeFileExt(CaminhoAlvo, '.ngm');
   CaminhoNGMRaiz := GetNeuroGraphRootDir + 'neurograph_memoria_ptbr_inibida_completa.ngm';
 
+  SaveStarted := GetTickCount64;
   FEngine.SaveToFile(CaminhoNGS);
-  FEngine.SaveMatrixNGM(CaminhoNGM);
-  if not SameFileName(CaminhoNGM, CaminhoNGMRaiz) then
-    FEngine.SaveMatrixNGM(CaminhoNGMRaiz);
+  MirrorSavedMatrix(CaminhoNGM, CaminhoNGMRaiz);
+  if ALogDetalhado then
+    LogMsg(Format('Gravação NGS/NGM e cópia em %d ms', [GetTickCount64 - SaveStarted]));
 
   if FEngine.WasInterrupted then
   begin
@@ -4103,7 +4124,7 @@ end;
 
 procedure TfrmNeuroGraphNative.OnZerarDatasetClick(Sender: TObject);
 var
-  Root, CuradoPath, ValPath, TopPath, BackupDir, ZeroDir, AlvoNGS, AlvoNGM: string;
+  Root, CuradoPath, ValPath, TopPath, BackupDir, ZeroDir, AlvoNGS: string;
   SL: TStringList;
 begin
   if FIsBusy then Exit;
@@ -4122,7 +4143,6 @@ begin
   BackupDir := Root + 'treino\bases\base_legado_backup\dados';
   ZeroDir := Root + 'treino\bases\base_zerada';
   AlvoNGS := ZeroDir + '\modelos\neurograph_zerado.ngs';
-  AlvoNGM := ZeroDir + '\modelos\neurograph_zerado.ngm';
 
   ForceDirectories(ExtractFilePath(CuradoPath));
   ForceDirectories(ZeroDir + '\dados');
@@ -4160,7 +4180,6 @@ begin
   FEngine.Clear;
   FSession.Clear;
   FEngine.SaveToFile(AlvoNGS);
-  FEngine.SaveMatrixNGM(AlvoNGM);
 
   GravarBaseAtivaJSON('base_zerada', 'zerada', AlvoNGS, False, 0, 0);
   PopularRedesDisponiveis;
@@ -5357,6 +5376,7 @@ begin
         Exit;
       end;
       Engine.CalibrateConfidence(ValEx);
+      T0 := GetTickCount64;
       Engine.SaveToFile(ChangeFileExt(OutModelPath, '.ngs'));
       Summary := Engine.EvaluateDataset(TestEx);
       CLIOut(Format('[COM GRAFO (Wide+Deep)] %d/%d (%.2f%%) | F1=%.2f%% | Arestas=%d | Tempo=%d ms | Lat=%.2f ms | %s',
@@ -5444,7 +5464,6 @@ begin
       if Engine.WasInterrupted then
       begin
         Engine.SaveToFile(ChangeFileExt(OutModelPath, '.ngs'));
-        Engine.SaveMatrixNGM(ChangeFileExt(OutModelPath, '.ngm'));
         CLISink.LastState.Status := 'pausado';
         CLISink.LastState.CurrentItem := Format('Pausado na época %d/%d', [Engine.LastCompletedEpoch, CLIEpochs]);
         CLISink.LastState.CheckpointBinPath := CLICheckpointFile;
@@ -5465,15 +5484,16 @@ begin
            Reports[High(Reports)].ValCrossEntropyLoss, Reports[High(Reports)].TokenAccuracy * 100.0]));
 
       Engine.CalibrateConfidence(ValEx);
+      T0 := GetTickCount64;
       Engine.SaveToFile(ChangeFileExt(OutModelPath, '.ngs'));
-      Engine.SaveMatrixNGM(ChangeFileExt(OutModelPath, '.ngm'));
+      CLIOut(Format('Gravacao NGS/NGM em %d ms', [GetTickCount64 - T0]));
       if DoQuantInt8 or DoSelfTest then
       begin
         Engine.SaveQuantizedInt8(ChangeFileExt(OutModelPath, '.ngq8'));
         CLIOut('Modelo quantizado int8 (.ngq8) salvo em: ' + ChangeFileExt(OutModelPath, '.ngq8'));
       end;
       if DoRegerarNGM then
-        Engine.SaveMatrixNGM(Root + 'neurograph_memoria_ptbr_inibida_completa.ngm');
+        MirrorSavedMatrix(ChangeFileExt(OutModelPath, '.ngm'), Root + 'neurograph_memoria_ptbr_inibida_completa.ngm');
       CLIOut('Modelo (.ngs) e Matriz (.ngm) salvos em: ' + OutModelPath);
 
       Summary := Engine.EvaluateDataset(TestEx);
