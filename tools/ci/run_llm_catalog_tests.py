@@ -66,6 +66,16 @@ def main() -> int:
         result['test_exit'] = process.returncode
         result['test_output'] = process.stdout.strip()
         print(process.stdout, end='')
+    if process.returncode == 0:
+        # Compile the actual form unit as well; no GUI/login or API calls.
+        form = repo / 'pacote/samples/AI Core/AITestLLM/main.pas'
+        if form.is_file():
+            form_command = command[:-1] + ['-Fu' + str(form.parent), str(form)]
+            process = subprocess.run(form_command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                     text=True, encoding='utf-8', errors='replace', timeout=180)
+            (output / 'form-compile.log').write_text(process.stdout, encoding='utf-8')
+            result['form_compile_exit'] = process.returncode
+            print(process.stdout, end='')
     (output / 'results.json').write_text(json.dumps(result, indent=2), encoding='utf-8')
     print(json.dumps(result, ensure_ascii=False))
     return process.returncode
