@@ -5,12 +5,14 @@ on:
     paths:
       - 'pacote/AI/**'
       - 'pacote/tests/llm_model_catalog_test/**'
+      - 'pacote/samples/AI Core/AITestLLM/**'
       - 'tools/ci/run_llm_catalog_tests.py'
       - '.github/workflows/llm-model-catalog.yml'
   pull_request:
     paths:
       - 'pacote/AI/**'
       - 'pacote/tests/llm_model_catalog_test/**'
+      - 'pacote/samples/AI Core/AITestLLM/**'
       - 'tools/ci/run_llm_catalog_tests.py'
       - '.github/workflows/llm-model-catalog.yml'
   workflow_dispatch:
@@ -33,6 +35,7 @@ jobs:
           sparse-checkout: |
             pacote/AI
             pacote/tests/llm_model_catalog_test
+            pacote/samples/AI Core/AITestLLM
             tools/ci
       - uses: actions/setup-python@v5
         with:

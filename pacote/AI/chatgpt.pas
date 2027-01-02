@@ -696,6 +696,9 @@ begin
     AConfig.Endpoint := UTF8Encode(MontaURLChatLocal(FLocalIP));
   AConfig.Token := UTF8Encode(FToken);
   AConfig.Model := UTF8Encode(GetModelName);
+  // O CLI usa o modelo da conta quando não há uma escolha explícita.
+  if (FProvider in [AIP_ANTIGRAVITY, AIP_CODEX]) and (Trim(FCustomModel) = '') then
+    AConfig.Model := '';
   AConfig.SystemPrompt := UTF8Encode(FDev);
   AConfig.UserPrompt := UTF8Encode(AQuestion);
   AConfig.OpenRouterTitle := UTF8Encode(FOpenRouterTitle);

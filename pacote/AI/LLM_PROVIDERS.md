@@ -155,3 +155,24 @@ criada pelo próprio aplicativo.
 
 Veja `samples/AI/llm_provider_demo`, `samples/AI/async_chat_demo` e o teste
 `tests/llm_provider_streaming_test`.
+
+## Diagnóstico de conta local no Windows
+
+No AITestLLM, cada provedor mantém URL, modelo e token separados durante a sessão.
+Ao trocar para ChatGPT (conta) ou Google Antigravity, deixe URL vazia para
+detecção do CLI ou indique o executável local. O modelo padrão vem da conta;
+escolha um modelo explicitamente apenas se ele estiver disponível.
+
+Em PowerShell, sem exibir chaves ou tokens:
+
+```powershell
+Get-Command codex, agy, claude -ErrorAction SilentlyContinue | Select-Object Name, Source
+codex --version
+codex login status
+agy --version
+agy models
+claude --version
+```
+
+O provedor Anthropic Claude deste framework usa API com chave; o login do
+Claude Code não é uma chave da API. Não copie tokens de sessão para o campo Token.

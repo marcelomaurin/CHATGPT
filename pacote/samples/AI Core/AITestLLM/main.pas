@@ -10,6 +10,11 @@ uses
 
 type
 
+  TSessionProviderProfile = record
+    Initialized: Boolean;
+    Model, CustomModel, URL, Token, LocalIP, MaxTokens: string;
+  end;
+
   { TfrmMain }
 
   TfrmMain = class(TForm)
@@ -106,6 +111,11 @@ type
 
   private
     FStopExecution: Boolean;
+    FProviderSelected: Boolean;
+    FCurrentProvider: TAIProvider;
+    FProfiles: array[TAIProvider] of TSessionProviderProfile;
+    procedure RememberProvider;
+    procedure UpdateProviderFields(AProvider: TAIProvider);
     procedure AddLog(const AMsg: string);
     procedure OnComponentLog(Sender: TObject; Level: TAILogLevel; const Message: string);
     function GetConfigFilename: string;
@@ -232,8 +242,44 @@ begin
   { a lista vem do catalogo da biblioteca, e nao daqui }
   GetAIModelListForProvider(AProvider, cbModel.Items);
   { o campo ao lado, quando preenchido, vence }
+  if GetAIProviderAccess(AProvider) = paAccount then
+    cbModel.Items.Insert(0, '[Padrão da conta]');
   cbModel.Items.Add('[Customizado]');
   cbModel.ItemIndex := 0;
+end;
+
+procedure TfrmMain.RememberProvider;
+begin
+  if not FProviderSelected then Exit;
+  with FProfiles[FCurrentProvider] do
+  begin
+    Initialized := True;
+    Model := cbModel.Text;
+    CustomModel := edtCustomModel.Text;
+    URL := edtURL.Text;
+    Token := edtToken.Text;
+    LocalIP := edtLocalIP.Text;
+    MaxTokens := edtMaxTokens.Text;
+  end;
+end;
+
+procedure TfrmMain.UpdateProviderFields(AProvider: TAIProvider);
+begin
+  edtToken.Enabled := GetAIProviderAccess(AProvider) <> paAccount;
+  if GetAIProviderAccess(AProvider) = paAccount then
+  begin
+    lblURL.Caption := 'CLI (vazio = detectar)';
+    lblToken.Caption := 'Conta local (sem token)';
+    // Corrige configurações antigas que guardavam uma URL HTTP como executável.
+    if (Pos('http://', LowerCase(Trim(edtURL.Text))) = 1) or
+       (Pos('https://', LowerCase(Trim(edtURL.Text))) = 1) then
+      edtURL.Clear;
+  end
+  else
+  begin
+    lblURL.Caption := 'URL';
+    lblToken.Caption := 'Token / API Key';
+  end;
 end;
 
 procedure TfrmMain.cbProviderChange(Sender: TObject);
@@ -242,7 +288,33 @@ var
 begin
   if cbProvider.ItemIndex = -1 then Exit;
   Prov := TAIProvider(PtrInt(cbProvider.Items.Objects[cbProvider.ItemIndex]));
+  if FProviderSelected and (FCurrentProvider = Prov) then Exit;
+  RememberProvider;
   PopulateModels(Prov);
+  with FProfiles[Prov] do
+  begin
+    if Initialized then
+    begin
+      cbModel.ItemIndex := cbModel.Items.IndexOf(Model);
+      if cbModel.ItemIndex < 0 then cbModel.ItemIndex := 0;
+      edtCustomModel.Text := CustomModel;
+      edtURL.Text := URL;
+      edtToken.Text := Token;
+      edtLocalIP.Text := LocalIP;
+      edtMaxTokens.Text := MaxTokens;
+    end
+    else
+    begin
+      edtCustomModel.Clear;
+      edtURL.Clear; // O provedor resolve o endpoint correto / detecta o CLI.
+      edtToken.Clear;
+      edtLocalIP.Text := 'http://localhost:11434';
+      edtMaxTokens.Text := '4096';
+    end;
+  end;
+  FCurrentProvider := Prov;
+  FProviderSelected := True;
+  UpdateProviderFields(Prov);
 end;
 
 procedure TfrmMain.chkUseLLMValidationChange(Sender: TObject);
@@ -261,7 +333,10 @@ begin
     Ini.WriteString('LLM', 'CustomModel', edtCustomModel.Text);
     Ini.WriteString('LLM', 'URL', edtURL.Text);
     Ini.WriteString('LLM', 'LocalIP', edtLocalIP.Text);
-    Ini.WriteString('LLM', 'Token', edtToken.Text);
+    if FProviderSelected and (GetAIProviderAccess(FCurrentProvider) = paAccount) then
+      Ini.WriteString('LLM', 'Token', '')
+    else
+      Ini.WriteString('LLM', 'Token', edtToken.Text);
     Ini.WriteString('LLM', 'MaxTokens', edtMaxTokens.Text);
     Ini.WriteBool('Validation', 'UseLLMEval', chkUseLLMValidation.Checked);
     Ini.WriteString('Validation', 'Prompt', memValidationPrompt.Lines.Text);
@@ -298,6 +373,7 @@ begin
     edtLocalIP.Text := Ini.ReadString('LLM', 'LocalIP', 'http://localhost:11434');
     edtToken.Text := Ini.ReadString('LLM', 'Token', '');
     edtMaxTokens.Text := Ini.ReadString('LLM', 'MaxTokens', '4096');
+    if FProviderSelected then UpdateProviderFields(FCurrentProvider);
 
     chkUseLLMValidation.Checked := Ini.ReadBool('Validation', 'UseLLMEval', False);
     chkUseLLMValidationChange(nil);
@@ -627,7 +703,9 @@ begin
 
   SelectedProv := TAIProvider(PtrInt(cbProvider.Items.Objects[cbProvider.ItemIndex]));
   SelectedModel := Trim(edtCustomModel.Text);
-  if (SelectedModel = '') and (cbModel.ItemIndex < cbModel.Items.Count - 1) then
+  if (SelectedModel = '') and (cbModel.ItemIndex >= 0) and
+     (cbModel.ItemIndex < cbModel.Items.Count - 1) and
+     (cbModel.Text <> '[Padrão da conta]') then
     SelectedModel := cbModel.Text;
 
   AddLog('=== Iniciando Execução Bateria de Testes (' + IntToStr(TotalTests) + ') ===');
@@ -674,7 +752,10 @@ begin
       ChatGPT1.CustomModel := SelectedModel;
       ChatGPT1.URL := edtURL.Text;
       ChatGPT1.LocalIP := edtLocalIP.Text;
-      ChatGPT1.TOKEN := edtToken.Text;
+      if GetAIProviderAccess(SelectedProv) = paAccount then
+        ChatGPT1.TOKEN := ''
+      else
+        ChatGPT1.TOKEN := edtToken.Text;
       ChatGPT1.MaxTokens := StrToIntDef(edtMaxTokens.Text, 4096);
       ChatGPT1.Dev := DevPrompt;
 

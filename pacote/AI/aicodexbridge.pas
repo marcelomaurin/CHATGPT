@@ -309,6 +309,12 @@ begin
   ResetCancel;
 
   LCLI := BuildEndpoint(AConfig);
+  if (Pos('http://', LowerCase(LCLI)) = 1) or
+     (Pos('https://', LowerCase(LCLI)) = 1) then
+  begin
+    SetLastError('Este provedor usa a conta por CLI. Deixe URL vazia para detectar o executavel ou informe o caminho local.');
+    Exit;
+  end;
   case LoginState(LCLI) of
     cxlNotInstalled:
     begin
