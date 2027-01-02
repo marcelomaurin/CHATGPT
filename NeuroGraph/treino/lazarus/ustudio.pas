@@ -1047,7 +1047,7 @@ begin
 
   FChkUsarOpenGL := TCheckBox.Create(Self);
   FChkUsarOpenGL.Parent := PnlDatasetTop;
-  FChkUsarOpenGL.Caption := '🎮 Usar OpenGL (GPU)';
+  FChkUsarOpenGL.Caption := '🎮 Usar GPU (CUDA nativo / OpenGL)';
   FChkUsarOpenGL.Left := 200;
   FChkUsarOpenGL.Top := 110;
   FChkUsarOpenGL.Width := 165;
@@ -1304,14 +1304,14 @@ begin
   GrpHW.Parent := FTabSetup;
   GrpHW.Align := alTop;
   GrpHW.Height := 190;
-  GrpHW.Caption := ' Hardware de Treinamento (CPU, Placa Gráfica OpenGL ou Híbrido GPU + CPU) ';
+  GrpHW.Caption := ' Hardware de Treinamento (CPU, Placa Gráfica ou Híbrido GPU + CPU) ';
 
   FRgDeviceTreino := TRadioGroup.Create(Self);
   FRgDeviceTreino.Parent := GrpHW;
   FRgDeviceTreino.Caption := ' Selecione o Processador de Treinamento (também alternável AO VIVO no Monitor) ';
   FRgDeviceTreino.SetBounds(14, 18, 548, 106);
   FRgDeviceTreino.Items.Add('💻 Somente CPU — Processador Multi-Thread (Compatibilidade Universal)');
-  FRgDeviceTreino.Items.Add('🎮 Somente GPU — Placa Gráfica (OpenGL 4.3+ Compute Shaders)');
+  FRgDeviceTreino.Items.Add('🎮 Somente GPU — CUDA (motor nativo) ou OpenGL');
   FRgDeviceTreino.Items.Add('⚡ Híbrido — GPU + CPU (Usar tudo que tiver ao mesmo tempo)');
   FRgDeviceTreino.ItemIndex := NG_DEVICE_CPU;
   FRgDeviceTreino.OnClick := @OnSetupDeviceChange;
@@ -1594,7 +1594,7 @@ begin
     else
     begin
       FLblGPUInfo.Font.Color := $000000B0;
-      FLblGPUInfo.Caption := '⚠️ ' + GLProbe.SummaryText + ' — Recomendado usar modo CPU.';
+      FLblGPUInfo.Caption := '⚠️ ' + GLProbe.SummaryText + ' — O teste é apenas OpenGL; CUDA nativo pode estar disponível.';
       LogMsg('[GPU OPENGL AVISO] ' + FLblGPUInfo.Caption);
     end;
   finally
@@ -3859,7 +3859,9 @@ begin
   SincronizarUIParaFSetMain(True);
   DocsRef := Trim(FEditDocsRefPreTreino.Text);
   if FSetMain.UseGraph then ModoFlag := '--com-grafo' else ModoFlag := '--sem-grafo';
-  if FSetMain.UseOpenGL then DeviceFlag := '--usar-opengl' else DeviceFlag := '--usar-cpu';
+  if FSetMain.UseHybrid then DeviceFlag := '--usar-hibrido'
+  else if FSetMain.UseOpenGL then DeviceFlag := '--usar-opengl'
+  else DeviceFlag := '--usar-cpu';
 
   N := 3;
   SetLength(Params, N);
@@ -3890,7 +3892,9 @@ begin
   if FIsBusy then Exit;
   SincronizarUIParaFSetMain(True);
   DocsRef := Trim(FEditDocsRefPreTreino.Text);
-  if FSetMain.UseOpenGL then DeviceFlag := '--usar-opengl' else DeviceFlag := '--usar-cpu';
+  if FSetMain.UseHybrid then DeviceFlag := '--usar-hibrido'
+  else if FSetMain.UseOpenGL then DeviceFlag := '--usar-opengl'
+  else DeviceFlag := '--usar-cpu';
 
   N := 2;
   SetLength(Params, N);

@@ -32,12 +32,17 @@ begin
   try
     model.UseOpenGL:=GetEnvironmentVariable('TEST_GPU')='1';
     model.UseCPU:=GetEnvironmentVariable('GPU_ONLY')<>'1';
-    model.NumThreads:=1;
+    model.NumThreads:=2;
+    model.DropoutRate:=0.15;
     model.BatchSize:=63;
     started:=GetTickCount64;
     report:=model.Fit(items,2);
     WriteLn('train_ms=',GetTickCount64-started,' ',model.LastOpenGLStatus);
     if Length(report)<>2 then Halt(1);
+    for i:=0 to High(report) do
+      if IsNan(report[i].CrossEntropyLoss) or IsInfinite(report[i].CrossEntropyLoss) then Halt(6);
+    if (GetEnvironmentVariable('REQUIRE_GPU')='1') and
+       (Pos('CUDA',model.LastOpenGLStatus)=0) then Halt(7);
     started:=GetTickCount64;
     model.SaveToFile(path+'.ngs');
     WriteLn('save_pair_ms=',GetTickCount64-started);

@@ -18,3 +18,7 @@ fpc -Fusrc tests/ng_smoke.pas
 O primeiro teste compara três produtos retangulares com referência escalar e informa SKIP GPU se não houver acelerador. O segundo usa 400 exemplos artificiais, verifica NGM direto e derivado, recarrega os arquivos e imprime tempos em ms. Aceita um prefixo de saída novo. Defina TEST_GPU=1 para híbrido e adicione GPU_ONLY=1 para GPU. Verifique o nome do motor antes de comparar tempos. Use o mesmo conjunto e tamanho de lote em cada execução. Os arquivos de teste ficam na pasta temporária quando não há prefixo.
 
 A gravação de NGS inclui o NGM companheiro e propaga erros de escrita. O NGM independente recebe o conteúdo NGS diretamente no fim do fluxo. O checkpoint de pausa mantém os estados do otimizador e continua sendo uma gravação separada.
+
+O Studio conserva a fila de treinos e os perfis de IA da versão principal. O treino de todos os documentos e o comparativo A/B passam o modo híbrido selecionado ao processo de treino. O pipeline Python pode delegar ao executável Pascal; CUDA/cuBLAS é do motor nativo, não do motor Python.
+
+A validação dedicada `NeuroGraph validation` compila e testa o núcleo em Linux e Windows, tenta o caminho GPU/fallback, e valida a interface CUDA com uma biblioteca de teste síncrona executada na CPU. Essa biblioteca simula a ABI e os produtos matriciais; não prova desempenho, concorrência real ou compatibilidade de driver. O job Windows também tenta compilar Native, Studio, Player e Tester e executar os testes de OpenSSL e perfil DPAPI. A validação física na GTX 1070 continua necessária.

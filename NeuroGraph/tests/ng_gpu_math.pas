@@ -21,7 +21,10 @@ begin
   GPU:=TTrainingGPU.Create;
   try
     GPU.Initialize;
-    if not GPU.Available then begin WriteLn('SKIP GPU'); Exit; end;
+    if not GPU.Available then begin
+      if GetEnvironmentVariable('REQUIRE_GPU')='1' then raise Exception.Create('GPU required');
+      WriteLn('SKIP GPU'); Exit;
+    end;
     WriteLn(GPU.SummaryText);
     for I:=0 to High(Y) do Y[I]:=1;
     GPU.Forward(1,A,W,Y,2,3,4,True,0.5);

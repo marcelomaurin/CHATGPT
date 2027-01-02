@@ -101,6 +101,10 @@
         <UnitName Value="NeuroGraphOpenGL"/>
       </Item>
       <Item>
+        <Filename Value="..\..\NeuroGraph\src\NeuroGraphGPU.pas"/>
+        <UnitName Value="NeuroGraphGPU"/>
+      </Item>
+      <Item>
         <Filename Value="..\..\NeuroGraph\src\fsetmain.pas"/>
         <UnitName Value="fsetmain"/>
       </Item>

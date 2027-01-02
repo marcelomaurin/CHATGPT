@@ -1076,7 +1076,7 @@ type
 
 constructor TNGMiniBatchWorker.Create(ACtx: PSharedFitCtx; ASeed: Cardinal);
 begin
-  inherited Create(False);
+  inherited Create(True);
   FreeOnTerminate := False;
   FCtx := ACtx;
   FRandState := ASeed;
@@ -1084,6 +1084,7 @@ begin
   FQuit := False;
   FStartEvent := TEvent.Create(nil, False, False, '');
   FDoneEvent := TEvent.Create(nil, False, False, '');
+  Start; { eventos e contexto prontos antes de Execute }
 end;
 
 destructor TNGMiniBatchWorker.Destroy;
@@ -1524,6 +1525,9 @@ var
   StartedAt, CPUFinish, GPUTime, CPUTime: QWord;
   TimedBatches: Integer;
   BH1Pre, BH1Act, BH2Pre, BH2Act, BLogits, BProbs, BGradH2, BGradH2Pre, BGradH1, BGradH1Pre: TNGSingleArr;
+  BH1Mask, BH2Mask: TNGSingleArr;
+  KeepGL, InvKeepGL: Single;
+  DropGL: Boolean;
   BI, BestTokGL, OffH1, OffH2, OffTok: Integer;
   MaxLGL, SumExpGL, SWGL, SmoothGL, SmoothUniGL: Single;
 
@@ -2172,8 +2176,10 @@ begin
     begin
       SetLength(BH1Pre, EffBatchSize * H1);
       SetLength(BH1Act, EffBatchSize * H1);
+      SetLength(BH1Mask, EffBatchSize * H1);
       SetLength(BH2Pre, EffBatchSize * H2);
       SetLength(BH2Act, EffBatchSize * H2);
+      SetLength(BH2Mask, EffBatchSize * H2);
       SetLength(BLogits, EffBatchSize * NumToks);
       SetLength(BProbs, EffBatchSize * NumToks);
       SetLength(BGradH2, EffBatchSize * H2);
@@ -2281,8 +2287,10 @@ begin
           begin
             SetLength(BH1Pre, EffBatchSize * H1);
             SetLength(BH1Act, EffBatchSize * H1);
+            SetLength(BH1Mask, EffBatchSize * H1);
             SetLength(BH2Pre, EffBatchSize * H2);
             SetLength(BH2Act, EffBatchSize * H2);
+            SetLength(BH2Mask, EffBatchSize * H2);
             SetLength(BLogits, EffBatchSize * NumToks);
             SetLength(BProbs, EffBatchSize * NumToks);
             SetLength(BGradH2, EffBatchSize * H2);
@@ -2374,6 +2382,9 @@ begin
           end;
 
           { Caminho acelerado por GPU CUDA ou OpenGL }
+          DropGL := SharedCtx.DropoutRate > 0.001;
+          KeepGL := 1.0 - SharedCtx.DropoutRate;
+          InvKeepGL := 1.0 / KeepGL;
           SmoothGL := SharedCtx.LabelSmooth;
           if NumToks > 0 then SmoothUniGL := SmoothGL / NumToks else SmoothUniGL := 0.0;
           BatchWeightSum := 0.0;
@@ -2402,7 +2413,13 @@ begin
               end;
             end;
             for J := 0 to H1 - 1 do
-              BH1Act[OffH1 + J] := ActFn(BH1Pre[OffH1 + J]);
+            begin
+              BH1Mask[OffH1 + J] := 1.0;
+              if DropGL then
+                if (NextRandFloat + 1.0) * 0.5 < KeepGL then BH1Mask[OffH1 + J] := InvKeepGL
+                else BH1Mask[OffH1 + J] := 0.0;
+              BH1Act[OffH1 + J] := ActFn(BH1Pre[OffH1 + J]) * BH1Mask[OffH1 + J];
+            end;
           end;
 
           { 2. Forward H1 -> H2 na GPU }
@@ -2413,7 +2430,11 @@ begin
             for J := 0 to H2 - 1 do
             begin
               BH2Pre[OffH2 + J] := BH2Pre[OffH2 + J] + FB2[J];
-              BH2Act[OffH2 + J] := ActFn(BH2Pre[OffH2 + J]);
+              BH2Mask[OffH2 + J] := 1.0;
+              if DropGL then
+                if (NextRandFloat + 1.0) * 0.5 < KeepGL then BH2Mask[OffH2 + J] := InvKeepGL
+                else BH2Mask[OffH2 + J] := 0.0;
+              BH2Act[OffH2 + J] := ActFn(BH2Pre[OffH2 + J]) * BH2Mask[OffH2 + J];
             end;
           end;
 
@@ -2489,7 +2510,7 @@ begin
             OffH2 := BI * H2;
             for J := 0 to H2 - 1 do
             begin
-              BGradH2Pre[OffH2 + J] := BGradH2[OffH2 + J] * ActDerivFn(BH2Pre[OffH2 + J]);
+              BGradH2Pre[OffH2 + J] := BGradH2[OffH2 + J] * BH2Mask[OffH2 + J] * ActDerivFn(BH2Pre[OffH2 + J]);
               GradB2[J] := GradB2[J] + BGradH2Pre[OffH2 + J];
             end;
           end;
@@ -2504,7 +2525,7 @@ begin
             OffH1 := BI * H1;
             for J := 0 to H1 - 1 do
             begin
-              BGradH1Pre[OffH1 + J] := BGradH1[OffH1 + J] * ActDerivFn(BH1Pre[OffH1 + J]);
+              BGradH1Pre[OffH1 + J] := BGradH1[OffH1 + J] * BH1Mask[OffH1 + J] * ActDerivFn(BH1Pre[OffH1 + J]);
               GradB1[J] := GradB1[J] + BGradH1Pre[OffH1 + J];
             end;
             for I := 0 to High(Samples[SIdx].Feats) do
@@ -2913,8 +2934,8 @@ begin
   finally
     if Assigned(GLAcc) then
     begin
-      if GLAcc.Available then
-        FLastOpenGLStatus := Format('%s (%d dispatches GPU)', [GLAcc.SummaryText, GLAcc.Dispatches]);
+      if GLAcc.Available and (GLAcc.Dispatches > 0) then
+        FLastOpenGLStatus := Format('%s (%d dispatches GPU)', [FLastOpenGLStatus, GLAcc.Dispatches]);
       GLAcc.Free;
     end;
     for WIdx := 0 to NumWorkers - 1 do

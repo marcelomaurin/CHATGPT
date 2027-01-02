@@ -1480,7 +1480,7 @@ begin
   FRgDeviceTreino.Caption := ' Selecione o Processador de Treinamento (também alternável AO VIVO no Monitor) ';
   FRgDeviceTreino.SetBounds(14, 18, 548, 106);
   FRgDeviceTreino.Items.Add('💻 Somente CPU — Processador Multi-Thread (Compatibilidade Universal)');
-  FRgDeviceTreino.Items.Add('🎮 Somente GPU — Placa Gráfica (OpenGL 4.3+ Compute Shaders)');
+  FRgDeviceTreino.Items.Add('🎮 Somente GPU — Placa Gráfica (CUDA ou OpenGL)');
   FRgDeviceTreino.Items.Add('⚡ Híbrido — GPU + CPU (Usar tudo que tiver ao mesmo tempo)');
   FRgDeviceTreino.ItemIndex := NG_DEVICE_CPU;
   FRgDeviceTreino.OnClick := @OnSetupDeviceChange;
