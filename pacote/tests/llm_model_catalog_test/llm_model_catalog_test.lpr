@@ -104,6 +104,41 @@ begin
   end;
 end;
 
+procedure TestLocalAccountConfiguration;
+var
+  Client: TCHATGPT;
+  Data: TJSONData;
+  P: TAIProvider;
+begin
+  Check(GetAIProviderAccess(AIP_CLAUDE) = paKey, 'Claude API requires key');
+  Client := TCHATGPT.Create(nil);
+  try
+    for P := AIP_ANTIGRAVITY to AIP_CODEX do
+    begin
+      Client.Provider := P;
+      Client.CustomModel := '';
+      Client.URL := 'https://previous.invalid/v1/chat/completions';
+      Check(not Client.SendQuestion('offline test'), 'reject stale HTTP URL without network');
+      Data := GetJSON(UTF8Encode(Client.LastJSON));
+      try
+        Check(TJSONObject(Data).Get('model', 'missing') = '', 'account chooses own model by default');
+      finally
+        Data.Free;
+      end;
+      Client.CustomModel := 'explicit-model';
+      Check(not Client.SendQuestion('offline test'), 'reject stale URL with explicit model');
+      Data := GetJSON(UTF8Encode(Client.LastJSON));
+      try
+        Check(TJSONObject(Data).Get('model', '') = 'explicit-model', 'preserve explicit CLI model');
+      finally
+        Data.Free;
+      end;
+    end;
+  finally
+    Client.Free;
+  end;
+end;
+
 procedure TestRequestFormats;
 var
   Backend: IAILLMProvider;
@@ -173,6 +208,7 @@ begin
   try
     TestCatalogAndRegistry;
     TestRequestFormats;
+    TestLocalAccountConfiguration;
     WriteLn('LLM catalog: ', Checks, ' checks passed; ', AILLMModelCount,
       ' entries; ', Ord(High(TAIProvider)) + 1, ' providers.');
   except

@@ -256,6 +256,12 @@ begin
   ResetCancel;
 
   LCLI := BuildEndpoint(AConfig);
+  if (Pos('http://', LowerCase(LCLI)) = 1) or
+     (Pos('https://', LowerCase(LCLI)) = 1) then
+  begin
+    SetLastError('Este provedor usa a conta por CLI. Deixe URL vazia para detectar o executavel ou informe o caminho local.');
+    Exit;
+  end;
   if (LCLI = '') or not FileExists(LCLI) then
   begin
     SetLastError('CLI do Antigravity (agy) nao encontrado. Instale o Antigravity ' +
